@@ -2,10 +2,55 @@
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 // Core de Gerenciamento e Armazenamento dos Clipes de Replay no Servidor Local.
 import { spawn } from 'node:child_process';
+import { trackChild } from './child-procs.js';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import path from 'node:path';
+
+function genClipId(prefix = 'replay', angleSlot = null) {
+  const slot = Number.isInteger(angleSlot) && angleSlot >= 1 && angleSlot <= 4 ? `-c${angleSlot}` : '';
+  return `${prefix}-${Date.now()}${slot}-${crypto.randomBytes(2).toString('hex')}`;
+}
+
+function sanitizeSportsMeta(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const trunc = (v, max = 24) => String(v || '').trim().slice(0, max);
+  const hs = Number.isFinite(Number(raw.hs)) ? Math.max(0, Math.round(Number(raw.hs))) : null;
+  const as = Number.isFinite(Number(raw.as)) ? Math.max(0, Math.round(Number(raw.as))) : null;
+  const h = trunc(raw.h || raw.homeAbbr, 8);
+  const a = trunc(raw.a || raw.awayAbbr, 8);
+  const p = trunc(raw.p || raw.periodLabel || raw.period, 8);
+  const clk = trunc(raw.clk || raw.clock, 16);
+  const min = trunc(raw.min || raw.minute, 12);
+  const comp = trunc(raw.comp, 24);
+  if (!h && !a && !p && !clk) return null;
+  return {
+    h, a,
+    hs: hs ?? 0,
+    as: as ?? 0,
+    p, clk, min, comp,
+    score: `${hs ?? 0}–${as ?? 0}`,
+    prefix: trunc(raw.prefix || `${h} ${hs ?? 0}x${as ?? 0} ${a} ${min ? min + "'" : clk}`, 48),
+  };
+}
+
+function buildAtempoChain(speed = 1) {
+  let s = Math.max(0.1, Math.min(2.0, Number(speed) || 1));
+  if (Math.abs(s - 1) < 0.005) return '';
+  const filters = [];
+  while (s < 0.5) {
+    filters.push('atempo=0.5');
+    s *= 2;
+  }
+  while (s > 2.0) {
+    filters.push('atempo=2.0');
+    s /= 2;
+  }
+  filters.push(`atempo=${s.toFixed(4)}`);
+  return filters.join(',');
+}
 
 // Mesmo limite do cliente (setBufferDuration): 10 a 180 s. Antes o servidor aceitava qualquer
 // valor > 0, então um config antigo podia pedir 5 s ou 1000 s e o console mostrava outra coisa.
@@ -89,6 +134,8 @@ export class ReplayStore {
     this.activeProfileId = 'default';
     this.profiles = [{ id: 'default', name: 'Jogo Padrão', customDir: null, createdAt: Date.now() }];
     this.activeMatchSession = null; // Sessão de gravação contínua de jogo de futebol
+    this._remuxingIds = new Set(); // Partidas em remux pós-stop (evita leitura parcial)
+    this.exportJobs = new Map();   // Jobs de compilação MP4 (máx 1 ativo)
     this.loadConfig();
   }
 
@@ -373,6 +420,53 @@ export class ReplayStore {
     return { ok: true, categories: updated.categories, maxCategories: MAX_REPLAY_CATEGORIES };
   }
 
+  // Bancos de eventos (estilo vMix Replay List 1..8, até 32 listas por perfil)
+  async createList(name) {
+    const data = await this.loadProfileData();
+    const lists = Array.isArray(data.lists) ? [...data.lists] : [{ id: 'main', name: 'Lista Principal' }];
+    if (lists.length >= 32) return { ok: false, error: 'Limite de 32 listas atingido.' };
+    const clean = String(name || '').trim().slice(0, 40) || `Lista ${lists.length + 1}`;
+    const id = 'list-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
+    lists.push({ id, name: clean });
+    const updated = await this.saveProfileData({ lists, activeListId: id }, this.activeProfileId);
+    return { ok: true, list: { id, name: clean }, lists: updated.lists, activeListId: updated.activeListId };
+  }
+
+  async renameList(id, name) {
+    const data = await this.loadProfileData();
+    const lists = Array.isArray(data.lists) ? data.lists.map((l) => ({ ...l })) : [];
+    const target = lists.find((l) => l.id === id);
+    if (!target) return { ok: false, error: 'Lista não encontrada.' };
+    const clean = String(name || '').trim().slice(0, 40);
+    if (!clean) return { ok: false, error: 'Nome inválido.' };
+    target.name = clean;
+    const updated = await this.saveProfileData({ lists }, this.activeProfileId);
+    return { ok: true, list: target, lists: updated.lists, activeListId: updated.activeListId };
+  }
+
+  async deleteList(id, { reassignTo = 'main' } = {}) {
+    if (id === 'main') return { ok: false, error: 'A Lista Principal não pode ser excluída.' };
+    const data = await this.loadProfileData();
+    const lists = (Array.isArray(data.lists) ? data.lists : []).filter((l) => l.id !== id);
+    if (!lists.some((l) => l.id === 'main')) lists.unshift({ id: 'main', name: 'Lista Principal' });
+    const targetList = lists.some((l) => l.id === reassignTo) ? reassignTo : 'main';
+    const clips = await this.listClips();
+    for (const c of clips) {
+      if (c.listId === id) await this.updateClip(c.id, { listId: targetList });
+    }
+    const nextActive = data.activeListId === id ? targetList : data.activeListId;
+    const updated = await this.saveProfileData({ lists, activeListId: nextActive }, this.activeProfileId);
+    return { ok: true, lists: updated.lists, activeListId: updated.activeListId };
+  }
+
+  async selectList(id) {
+    const data = await this.loadProfileData();
+    const lists = Array.isArray(data.lists) ? data.lists : [{ id: 'main', name: 'Lista Principal' }];
+    if (!lists.some((l) => l.id === id)) return { ok: false, error: 'Lista não encontrada.' };
+    const updated = await this.saveProfileData({ activeListId: id }, this.activeProfileId);
+    return { ok: true, lists: updated.lists, activeListId: updated.activeListId };
+  }
+
   get ffmpegPath() {
     return this._ffmpegInfo?.path || 'ffmpeg';
   }
@@ -383,19 +477,59 @@ export class ReplayStore {
     if (!this._ffmpegInfo?.available) return Promise.resolve(null);
     return new Promise((resolve) => {
       let err = '';
+      let done = false;
       let p;
+      const finish = (v) => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
       try {
         p = spawn(this.ffmpegPath, ['-hide_banner', '-i', file], { windowsHide: true });
+        trackChild(p);
       } catch {
-        return resolve(null);
+        return finish(null);
       }
-      p.on('error', () => resolve(null));
+      const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} finish(null); }, 15000);
+      timer.unref?.();
+      p.on('error', () => finish(null));
+      p.stdout?.resume();
       p.stderr.on('data', (d) => { err += d.toString(); if (err.length > 65536) err = err.slice(-65536); });
       p.on('close', () => {
         const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err);
-        resolve(m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : null);
+        finish(m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : null);
       });
     });
+  }
+
+  probeMedia(file) {
+    if (!this._ffmpegInfo?.available) return Promise.resolve({ duration: null, hasVideo: true, hasAudio: false });
+    return new Promise((resolve) => {
+      let err = '';
+      let done = false;
+      let p;
+      const finish = (v) => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
+      try {
+        p = spawn(this.ffmpegPath, ['-hide_banner', '-i', file], { windowsHide: true });
+        trackChild(p);
+      } catch {
+        return finish({ duration: null, hasVideo: false, hasAudio: false });
+      }
+      const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} finish({ duration: null, hasVideo: false, hasAudio: false }); }, 15000);
+      timer.unref?.();
+      p.on('error', () => finish({ duration: null, hasVideo: false, hasAudio: false }));
+      p.stdout?.resume();
+      p.stderr.on('data', (d) => { err += d.toString(); if (err.length > 65536) err = err.slice(-65536); });
+      p.on('close', () => {
+        const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(err);
+        const duration = m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : null;
+        const hasVideo = /Stream #\d+:\d+.*?:\s*Video:/i.test(err);
+        const hasAudio = /Stream #\d+:\d+.*?:\s*Audio:/i.test(err);
+        finish({ duration, hasVideo, hasAudio });
+      });
+    });
+  }
+
+  get exportsDir() {
+    const d = path.join(this.dir, 'exports');
+    try { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true }); } catch {}
+    return d;
   }
 
   async getStorageUsage() {
@@ -511,20 +645,20 @@ export class ReplayStore {
       if (!c?.id) continue;
       known.add(c.id);
       if (c.id === activeId || c.inProgress) { skipped++; continue; }
-      const files = [`${c.id}.webm`, `${c.id}.mp4`, `${c.id}.json`].map((f) => path.join(this.dir, f));
+      const files = [`${c.id}.webm`, `${c.id}.mp4`, `${c.id}.json`, `${c.id}.jpg`, `${c.id}-smooth.webm`, `${c.id}-smooth-video.webm`, `${c.id}.webm.remux.webm`].map((f) => path.join(this.dir, f));
       for (const fp of files) freedBytes += await sizeOf(fp);
       try {
-        await this.deleteClip(c.id);
-        removed++;
-      } catch {}
+        const res = await this.deleteClipDetailed(c.id);
+        if (res.ok) removed++;
+        else skipped++;
+      } catch { skipped++; }
     }
 
     // Mídia órfã (sem JSON) só se tiver o prefixo dos clipes desta ferramenta; nunca a partida ativa.
     const files = await fsp.readdir(this.dir).catch(() => []);
     for (const f of files) {
-      if (!/^(replay-|jogo-|clip_).+\.(webm|mp4|jpg)$/i.test(f)) continue;
-      if (f.endsWith('.remux.webm')) continue;
-      const id = f.replace(/\.(webm|mp4|jpg)$/i, '');
+      if (!/^(replay-|jogo-|clip_).+(\.(webm|mp4|jpg)|\.webm\.remux\.webm)$/i.test(f)) continue;
+      const id = f.replace(/(-smooth-video\.webm|-smooth\.webm|\.webm\.remux\.webm|\.(webm|mp4|jpg))$/i, '');
       if (id === activeId || known.has(id)) continue;
       const fp = path.join(this.dir, f);
       freedBytes += await sizeOf(fp);
@@ -536,8 +670,13 @@ export class ReplayStore {
   }
 
   async saveClip(buffer, metadata = {}) {
-    const id = metadata.id || `replay-${Date.now()}`;
+    // Bloqueia path traversal vindo de x-replay-meta / metadata.id
+    const rawId = metadata.id ? String(metadata.id).replace(/[^a-zA-Z0-9._-]/g, '').replace(/^\.+/, '') : '';
+    const id = rawId && rawId.length <= 80 && !rawId.includes('..') ? rawId : genClipId('replay', metadata.angleSlot);
     const webmFile = path.join(this.dir, `${id}.webm`);
+    if (path.dirname(path.resolve(webmFile)) !== path.resolve(this.dir)) {
+      throw new Error('ID de clipe inválido');
+    }
     const mp4File = path.join(this.dir, `${id}.mp4`);
     const jsonFile = path.join(this.dir, `${id}.json`);
 
@@ -556,6 +695,13 @@ export class ReplayStore {
       duration: metadata.duration || 10,
       speed: metadata.speed || 0.5,
       sourceId: metadata.sourceId || 'pgm',
+      angleSlot: Number.isInteger(metadata.angleSlot) && metadata.angleSlot >= 1 && metadata.angleSlot <= 4 ? metadata.angleSlot : null,
+      camLabel: metadata.camLabel ? String(metadata.camLabel).trim().slice(0, 40) : '',
+      eventGroupId: metadata.eventGroupId ? String(metadata.eventGroupId).trim().slice(0, 64) : '',
+      wallTime: Number.isFinite(metadata.wallTime) ? metadata.wallTime : null,
+      sports: sanitizeSportsMeta(metadata.sports),
+      notes: metadata.notes ? String(metadata.notes).trim().slice(0, 300) : '',
+      starred: !!metadata.starred,
       markIn: Number.isFinite(metadata.markIn) ? metadata.markIn : null,
       markOut: Number.isFinite(metadata.markOut) ? metadata.markOut : null,
       createdAt: Date.now(),
@@ -626,7 +772,9 @@ export class ReplayStore {
     let merged = false;
     if (this._ffmpegInfo?.available && fs.existsSync(rawFile)) {
       merged = await new Promise((resolve) => {
+        let done = false;
         let p;
+        const finish = (v) => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
         try {
           p = spawn(this.ffmpegPath, [
             '-hide_banner', '-loglevel', 'error', '-y',
@@ -634,11 +782,16 @@ export class ReplayStore {
             '-map', '0:v:0', '-map', '1:a:0?',
             '-c', 'copy', '-shortest', smoothFile,
           ], { windowsHide: true });
+          trackChild(p);
         } catch {
-          return resolve(false);
+          return finish(false);
         }
-        p.on('error', () => resolve(false));
-        p.on('close', (code) => resolve(code === 0));
+        const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} finish(false); }, 120000);
+        timer.unref?.();
+        p.stdout?.resume();
+        p.stderr?.resume();
+        p.on('error', () => finish(false));
+        p.on('close', (code) => finish(code === 0));
       });
       merged = merged && fs.existsSync(smoothFile) && fs.statSync(smoothFile).size > 0;
     }
@@ -739,9 +892,13 @@ export class ReplayStore {
     if (!this._ffmpegInfo?.available) return false;
     const tmp = `${webmFile}.remux.webm`;
     const ok = await new Promise((resolve) => {
-      const p = spawn(this.ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-fflags', '+genpts', '-i', webmFile, '-c', 'copy', '-y', tmp], { windowsHide: true });
-      p.on('error', () => resolve(false));
-      p.on('close', (code) => resolve(code === 0));
+      const p = trackChild(spawn(this.ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-fflags', '+genpts', '-i', webmFile, '-c', 'copy', '-y', tmp], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }));
+      let err = '';
+      p.stderr?.on('data', (d) => { err = (err + d).slice(-1024); });
+      const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} }, 120000);
+      timer.unref?.();
+      p.on('error', () => { clearTimeout(timer); resolve(false); });
+      p.on('close', (code) => { clearTimeout(timer); resolve(code === 0); });
     });
     try {
       if (ok && fs.existsSync(tmp) && fs.statSync(tmp).size > 0) {
@@ -765,9 +922,13 @@ export class ReplayStore {
     try {
       await fsp.writeFile(inFile, buffer);
       const ok = await new Promise((resolve) => {
-        const p = spawn(this.ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-fflags', '+genpts', '-i', inFile, '-c', 'copy', '-y', outFile], { windowsHide: true });
-        p.on('error', () => resolve(false));
-        p.on('close', (code) => resolve(code === 0));
+        const p = trackChild(spawn(this.ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-fflags', '+genpts', '-i', inFile, '-c', 'copy', '-y', outFile], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }));
+        let err = '';
+        p.stderr?.on('data', (d) => { err = (err + d).slice(-1024); });
+        const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} }, 60000);
+        timer.unref?.();
+        p.on('error', () => { clearTimeout(timer); resolve(false); });
+        p.on('close', (code) => { clearTimeout(timer); resolve(code === 0); });
       });
       if (!ok || !fs.existsSync(outFile)) return null;
       const out = await fsp.readFile(outFile);
@@ -842,6 +1003,7 @@ export class ReplayStore {
 
     // Remux em segundo plano (pode levar alguns segundos num jogo inteiro): o arquivo já toca antes disso
     if (session.bytesWritten > 0) {
+      this._remuxingIds.add(session.id);
       this.remuxSeekable(session.filePath).then(async (ok) => {
         if (!ok) return;
         const real = await this.probeDuration(session.filePath);
@@ -849,6 +1011,8 @@ export class ReplayStore {
         meta.seekable = true;
         await fsp.writeFile(session.jsonPath, JSON.stringify(meta, null, 2), 'utf-8').catch(() => {});
         console.log(`[replay] Partida finalizada com duração e índice de busca: ${session.filePath}`);
+      }).finally(() => {
+        this._remuxingIds.delete(session.id);
       });
     }
 
@@ -904,10 +1068,13 @@ export class ReplayStore {
       }
       // Remux em background (arquivo grande): o JSON já está consistente antes.
       if (stat && stat.size > 0) {
+        this._remuxingIds.add(meta.id);
         this.remuxSeekable(webmFile).then(async (ok) => {
           if (!ok) return;
           fixed.seekable = true;
           await fsp.writeFile(jsonFile, JSON.stringify(fixed, null, 2), 'utf-8').catch(() => {});
+        }).finally(() => {
+          this._remuxingIds.delete(meta.id);
         });
       }
     }
@@ -930,6 +1097,386 @@ export class ReplayStore {
         bytesMb: +(this.activeMatchSession.bytesWritten / (1024 * 1024)).toFixed(1),
       },
     };
+  }
+
+  async extractMatchClip(matchId, { startSec = 0, endSec = 0, title = 'Corte da Partida', categoryIds = [], listId = 'main', tag = '', speed = 0.5, notes = '', eventGroupId = '', wallTime = null, sports = null } = {}) {
+    const rawId = String(matchId || '').trim();
+    if (!rawId || rawId.includes('..') || rawId.includes('/') || rawId.includes('\\')) {
+      return { ok: false, error: 'ID da partida inválido.' };
+    }
+    const safeId = rawId.replace(/[^\w.-]/g, '').replace(/^\.+/, '');
+    if (!safeId || !this._ffmpegInfo?.available) return { ok: false, error: 'FFmpeg indisponível ou partida inválida.' };
+    if (this._remuxingIds?.has(safeId)) {
+      return { ok: false, busy: true, error: 'Partida finalizando índice de busca — aguarde alguns segundos.' };
+    }
+    const src = path.join(this.dir, `${safeId}.webm`);
+    if (path.dirname(path.resolve(src)) !== path.resolve(this.dir)) {
+      return { ok: false, error: 'Caminho da partida inválido.' };
+    }
+    if (!fs.existsSync(src)) return { ok: false, error: 'Arquivo da partida não encontrado.' };
+
+    let matchMeta = null;
+    try { matchMeta = JSON.parse(await fsp.readFile(path.join(this.dir, `${safeId}.json`), 'utf-8')); } catch {}
+    const isActive = this.activeMatchSession?.id === safeId;
+    if (isActive) {
+      await this.activeMatchSession.writeChain?.catch(() => {});
+    }
+
+    const s0 = Math.max(0, Number(startSec) || 0);
+    let s1 = Number(endSec) || s0 + 10;
+    if (isActive) {
+      const elapsedSec = Math.max(0, (Date.now() - this.activeMatchSession.startedAt) / 1000);
+      const safeCap = Math.max(0, elapsedSec - 4);
+      if (safeCap < 0.5) return { ok: false, error: 'Aguarde os primeiros segundos da gravação.' };
+      if (s1 > safeCap) s1 = safeCap;
+    } else if (matchMeta?.duration > 0 && s1 > matchMeta.duration + 1) {
+      s1 = matchMeta.duration;
+    }
+    if (s1 <= s0 + 0.2) return { ok: false, error: 'Intervalo inválido.' };
+
+    const dur = Math.max(0.2, s1 - s0);
+    const id = genClipId('replay');
+    const outFile = path.join(this.dir, `${id}.webm`);
+    if (path.dirname(path.resolve(outFile)) !== path.resolve(this.dir)) {
+      return { ok: false, error: 'Caminho de saída inválido.' };
+    }
+    let stderrTail = '';
+    const ok = await new Promise((resolve) => {
+      let done = false;
+      let p;
+      const finish = (v) => { if (done) return; done = true; clearTimeout(t); resolve(v); };
+      try {
+        p = spawn(this.ffmpegPath, [
+          '-hide_banner', '-loglevel', 'error', '-fflags', '+genpts', '-y',
+          '-ss', s0.toFixed(3), '-i', src,
+          '-t', dur.toFixed(3),
+          '-c', 'copy', '-avoid_negative_ts', 'make_zero',
+          outFile,
+        ], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+        trackChild(p);
+      } catch { return finish(false); }
+      const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} finish(false); }, 120000);
+      t.unref?.();
+      p.stderr?.on('data', (d) => { stderrTail = (stderrTail + d.toString()).slice(-1024); });
+      p.on('error', () => finish(false));
+      p.on('close', (code) => finish(code === 0));
+    });
+    if (!ok || !fs.existsSync(outFile)) {
+      await fsp.unlink(outFile).catch(() => {});
+      return { ok: false, error: stderrTail.trim() || 'Falha ao extrair trecho da partida.' };
+    }
+    const seekable = await this.remuxSeekable(outFile);
+    const realDur = await this.probeDuration(outFile);
+    const cats = Array.isArray(categoryIds) ? [...new Set(categoryIds.map((x) => String(x || '').trim()).filter(Boolean))] : [];
+    const safeSpeed = Math.max(0.05, Math.min(2.0, Number(speed) || 0.5));
+    const matchWall = Number.isFinite(matchMeta?.startedAt)
+      ? matchMeta.startedAt + Math.round(s0 * 1000)
+      : (Number.isFinite(wallTime) ? wallTime : null);
+    const meta = {
+      id,
+      title: String(title || 'Corte da Partida').trim().slice(0, 120),
+      tag: String(tag || ''),
+      categoryIds: cats,
+      listId: String(listId || 'main'),
+      duration: +(realDur > 0 ? realDur : dur).toFixed(2),
+      speed: safeSpeed,
+      sourceId: matchMeta?.sourceId || 'pgm',
+      matchId: safeId,
+      matchOffsetSec: +s0.toFixed(2),
+      eventGroupId: String(eventGroupId || '').trim().slice(0, 64),
+      wallTime: matchWall,
+      sports: sanitizeSportsMeta(sports),
+      markIn: null,
+      markOut: null,
+      notes: String(notes || '').trim().slice(0, 300),
+      starred: false,
+      seekable: !!seekable,
+      createdAt: Date.now(),
+      webmUrl: `/api/replay/file/${encodeURIComponent(path.basename(outFile))}`,
+      mp4Url: null,
+    };
+    await fsp.writeFile(path.join(this.dir, `${id}.json`), JSON.stringify(meta, null, 2), 'utf-8');
+    await this.pruneDiskStorage();
+    return { ok: true, clip: meta };
+  }
+
+  // ---------- Compilação real em 1 único MP4 (2 fases: segmentos normalizados + concat -c copy) ----------
+  _cleanupOldExports(maxAgeMs = 3600_000) {
+    const now = Date.now();
+    for (const [jid, j] of this.exportJobs) {
+      if (j.status === 'running' || j.status === 'queued') continue;
+      if (now - (j.finishedAt || j.createdAt || 0) > maxAgeMs || this.exportJobs.size > 10) {
+        if (j.outFile) fsp.unlink(j.outFile).catch(() => {});
+        this.exportJobs.delete(jid);
+      }
+    }
+  }
+
+  _runFfmpeg(args, { timeoutMs = 120000, onProc = null } = {}) {
+    return new Promise((resolve) => {
+      let stderrTail = '';
+      let done = false;
+      let p;
+      const finish = (ok, err = '') => {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        onProc?.(null);
+        resolve({ ok, stderr: err });
+      };
+      try {
+        p = spawn(this.ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+        trackChild(p);
+        onProc?.(p);
+      } catch (e) {
+        return finish(false, e?.message || 'spawn error');
+      }
+      const t = setTimeout(() => {
+        try { p.kill('SIGKILL'); } catch {}
+        finish(false, 'Tempo limite excedido no FFmpeg');
+      }, timeoutMs);
+      t.unref?.();
+      p.stderr?.on('data', (d) => { stderrTail = (stderrTail + d.toString()).slice(-2048); });
+      p.on('error', (e) => finish(false, e?.message || 'ffmpeg error'));
+      p.on('close', (code) => finish(code === 0, stderrTail.trim()));
+    });
+  }
+
+  async startExportJob(payload = {}) {
+    if (!this._ffmpegInfo?.available) return { ok: false, status: 503, error: 'FFmpeg indisponível para exportar MP4.' };
+    for (const j of this.exportJobs.values()) {
+      if (j.status === 'running' || j.status === 'queued') {
+        return { ok: false, status: 409, error: 'Já existe uma exportação MP4 em andamento.' };
+      }
+    }
+    this._cleanupOldExports();
+
+    const rawClips = Array.isArray(payload.clips)
+      ? payload.clips
+      : (Array.isArray(payload.clipIds) ? payload.clipIds.map((id) => ({ id })) : []);
+    if (!rawClips.length) return { ok: false, status: 400, error: 'Nenhum clipe selecionado para exportar.' };
+    if (rawClips.length > 100) return { ok: false, status: 400, error: 'Limite de 100 clipes por compilação.' };
+
+    // Checa espaço livre mínimo (>= 200 MB quando statfs disponível)
+    const expDir = this.exportsDir;
+    try {
+      if (typeof fsp.statfs === 'function') {
+        const st = await fsp.statfs(expDir);
+        const free = Number(st.bavail || st.bfree || 0) * Number(st.bsize || 4096);
+        if (free > 0 && free < 200 * 1024 * 1024) {
+          return { ok: false, status: 507, error: 'Espaço insuficiente em disco (mínimo 200 MB livres).' };
+        }
+      }
+    } catch (e) {
+      console.warn('[replay] statfs indisponível no export:', e?.message);
+    }
+
+    const resKey = payload.resolution === '1080p' ? '1080p' : '720p';
+    const W = resKey === '1080p' ? 1920 : 1280;
+    const H = resKey === '1080p' ? 1080 : 720;
+    const fps = Number(payload.fps) === 60 ? 60 : 30;
+    const applySpeed = payload.applySpeed !== false;
+    const respectMarks = payload.respectMarks !== false;
+    const safeTitle = String(payload.title || 'Melhores Momentos').trim().replace(/[^\w\sÀ-ÿ.-]/g, '').slice(0, 60) || 'compilacao';
+    const jobId = `exp-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+    const fileName = `${safeTitle.replace(/\s+/g, '_')}_${jobId.slice(-4)}.mp4`;
+    const outFile = path.join(expDir, `${jobId}.mp4`);
+    const tmpDir = path.join(expDir, `.tmp-${jobId}`);
+
+    const job = {
+      jobId,
+      status: 'running',
+      phase: 'segment',
+      stage: 'Preparando clipes…',
+      done: 0,
+      total: rawClips.length,
+      progress: 0,
+      percent: 0,
+      fileName,
+      outFile,
+      tmpDir,
+      bytes: 0,
+      duration: 0,
+      error: '',
+      canceled: false,
+      currentProc: null,
+      createdAt: Date.now(),
+      finishedAt: 0,
+    };
+    this.exportJobs.set(jobId, job);
+
+    // Execução em background
+    (async () => {
+      try {
+        await fsp.mkdir(tmpDir, { recursive: true });
+        const segFiles = [];
+        let totalOutDur = 0;
+
+        for (let i = 0; i < rawClips.length; i++) {
+          if (job.canceled) throw new Error('CANCELED');
+          const item = rawClips[i] || {};
+          const rawId = String(item.id || '').trim();
+          const safeId = rawId.replace(/[^\w.-]/g, '').replace(/^\.+/, '');
+          if (!safeId || rawId.includes('..')) continue;
+          const useSmooth = !!item.useSmooth;
+          const smoothPath = path.join(this.dir, `${safeId}-smooth.webm`);
+          const rawPath = path.join(this.dir, `${safeId}.webm`);
+          const srcFile = useSmooth && fs.existsSync(smoothPath) ? smoothPath : rawPath;
+          if (path.dirname(path.resolve(srcFile)) !== path.resolve(this.dir) || !fs.existsSync(srcFile)) continue;
+
+          job.stage = `Codificando ${i + 1}/${rawClips.length}…`;
+          const probe = await this.probeMedia(srcFile);
+          if (job.canceled) throw new Error('CANCELED');
+          if (!probe.hasVideo) continue;
+
+          const clipDur = probe.duration && probe.duration > 0 ? probe.duration : 0;
+          const mIn = respectMarks && Number.isFinite(Number(item.markIn)) ? Math.max(0, Number(item.markIn)) : 0;
+          const mOutRaw = respectMarks && Number.isFinite(Number(item.markOut)) ? Number(item.markOut) : 0;
+          const mOut = mOutRaw > mIn + 0.1
+            ? (clipDur > 0 ? Math.min(clipDur, mOutRaw) : mOutRaw)
+            : (clipDur > 0 ? clipDur : 0);
+          const trimDur = mOut > mIn + 0.1 ? (mOut - mIn) : 0;
+          const speed = applySpeed ? Math.max(0.1, Math.min(2.0, Number(item.speed) || 1)) : 1.0;
+          const segFile = path.join(tmpDir, `seg-${String(i).padStart(3, '0')}.mp4`);
+          const vf = `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,setpts=${(1 / speed).toFixed(5)}*(PTS-STARTPTS),fps=${fps},format=yuv420p`;
+
+          const args = ['-hide_banner', '-loglevel', 'error', '-y'];
+          if (mIn > 0) args.push('-ss', mIn.toFixed(3));
+          // -t ANTES de -i limita a ENTRADA (depois de -i truncaria a saída em slow-motion!)
+          if (trimDur > 0) args.push('-t', trimDur.toFixed(3));
+          args.push('-i', srcFile);
+
+          if (probe.hasAudio) {
+            const atempo = buildAtempoChain(speed);
+            args.push(
+              '-vf', vf,
+              '-af', `${atempo ? atempo + ',' : ''}aresample=48000:async=1`,
+              '-map', '0:v:0', '-map', '0:a:0'
+            );
+          } else {
+            const estOut = trimDur > 0 ? +(trimDur / speed).toFixed(3) : 0;
+            if (estOut > 0) args.push('-f', 'lavfi', '-t', estOut.toFixed(3), '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
+            else args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
+            args.push('-vf', vf, '-map', '0:v:0', '-map', '1:a:0', '-shortest');
+          }
+          args.push(
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p',
+            '-video_track_timescale', '90000', '-r', String(fps), '-g', String(fps * 2),
+            '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
+            '-movflags', '+faststart', '-f', 'mp4',
+            segFile
+          );
+
+          const res = await this._runFfmpeg(args, {
+            timeoutMs: 180000,
+            onProc: (proc) => { job.currentProc = proc; },
+          });
+          if (job.canceled) throw new Error('CANCELED');
+          if (!res.ok || !fs.existsSync(segFile)) {
+            throw new Error(res.stderr || `Falha ao codificar clipe ${safeId}.`);
+          }
+          segFiles.push(segFile);
+          if (trimDur > 0) totalOutDur += trimDur / speed;
+          job.done = i + 1;
+          job.percent = Math.round((job.done / Math.max(1, job.total)) * 88);
+          job.progress = job.percent;
+        }
+
+        if (!segFiles.length) throw new Error('Nenhum clipe válido encontrado para compilar.');
+
+        job.phase = 'concat';
+        job.stage = 'Concatenando MP4 final…';
+        job.percent = 92;
+        job.progress = 92;
+        const concatTxt = path.join(tmpDir, 'concat.txt');
+        const lines = segFiles.map((fp) => `file '${fp.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`);
+        await fsp.writeFile(concatTxt, lines.join('\n'), 'utf-8');
+
+        const concatRes = await this._runFfmpeg([
+          '-hide_banner', '-loglevel', 'error', '-y',
+          '-f', 'concat', '-safe', '0', '-i', concatTxt,
+          '-c', 'copy', '-movflags', '+faststart',
+          outFile,
+        ], {
+          timeoutMs: 180000,
+          onProc: (proc) => { job.currentProc = proc; },
+        });
+        if (job.canceled) throw new Error('CANCELED');
+        if (!concatRes.ok || !fs.existsSync(outFile)) {
+          throw new Error(concatRes.stderr || 'Falha ao concatenar MP4 final.');
+        }
+        const st = await fsp.stat(outFile);
+        const realDur = await this.probeDuration(outFile);
+        job.bytes = st.size;
+        job.duration = +(realDur && realDur > 0 ? realDur : totalOutDur).toFixed(2);
+        job.status = 'done';
+        job.phase = 'done';
+        job.stage = 'Concluído';
+        job.percent = 100;
+        job.progress = 100;
+        job.finishedAt = Date.now();
+      } catch (err) {
+        if (job.canceled || err?.message === 'CANCELED') {
+          job.status = 'canceled';
+          job.stage = 'Cancelado';
+        } else {
+          job.status = 'error';
+          job.error = String(err?.message || 'Erro ao compilar MP4.');
+          job.stage = 'Erro';
+        }
+        job.finishedAt = Date.now();
+        await fsp.unlink(outFile).catch(() => {});
+      } finally {
+        job.currentProc = null;
+        await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+      }
+    })();
+
+    return { ok: true, jobId };
+  }
+
+  getExportJob(jobId) {
+    const j = this.exportJobs.get(String(jobId || ''));
+    if (!j) return null;
+    return {
+      ok: true,
+      jobId: j.jobId,
+      status: j.status,
+      phase: j.phase,
+      stage: j.stage,
+      done: j.done,
+      total: j.total,
+      percent: j.percent,
+      progress: j.progress,
+      fileName: j.fileName,
+      downloadUrl: j.status === 'done' ? `/api/replay/export/${encodeURIComponent(j.jobId)}/file` : null,
+      fileUrl: j.status === 'done' ? `/api/replay/export/${encodeURIComponent(j.jobId)}/file` : null,
+      bytes: j.bytes,
+      duration: j.duration,
+      error: j.error || '',
+    };
+  }
+
+  getExportFile(jobId) {
+    const j = this.exportJobs.get(String(jobId || ''));
+    if (!j || j.status !== 'done' || !j.outFile) return null;
+    const expDir = path.resolve(this.exportsDir);
+    if (path.dirname(path.resolve(j.outFile)) !== expDir) return null;
+    if (!fs.existsSync(j.outFile)) return null;
+    return { outFile: j.outFile, fileName: j.fileName };
+  }
+
+  cancelExportJob(jobId) {
+    const j = this.exportJobs.get(String(jobId || ''));
+    if (!j) return { ok: false, error: 'Job não encontrado.' };
+    if (j.status === 'running' || j.status === 'queued') {
+      j.canceled = true;
+      try { j.currentProc?.kill('SIGKILL'); } catch {}
+      j.status = 'canceled';
+      j.stage = 'Cancelado';
+      j.finishedAt = Date.now();
+    }
+    return { ok: true, jobId: j.jobId, status: j.status };
   }
 
   async listClips() {
@@ -986,6 +1533,14 @@ export class ReplayStore {
         meta.speed = Math.max(0.05, Math.min(2.0, patch.speed));
       }
       if (typeof patch.listId === 'string' && patch.listId.trim()) meta.listId = patch.listId.trim().slice(0, 48);
+      if (typeof patch.notes === 'string') meta.notes = patch.notes.trim().slice(0, 300);
+      if (typeof patch.starred === 'boolean') meta.starred = patch.starred;
+      if (patch.angleSlot === null || (Number.isInteger(patch.angleSlot) && patch.angleSlot >= 1 && patch.angleSlot <= 4)) meta.angleSlot = patch.angleSlot;
+      if (typeof patch.camLabel === 'string') meta.camLabel = patch.camLabel.trim().slice(0, 40);
+      if (typeof patch.eventGroupId === 'string') meta.eventGroupId = patch.eventGroupId.trim().slice(0, 64);
+      if (patch.wallTime === null || (typeof patch.wallTime === 'number' && Number.isFinite(patch.wallTime))) meta.wallTime = patch.wallTime;
+      if (patch.sports === null) meta.sports = null;
+      else if (patch.sports && typeof patch.sports === 'object') meta.sports = sanitizeSportsMeta(patch.sports);
       if (patch.markIn === null || (typeof patch.markIn === 'number' && Number.isFinite(patch.markIn))) meta.markIn = patch.markIn;
       if (patch.markOut === null || (typeof patch.markOut === 'number' && Number.isFinite(patch.markOut))) meta.markOut = patch.markOut;
       await fsp.writeFile(jsonFile, JSON.stringify(meta, null, 2), 'utf-8');
@@ -1014,6 +1569,8 @@ export class ReplayStore {
       const cOut = Number.isFinite(c.markOut) ? c.markOut : (c.duration || 0);
       const match = kept.find((k) => {
         if (k.isContinuousMatch || k.inProgress) return false;
+        if ((k.angleSlot || c.angleSlot) && k.angleSlot !== c.angleSlot) return false;
+        if (k.eventGroupId && c.eventGroupId && k.eventGroupId === c.eventGroupId && k.angleSlot !== c.angleSlot) return false;
         if ((k.sourceId || 'pgm') !== (c.sourceId || 'pgm')) return false;
         const kIn = Number.isFinite(k.markIn) ? k.markIn : 0;
         const kOut = Number.isFinite(k.markOut) ? k.markOut : (k.duration || 0);
@@ -1039,21 +1596,58 @@ export class ReplayStore {
     return { ok: true, removed: removedIds.length, kept: kept.length, removedIds };
   }
 
+  async _unlinkWithRetry(fp, attempts = 4) {
+    for (let i = 0; i < attempts; i++) {
+      try {
+        await fsp.unlink(fp);
+        return { removed: true };
+      } catch (err) {
+        if (err?.code === 'ENOENT') return { removed: false };
+        if (i < attempts - 1 && (err?.code === 'EBUSY' || err?.code === 'EPERM' || err?.code === 'EACCES')) {
+          await new Promise((r) => setTimeout(r, 80 * (i + 1)));
+          continue;
+        }
+        return { removed: false, error: err };
+      }
+    }
+    return { removed: false };
+  }
+
+  async deleteClipDetailed(id) {
+    const rawId = String(id || '').trim();
+    if (!rawId || rawId.includes('..') || rawId.includes('/') || rawId.includes('\\')) {
+      return { ok: false, error: 'ID de clipe inválido.' };
+    }
+    const safeId = rawId.replace(/[^\w.-]/g, '').replace(/^\.+/, '');
+    if (!safeId) return { ok: false, error: 'ID de clipe inválido.' };
+    if (this.activeMatchSession?.id === safeId) {
+      return { ok: false, busy: true, error: 'Não é possível excluir uma partida que está sendo gravada agora.' };
+    }
+    if (this._remuxingIds?.has(safeId)) {
+      return { ok: false, busy: true, error: 'Partida finalizando índice de busca — aguarde alguns segundos.' };
+    }
+
+    const baseDir = path.resolve(this.dir);
+    const exts = ['.webm', '.mp4', '.json', '.jpg', '-smooth.webm', '-smooth-video.webm', '.webm.remux.webm'];
+    let removedFiles = 0;
+    const failed = [];
+    for (const ext of exts) {
+      const fp = path.join(this.dir, `${safeId}${ext}`);
+      if (path.dirname(path.resolve(fp)) !== baseDir) {
+        return { ok: false, error: 'Caminho de clipe inválido.' };
+      }
+      const r = await this._unlinkWithRetry(fp);
+      if (r.removed) removedFiles++;
+      else if (r.error) failed.push(`${safeId}${ext} (${r.error.code || r.error.message})`);
+    }
+    if (failed.length) {
+      return { ok: false, busy: true, error: `Arquivo em uso ou sem permissão: ${failed.join(', ')}`, removedFiles };
+    }
+    return { ok: true, removedFiles };
+  }
+
   async deleteClip(id) {
-    const safeId = String(id || '').replace(/[^\w.-]/g, '');
-    if (!safeId) return false;
-
-    const webm = path.join(this.dir, `${safeId}.webm`);
-    const mp4 = path.join(this.dir, `${safeId}.mp4`);
-    const json = path.join(this.dir, `${safeId}.json`);
-    const jpg = path.join(this.dir, `${safeId}.jpg`);
-    const smooth = path.join(this.dir, `${safeId}-smooth.webm`);
-
-    await fsp.unlink(webm).catch(() => {});
-    await fsp.unlink(mp4).catch(() => {});
-    await fsp.unlink(json).catch(() => {});
-    await fsp.unlink(jpg).catch(() => {});
-    await fsp.unlink(smooth).catch(() => {});
-    return true;
+    const r = await this.deleteClipDetailed(id);
+    return !!r.ok;
   }
 }

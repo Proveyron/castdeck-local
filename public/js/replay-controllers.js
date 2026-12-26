@@ -218,13 +218,14 @@ export function initReplayControllers({ actions, onStatus } = {}) {
   }
 
   async function attachHid(device) {
+    if (hidDevices.has(device)) return;
     try {
       if (!device.opened) await device.open();
     } catch (err) {
       console.warn('[controllers] HID open falhou:', err?.message || err);
       return;
     }
-    hidDevices.set(device.productId + ':' + device.vendorId, { device, prev: new Map() });
+    hidDevices.set(device, { device, prev: new Map() });
     device.addEventListener('inputreport', onHidReport);
     updateStatus();
     render();
@@ -247,10 +248,11 @@ export function initReplayControllers({ actions, onStatus } = {}) {
 
   function onHidReport(ev) {
     const { device, reportId, data } = ev;
-    const key = device.productId + ':' + device.vendorId;
-    const entry = hidDevices.get(key);
+    const entry = hidDevices.get(device);
     if (!entry) return;
-    const bytes = Array.from(data);
+    const hidKey = `${device.vendorId}:${device.productId}:${device.productName || ''}`;
+    // HIDInputReportEvent.data é DataView (não iterável): Array.from(data) sempre retornava []!
+    const bytes = Array.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     const prev = entry.prev.get(reportId);
 
     // Aprender: primeira leitura vira baseline; a próxima mudança vira o binding.
@@ -271,7 +273,7 @@ export function initReplayControllers({ actions, onStatus } = {}) {
       learning.device = 'hid';
       addMapping({
         source: 'hid',
-        deviceKey: key,
+        deviceKey: hidKey,
         reportId,
         number: idx,
         mode: press ? 'press' : 'delta',
@@ -283,7 +285,7 @@ export function initReplayControllers({ actions, onStatus } = {}) {
 
     if (!prev) { entry.prev.set(reportId, bytes); return; }
     for (const m of mappings) {
-      if (m.source !== 'hid' || m.deviceKey !== key || m.reportId !== reportId) continue;
+      if (m.source !== 'hid' || m.deviceKey !== hidKey || m.reportId !== reportId) continue;
       const before = prev[m.number] || 0;
       const after = bytes[m.number] || 0;
       if (before === after) continue;

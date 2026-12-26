@@ -493,12 +493,22 @@ export class PluginManager extends EventEmitter {
         if (!hostPermitido(url, hosts)) return negar(`endereço não permitido: ${url}`);
         const metodo = String(acao.method ?? params.method ?? 'GET').toUpperCase();
         try {
-          const r = await fetch(url, {
+          const reqOpts = {
             method: metodo,
             headers: { 'content-type': 'application/json', ...(acao.headers || params.headers || {}) },
             body: metodo === 'GET' || metodo === 'HEAD' ? undefined : JSON.stringify(acao.body ?? params.body ?? {}),
+            redirect: 'manual',
             signal: AbortSignal.timeout(6000),
-          });
+          };
+          let r = await fetch(url, reqOpts);
+          if (r.status >= 300 && r.status < 400) {
+            const loc = r.headers.get('location');
+            if (!loc) return negar('redirecionamento sem destino');
+            const nextUrl = new URL(loc, url).href;
+            if (!hostPermitido(nextUrl, hosts)) return negar(`redirecionamento não permitido: ${nextUrl}`);
+            r = await fetch(nextUrl, { ...reqOpts, redirect: 'manual' });
+            if (r.status >= 300 && r.status < 400) return negar('muitos redirecionamentos');
+          }
           const texto = await r.text();
           let json = null;
           try {

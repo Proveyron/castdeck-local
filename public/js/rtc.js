@@ -57,9 +57,8 @@ export class Signaling extends EventTarget {
   send(msg) {
     const raw = JSON.stringify(msg);
     if (this.ws?.readyState === 1) this.ws.send(raw);
-    else {
-      // Guarda só as mensagens mais novas enquanto o socket está fora (como o VDO.Ninja),
-      // para não entupir a memória nem replays velhos de ICE/SDP depois de reconectar.
+    else if (msg?.type !== 'signal') {
+      // Não guarda ICE/SDP velho enquanto o socket está fora (evita renegociação obsoleta ao reconectar).
       this.queue.push(raw);
       if (this.queue.length > 100) this.queue = this.queue.slice(-100);
     }
@@ -70,7 +69,7 @@ export class Signaling extends EventTarget {
     clearInterval(this._ka);
     clearTimeout(this._reconnT);
     this.queue = [];
-    try { this.ws?.close(); } catch {}
+    try { this.ws?.close(); } catch { }
   }
 }
 
@@ -84,7 +83,7 @@ export async function loadIce() {
     const r = await fetch('/api/public/ice', { cache: 'no-store', signal: ctl.signal }).finally(() => clearTimeout(timer));
     const j = await r.json();
     if (Array.isArray(j.iceServers)) ICE = j.iceServers;
-  } catch {}
+  } catch { }
   return ICE;
 }
 export function iceServers() {
@@ -131,6 +130,7 @@ export class Peer extends EventTarget {
         this.everConnected = true;
         clearTimeout(this._watchdog);
         clearTimeout(this._stuck);
+        clearTimeout(this._relayT);
         this.restarts = 0;
       } else if (st === 'disconnected') {
         // quedas curtas se recuperam sozinhas; se persistir, força novo caminho ICE
@@ -157,21 +157,26 @@ export class Peer extends EventTarget {
   // tenta só por relay (TURN) e depois restaura a política direta.
   recover() {
     if (this.closed) return;
+    const now = Date.now();
+    if (now - (this._lastRecover || 0) < 1500) return;
+    this._lastRecover = now;
     this.restarts = (this.restarts || 0) + 1;
     if (this.restarts > 6) {
       this.dispatchEvent(new CustomEvent('stuck'));
       return;
     }
-    const useRelay = this.restarts >= 3;
+    const servers = iceServers();
+    const hasTurn = servers.some((s) => [].concat(s.urls || []).some((u) => /^turns?:/i.test(String(u))));
+    const useRelay = this.restarts >= 3 && hasTurn;
     if (useRelay && !this.relay) {
       this.relay = true;
       try {
-        this.pc.setConfiguration({ iceServers: iceServers(), iceTransportPolicy: 'relay' });
-      } catch {}
+        this.pc.setConfiguration({ iceServers: servers, iceTransportPolicy: 'relay' });
+      } catch { }
     }
     try {
       this.pc.restartIce();
-    } catch {}
+    } catch { }
     clearTimeout(this._relayT);
     if (useRelay) this._relayT = setTimeout(() => this.restoreRelay(), 45000);
   }
@@ -181,14 +186,15 @@ export class Peer extends EventTarget {
     this.relay = false;
     try {
       this.pc.setConfiguration({ iceServers: iceServers(), iceTransportPolicy: 'all' });
-    } catch {}
+    } catch { }
     try {
       this.pc.restartIce();
-    } catch {}
+    } catch { }
   }
 
   // Mede qualidade a cada 2s: rtt (ms), perda (%), bitrate de envio/recebimento (kbps) e nota 0-3.
   monitor(cb, every = 2000) {
+    clearInterval(this._mon);
     let prev = null;
     this._mon = setInterval(async () => {
       if (this.closed || this.pc.connectionState !== 'connected') return;
@@ -266,7 +272,7 @@ export class Peer extends EventTarget {
           heightIn,
           fpsIn,
         });
-      } catch {}
+      } catch { }
     }, every);
   }
 
@@ -279,8 +285,11 @@ export class Peer extends EventTarget {
         this.ignoreOffer = !this.polite && collision;
         if (this.ignoreOffer) return;
         this.srdAnswerPending = description.type === 'answer';
-        await pc.setRemoteDescription(description);
-        this.srdAnswerPending = false;
+        try {
+          await pc.setRemoteDescription(description);
+        } finally {
+          this.srdAnswerPending = false;
+        }
         if (description.type === 'offer') {
           if (this.sdpTransform) {
             const ans = await pc.createAnswer();
@@ -293,7 +302,7 @@ export class Peer extends EventTarget {
         for (const c of pending) {
           try {
             await pc.addIceCandidate(c);
-          } catch {}
+          } catch { }
         }
       } else if (candidate) {
         if (!pc.remoteDescription) {
@@ -328,7 +337,7 @@ export class Peer extends EventTarget {
     } catch {
       // Safari/versões antigas podem recusar maxFramerate/degradationPreference.
       // O bitrate é o essencial; tenta de novo só com ele antes de desistir.
-      try { await apply(false); } catch {}
+      try { await apply(false); } catch { }
     }
   }
 
@@ -342,6 +351,6 @@ export class Peer extends EventTarget {
     this.pendingIce = [];
     try {
       this.pc.close();
-    } catch {}
+    } catch { }
   }
 }

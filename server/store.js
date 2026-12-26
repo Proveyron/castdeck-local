@@ -236,6 +236,26 @@ export class Store {
     }
     return s.outKey;
   }
+  // chave exclusiva do controle remoto (/remote): separada de outKey (quem só tem link /out não controla a live)
+  studioRemoteKey(id, regen = false) {
+    const s = this.getStudio(id);
+    if (!s) return '';
+    if (!s.remoteKey || regen) {
+      s.remoteKey = randomUUID().replace(/-/g, '').slice(0, 16);
+      this.save();
+    }
+    return s.remoteKey;
+  }
+  // chave exclusiva do intercom de produção (/intercom): separada de outKey/remoteKey
+  studioIntercomKey(id, regen = false) {
+    const s = this.getStudio(id);
+    if (!s) return '';
+    if (!s.intercomKey || regen) {
+      s.intercomKey = randomUUID().replace(/-/g, '').slice(0, 16);
+      this.save();
+    }
+    return s.intercomKey;
+  }
   // chave do canal de IFB nativo (/ifb): só áudio de intercom para o app; separada de outKey/ccKey
   studioIfbKey(id, regen = false) {
     const s = this.getStudio(id);

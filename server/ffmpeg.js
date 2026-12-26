@@ -26,8 +26,8 @@ function run(cmd, args, timeoutMs = 8000) {
     const timer = setTimeout(() => {
       if (!done) child.kill('SIGKILL');
     }, timeoutMs);
-    child.stdout.on('data', (d) => (out += d));
-    child.stderr.on('data', (d) => (err += d));
+    child.stdout.on('data', (d) => { if (out.length < 256 * 1024) out += d; });
+    child.stderr.on('data', (d) => { if (err.length < 256 * 1024) err += d; });
     child.on('error', (e) => {
       done = true;
       clearTimeout(timer);
@@ -200,8 +200,9 @@ export function bestEncoder(soc, info) {
 export function videoEncoderArgs(encoder, kbps, fps, gopSec = 2, { strictGop = false } = {}) {
   const sec = Number(gopSec);
   const gopS = Number.isFinite(sec) && sec > 0 ? Math.max(0.5, Math.min(10, sec)) : 2;
+  const safeKbps = Math.max(300, Math.min(100000, Math.round(Number(kbps) || 4000)));
   const gop = String(Math.max(1, Math.round(Math.max(1, Number(fps) || 30) * gopS))); // padrão: keyframe a cada 2s
-  const rate = ['-b:v', `${kbps}k`, '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`];
+  const rate = ['-b:v', `${safeKbps}k`, '-maxrate', `${safeKbps}k`, '-bufsize', `${safeKbps * 2}k`];
   const forceKf = strictGop ? ['-force_key_frames', `expr:gte(t,n_forced*${gopS})`] : [];
   switch (encoder) {
     case 'h264_nvenc':

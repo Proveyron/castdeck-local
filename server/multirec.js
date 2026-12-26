@@ -11,6 +11,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { videoEncoderArgs, bestEncoder } from './ffmpeg.js';
+import { trackChild } from './child-procs.js';
 
 const MAX_SOURCES = 8;
 const MIN_FREE_BYTES = 1024 * 1024 * 1024;
@@ -34,11 +35,8 @@ export class MultiRecorder {
   }
 
   baseDir() {
-    if (!this.root) {
-      const base = typeof this.recordingsDir === 'function' ? this.recordingsDir() : this.recordingsDir;
-      this.root = path.join(base, 'multirec');
-    }
-    return this.root;
+    const base = typeof this.recordingsDir === 'function' ? this.recordingsDir() : this.recordingsDir;
+    return path.join(base, 'multirec');
   }
 
   publicSession(session) {
@@ -186,9 +184,11 @@ export class MultiRecorder {
         return;
       }
       const ok = source.out.write(buf);
-      if (!ok) {
+      if (!ok && !source._paused) {
+        source._paused = true;
         try { ws._socket?.pause(); } catch {}
         source.out.once('drain', () => {
+          source._paused = false;
           try { ws._socket?.resume(); } catch {}
         });
       }
@@ -203,10 +203,10 @@ export class MultiRecorder {
     if (!bin) return Promise.resolve(false);
     const tmp = source.finalFile + '.remux.' + (source.ext === 'mp4' ? 'mp4' : 'webm');
     return new Promise((resolve) => {
-      const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-i', source.partFile, '-map', '0', '-c', 'copy', '-y', tmp], {
+      const p = trackChild(spawn(bin, ['-hide_banner', '-loglevel', 'error', '-i', source.partFile, '-map', '0', '-c', 'copy', '-y', tmp], {
         windowsHide: true,
         stdio: ['ignore', 'ignore', 'pipe'],
-      });
+      }));
       let err = '';
       p.stderr.on('data', (d) => (err = (err + d).slice(-500)));
       p.on('error', () => resolve(false));
@@ -236,8 +236,9 @@ export class MultiRecorder {
           // no WebM, sem gastar CPU de encoder. Se falhar, o arquivo original continua válido.
           const remuxed = await this.remux(source).catch(() => false);
           if (remuxed) {
+            const remuxPath = source.finalFile + '.remux.' + (source.ext === 'mp4' ? 'mp4' : 'webm');
+            await fsp.rename(remuxPath, source.finalFile);
             await fsp.unlink(source.partFile).catch(() => {});
-            await fsp.rename(source.finalFile + '.remux.' + (source.ext === 'mp4' ? 'mp4' : 'webm'), source.finalFile);
           } else {
             await fsp.rename(source.partFile, source.finalFile);
           }
@@ -319,7 +320,7 @@ export class MultiRecorder {
         '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2',
         '-movflags', '+faststart', '-f', 'mp4', '-y', tmp,
       ];
-      const p = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      const p = trackChild(spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }));
       let err = '';
       p.stderr.on('data', (d) => (err = (err + d).slice(-600)));
       p.on('error', () => resolve(false));

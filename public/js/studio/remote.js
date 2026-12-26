@@ -13,7 +13,8 @@ export function createRemote({ S, comp, mixer, getSig, studioId, getSwitcher, ge
   let showQr = true;
   let lastJson = '';
   let frameTimer = 0;
-  let allowVideo = true; // PGM/PVW liberados por padrão; o painel do Diretor pode desligar nesta sessão
+  let allowVideo = true;
+  try { allowVideo = localStorage.getItem('cd.remote.video') !== '0'; } catch {}
   let replaySpeed = 0.5; // velocidade escolhida no celular; vale para o próximo replay e para o que está no ar
   const off = document.createElement('canvas');
   const thumbCanvas = document.createElement('canvas');
@@ -234,7 +235,8 @@ export function createRemote({ S, comp, mixer, getSig, studioId, getSwitcher, ge
     const v = videoPeers.get(from);
     const sig = getSig();
     if (!v || !sig) return;
-    sig.send({ type: 'remote-video-map', map: { pgm: v.pgmTrack?.id || '', pvw: v.pvwTrack?.id || '' } });
+    // Direciona ao próprio controle remoto para não sobrescrever trackIds de outros controles conectados
+    sig.send({ type: 'remote-video-map', to: from, map: { pgm: v.pgmTrack?.id || '', pvw: v.pvwTrack?.id || '' } });
   }
   function onRemoteView({ from, on }) {
     if (!from) return;
@@ -321,7 +323,7 @@ export function createRemote({ S, comp, mixer, getSig, studioId, getSwitcher, ge
     frameTimer = 0;
     thumbTimer = viewers && allowVideo ? setInterval(sendThumbs, 1100) : 0;
     if (viewers && allowVideo) setTimeout(sendThumbs, 300);
-    if (!remotes) closeAllVideoPeers();
+    if (!remotes || !allowVideo) closeAllVideoPeers();
   }
 
   // ---- comandos vindos do celular ----
@@ -732,7 +734,13 @@ export function createRemote({ S, comp, mixer, getSig, studioId, getSwitcher, ge
       remotes = m.n || 0;
       lastJson = '';
       setViewers(m.viewers || 0);
-      if (!remotes) closeAllVideoPeers();
+      if (!remotes) {
+        closeAllVideoPeers();
+        for (const id of [...audioPeers.keys()]) {
+          try { audioPeers.get(id)?.peer?.close?.(); } catch {}
+          audioPeers.delete(id);
+        }
+      }
       paint();
     },
   };

@@ -79,6 +79,7 @@ export class IfbHub {
         for (const dev of host.listeners) close(dev, 4007, 'host-offline');
         host.listeners.clear();
       }, 20000);
+      host.closeTimer.unref?.();
     });
     ws.on('error', () => {});
     this.notify(host);
@@ -120,6 +121,8 @@ export class IfbHub {
     const id = String(studioId || '');
     for (const [key, host] of this.hosts) {
       if (!key.startsWith(id + ':')) continue;
+      clearTimeout(host.closeTimer);
+      host.closeTimer = null;
       for (const dev of host.listeners) close(dev, 4005, 'bad-key');
       host.listeners.clear();
       this.notify(host);

@@ -22,6 +22,11 @@ export class AudioMixer {
     limiter.ratio.value = 20;
     limiter.attack.value = 0.001;
     limiter.release.value = 0.12;
+    this.sceneBus = ctx.createGain();
+    this.sceneBus.channelCount = 2;
+    this.sceneBus.channelCountMode = 'explicit';
+    this.sceneBus.channelInterpretation = 'speakers';
+    this.sceneBus.connect(this.programBus);
     this.programDest = ctx.createMediaStreamDestination();
     this.programBus.connect(limiter).connect(this.programDest);
     // Destino independente para a saída vertical: duas tracks separadas com o mesmo áudio.
@@ -150,17 +155,17 @@ export class AudioMixer {
     return src;
   }
 
-  addElement(id, el, { ownerId = null, stageKey = id, monitor = true } = {}) {
+  addElement(id, el, { ownerId = null, stageKey = id, monitor = true, bypassSceneFade = false } = {}) {
     this.remove(id);
     // createMediaElementSource só pode ser chamado uma vez por elemento
     el._mixerNode ||= this.ctx.createMediaElementSource(el);
-    return this._register(id, el._mixerNode, { ownerId, stageKey, monitor, keepAlive: null, persistent: true });
+    return this._register(id, el._mixerNode, { ownerId, stageKey, monitor, keepAlive: null, persistent: true, bypassSceneFade });
   }
 
   // canal a partir de um nó WebAudio do próprio contexto (ex.: áudio da página do DSK, que chega em PCM pelo WS)
-  addNode(id, node, { ownerId = null, stageKey = id, monitor = true } = {}) {
+  addNode(id, node, { ownerId = null, stageKey = id, monitor = true, bypassSceneFade = false } = {}) {
     this.remove(id);
-    return this._register(id, node, { ownerId, stageKey, monitor, keepAlive: null, persistent: true });
+    return this._register(id, node, { ownerId, stageKey, monitor, keepAlive: null, persistent: true, bypassSceneFade });
   }
 
   // Toca um elemento de áudio direto no programa, no retorno do host e no dos convidados, sem criar canal
@@ -182,7 +187,7 @@ export class AudioMixer {
     };
   }
 
-  _register(id, input, { ownerId, stageKey, monitor, keepAlive, persistent }) {
+  _register(id, input, { ownerId, stageKey, monitor, keepAlive, persistent, bypassSceneFade = false }) {
     const ctx = this.ctx;
     const pre = ctx.createGain(); // ponto de inserção da redução de ruído
     const gain = ctx.createGain();
@@ -228,7 +233,7 @@ export class AudioMixer {
     gain.connect(muteGain);
     gain.connect(toCue).connect(this.cueBus);
     muteGain.connect(analyser);
-    muteGain.connect(toProgram).connect(this.programBus);
+    muteGain.connect(toProgram).connect(bypassSceneFade ? this.programBus : this.sceneBus);
     muteGain.connect(toMonitor).connect(this.monitorBus);
     muteGain.connect(toCaption).connect(this.captionBus);
     // Envio manual do canal para o IFB da comunicação.
@@ -288,8 +293,6 @@ export class AudioMixer {
     const eligible = s.id !== 'replay:out' && onProgram;
     const on = this.captionOn && eligible && this.ccOf(s.id);
     s.toCaption.gain.setTargetAtTime(on ? 1 : 0, t, 0.05);
-    // valor imediato também: o CC não pode depender de um ciclo de render do WebAudio
-    s.toCaption.gain.value = on ? 1 : 0;
   }
 
   setCaptionOn(on) {
@@ -331,14 +334,18 @@ export class AudioMixer {
   // ---------- rampa suave anti-estalo (60–80 ms) ----------
   _ramp(param, target, ms = 70) {
     if (!param) return;
+    const t = this.ctx.currentTime;
     if (this.ctx.state !== 'running') {
+      try { param.cancelScheduledValues(t); } catch { }
       param.value = target;
       return;
     }
-    const t = this.ctx.currentTime;
     try {
-      param.cancelScheduledValues(t);
-      param.setValueAtTime(param.value, t);
+      if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(t);
+      else {
+        param.cancelScheduledValues(t);
+        param.setValueAtTime(param.value, t);
+      }
       param.linearRampToValueAtTime(target, t + Math.max(0.015, ms / 1000));
     } catch {
       param.setTargetAtTime(target, t, 0.025);
@@ -646,25 +653,25 @@ export class AudioMixer {
     }
   }
 
-  // Estado REAL do canal no IFB: programa (se está no PGM e o IFB está ligado)
-  // + envio manual. A UI usa isto para acender o botão somente quando há áudio indo.
+  // Estado REAL do canal no IFB usando flags lógicos (sem depender do gain.value no meio da rampa).
   ifbState(id) {
     const s = this.sources.get(id);
     const destinations = this.ifbOutputs.size;
     const level = this._ifbLevel || 0;
-    if (!s) return { active: false, manual: false, program: false, inProgram: false, available: false, destinations, level };
-    let basePath = false;
-    for (const g of s.ifbOuts?.values() || []) if ((g.gain?.value || 0) > 0.001) basePath = true;
-    const inProgram = (s.toProgram?.gain?.value || 0) > 0.001 && !s.muted;
+    if (!s) return { active: false, manual: false, program: false, inProgram: false, available: false, programAvailable: false, destinations, level };
+    const basePath = !s.ifbSendOn && !s.ifbMuted && (s.ifbOuts?.size || 0) > 0;
+    const onAir = this.isOnAir(id);
+    const inProgram = onAir && !s.muted;
     const manual = !!s.ifbSendOn && !s.ifbMuted && (s.id === 'host:mic' || !s.muted);
-    const available = destinations > 0 && (level > 0.001 || manual);
-    const program = destinations > 0 && level > 0.001 && basePath && inProgram;
-    return { active: (manual && destinations > 0) || program, manual, program, inProgram, available, destinations, level };
+    const programAvailable = destinations > 0 && level > 0.001;
+    const available = destinations > 0;
+    const program = programAvailable && basePath && inProgram;
+    return { active: (manual && destinations > 0) || program, manual, program, inProgram, available, programAvailable, destinations, level };
   }
 
   ifbSummary() {
-    const manual = [...this.sources.values()].filter((s) => s.ifbSendOn && !s.ifbMuted).length;
-    return { destinations: this.ifbOutputs.size, level: this._ifbLevel || 0, manual, available: this.ifbOutputs.size > 0 && (this._ifbLevel || 0) > 0.001 };
+    const manual = [...this.sources.values()].filter((s) => s.ifbSendOn && !s.ifbMuted && (s.id === 'host:mic' || !s.muted)).length;
+    return { destinations: this.ifbOutputs.size, level: this._ifbLevel || 0, manual, available: this.ifbOutputs.size > 0 && ((this._ifbLevel || 0) > 0.001 || manual > 0) };
   }
 
   // Botão IFB do canal: pós-fader/mute, envia para todos os IFBs de câmera
@@ -703,11 +710,12 @@ export class AudioMixer {
     if (!out) return false;
     const t = this.ctx.currentTime;
     out.talk.gain.setTargetAtTime(on ? 1 : 0, t, 0.015);
-    // programa e talk carregam o mesmo mic da direção: ao abrir o PTT, tira do programa;
-    // ao fechar, só devolve ao programa se não estiver em IFB manual ou mudo no IFB.
+    // programa, ifbSend (pré-mute de host:mic) e talk carregam o mesmo mic da direção:
+    // ao abrir o PTT, faz ducking nos outros dois caminhos para evitar soma de +6 dB.
     const host = this.sources.get('host:mic');
     const restore = host && (host.ifbSendOn || host.ifbMuted) ? 0 : 1;
     try { out.hostProgram?.gain.setTargetAtTime(on ? 0 : restore, t, 0.015); } catch { }
+    try { host?.ifbSendOuts?.get(camKey)?.gain.setTargetAtTime(on ? 0 : 1, t, 0.015); } catch { }
     return true;
   }
 
@@ -775,13 +783,26 @@ export class AudioMixer {
     this.intercomOutputs.delete(participantId);
   }
 
-  setStage(keys) {
+  // Fade suave só do áudio das cenas (stingers usam bypassSceneFade e permanecem livres)
+  setSceneFade(target = 1, ms = 70) {
+    const v = Math.max(0, Math.min(1, Number(target) || 0));
+    this._ramp(this.sceneBus.gain, v, ms);
+  }
+
+  setStage(keys, { crossfadeMs = 0 } = {}) {
     this.onStage = new Set(keys);
     const t = this.ctx.currentTime;
+    const cf = Math.max(0, Number(crossfadeMs) || 0);
     for (const s of this.sources.values()) {
       // Rota fixa (ex.: áudio do Replay) vence o palco; sem rota, segue o comportamento normal.
       const on = s.route?.program ?? this.onStage.has(s.stageKey);
-      s.toProgram.gain.setTargetAtTime(on ? 1 : 0, t, 0.05);
+      if (cf > 0 && s.route?.program === undefined) {
+        this._ramp(s.toProgram.gain, on ? 1 : 0, cf);
+      } else if (cf > 0 && s.route?.program === null) {
+        this._ramp(s.toProgram.gain, on ? 1 : 0, cf);
+      } else {
+        s.toProgram.gain.setTargetAtTime(on ? 1 : 0, t, 0.05);
+      }
       this._ccApply(s, t);
     }
   }

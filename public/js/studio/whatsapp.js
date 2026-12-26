@@ -102,10 +102,20 @@ export function createWhatsApp({ S, comp, api, modal, messages }) {
     const canPrepend = container.dataset.waCardsFilter === filterKey
       && desired.length > current.length
       && currentIds.every((id) => desired.some((m) => m.id === id));
+    // Também faz prepend incremental quando a lista já atingiu o limite (ex.: 60) e entraram itens novos no topo
+    const firstCurIdx = currentIds.length ? desired.findIndex((m) => m.id === currentIds[0]) : -1;
+    const canSlideWindow = !canPrepend
+      && container.dataset.waCardsFilter === filterKey
+      && firstCurIdx > 0
+      && currentIds.slice(0, desired.length - firstCurIdx).every((id, idx) => desired[firstCurIdx + idx]?.id === id);
     if (canPrepend) {
       const have = new Set(currentIds);
       const added = desired.filter((m) => !have.has(m.id));
       container.prepend(...added.map((m) => decorate(m, messages.makeItem(m))));
+    } else if (canSlideWindow) {
+      const added = desired.slice(0, firstCurIdx);
+      container.prepend(...added.map((m) => decorate(m, messages.makeItem(m))));
+      while (container.children.length > limit) container.lastElementChild?.remove();
     } else {
       container.replaceChildren(...desired.map((m) => decorate(m, messages.makeItem(m))));
     }
@@ -116,7 +126,7 @@ export function createWhatsApp({ S, comp, api, modal, messages }) {
   const panelVisible = () => S.tab === 'whatsapp' || !!window.__castdeck?.floatWins?.has?.('whatsapp');
 
   function filteredItems() {
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
     return waItems().filter((m) => {
       if (chatFilter !== 'all' && m.sender !== chatFilter) return false;
       const media = m.kind === 'image' || m.kind === 'video' || m.kind === 'sticker';
@@ -737,6 +747,11 @@ export function createWhatsApp({ S, comp, api, modal, messages }) {
   // a outra superfície é atualizada (No ar, Tirar do ar, áudio, bloquear, apagar).
   const unsubMessages = messages?.subscribe?.(() => {
     if (preview.id && !waItems().some((m) => m.id === preview.id)) stopPreview();
+    if (publicOn && !messages.externalQrActive) {
+      publicOn = false;
+      if (open) renderPublic();
+      if (panelVisible()) renderPanel();
+    }
     if (open && panel) {
       renderChats();
       renderList();

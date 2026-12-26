@@ -427,13 +427,16 @@ function janela(titulo, corpo, { ok = T('Fechar'), cancel = '', wide = false, on
   function abrirPainel(p) {
     if (!p.painel?.entry) return;
     const url = `/api/plugins/${encodeURIComponent(p.id)}/ui/${p.painel.entry}`;
-    janela(`${p.nome} — ${p.painel.title || T('Painel')}`, `<iframe class="plg-iframe" src="${esc(url)}" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>`, { wide: true });
+    const card = janela(`${p.nome} — ${p.painel.title || T('Painel')}`, `<iframe class="plg-iframe" src="${esc(url)}" sandbox="allow-scripts allow-forms" referrerpolicy="no-referrer"></iframe>`, { wide: true });
+    const iframe = card?.querySelector?.('iframe.plg-iframe') || [...document.querySelectorAll('iframe.plg-iframe')].find((f) => f.getAttribute('src') === url) || null;
     const aoReceber = async (ev) => {
+      // Só aceita mensagens vindas do próprio iframe do plugin (evita abuso de outras janelas/iframes).
+      if (!iframe || ev.source !== iframe.contentWindow) return;
       const d = ev.data || {};
       if (d.type !== 'castdeck-plugin' || typeof d.id !== 'number') return;
       const responder = (result, error) => {
         try {
-          ev.source?.postMessage({ type: 'castdeck-plugin-resposta', id: d.id, result, error }, '*');
+          iframe.contentWindow?.postMessage({ type: 'castdeck-plugin-resposta', id: d.id, result, error }, '*');
         } catch {}
       };
       try {

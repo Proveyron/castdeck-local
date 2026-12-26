@@ -32,6 +32,128 @@ let categories = [
   { id: 'trave', name: 'TRAVE', color: '#f97316' },
 ];
 let activeCategoryTab = '__all__';
+let eventLists = [{ id: 'main', name: 'Lista Principal' }];
+let activeListId = 'main';
+let evSearchQuery = '';
+let evStarOnly = false;
+let currentHighlightRef = null;
+let triggerGen = 0;
+const selectedAngleByGroup = new Map();
+let sportsTagEnabled = (() => { try { return localStorage.getItem('castdeck.replay.sportsTag') !== '0'; } catch { return true; } })();
+let tbarBidir = (() => { try { return localStorage.getItem('castdeck.replay.tbarBidir') === '1'; } catch { return false; } })();
+let pvwWcMod = null;
+let pvwWc = null;
+let pvwReverse = false;
+let pvwWcUrl = '';
+let pvwWcObjectUrl = '';
+let pvwWcTimeSyncAt = 0;
+let mtPollTimer = 0;
+let mtInSec = 0;
+let mtOutSec = 10;
+let mtTotalSec = 0;
+let expPollTimer = 0;
+let expActiveJobId = '';
+
+function getSportsContext() {
+  if (!sportsTagEnabled) return null;
+  try {
+    return studio?.sports?.getReplayMeta?.() || null;
+  } catch { return null; }
+}
+
+function applySportsMeta(item, baseTitle) {
+  const sp = getSportsContext();
+  if (!sp) return baseTitle;
+  item.sports = sp;
+  const pref = sp.prefix || '';
+  if (pref && !String(baseTitle || '').startsWith(pref)) {
+    return `${pref} · ${baseTitle}`;
+  }
+  return baseTitle;
+}
+
+function paintPlayoutOnAirUI(speed = currentSpeed) {
+  $('#rp-box-pgm')?.classList.add('live-active');
+  $('#bc-tally-pgm')?.classList.add('on-air');
+  const tallyLbl = $('#bc-tally-label');
+  if (tallyLbl) tallyLbl.textContent = 'OUT B (REPLAY)';
+  const pct = Math.round(Math.abs(speed) * 100);
+  const speedTag = $('#rp-pgm-speed-tag');
+  if (speedTag) {
+    speedTag.textContent = `REPLAY (${speed < 0 ? '-' : ''}${pct}%)`;
+    speedTag.style.color = '#ef4444';
+  }
+  const onAirBug = $('#rp-onair-bug');
+  if (onAirBug) {
+    onAirBug.style.display = 'inline-flex';
+    const bugText = $('#rp-onair-bug-text');
+    if (bugText) bugText.textContent = pct < 100 ? `REPLAY ${pct}%` : 'REPLAY';
+  }
+}
+
+function paintPlayoutOffAirUI() {
+  $('#rp-box-pgm')?.classList.remove('live-active');
+  $('#bc-tally-pgm')?.classList.remove('on-air');
+  const tallyLbl = $('#bc-tally-label');
+  if (tallyLbl) tallyLbl.textContent = 'OUT B (LIVE)';
+  const speedTag = $('#rp-pgm-speed-tag');
+  if (speedTag) {
+    speedTag.textContent = 'ESTÚDIO LIVE';
+    speedTag.style.color = '#10b981';
+  }
+  const onAirBug = $('#rp-onair-bug');
+  if (onAirBug) onAirBug.style.display = 'none';
+}
+
+function cueNextVisibleHighlight(lastUrl = null) {
+  const vis = getVisibleHighlights();
+  if (!vis.length) return;
+  const groups = groupVisibleRows(vis);
+  const curIdx = groups.findIndex((g) => g.clips.some((x) => (currentHighlightRef && x.c === currentHighlightRef) || (lastUrl && x.c.url === lastUrl)));
+  const next = curIdx >= 0 ? groups[curIdx + 1] : groups[0];
+  if (!next) {
+    flashPvwStatus('FIM DA LISTA');
+    return;
+  }
+  window.playHighlight(next.active.idx);
+  flashPvwStatus('PRÓXIMO PREPARADO: ' + String(next.active.c.title || '').slice(0, 28));
+}
+
+function groupVisibleRows(visible) {
+  const out = [];
+  const byGid = new Map();
+  for (const row of visible) {
+    const gid = row.c.eventGroupId || '';
+    if (!gid) {
+      out.push({ groupId: '', clips: [row], active: row });
+      continue;
+    }
+    let grp = byGid.get(gid);
+    if (!grp) {
+      grp = { groupId: gid, clips: [], active: row };
+      byGid.set(gid, grp);
+      out.push(grp);
+    }
+    grp.clips.push(row);
+  }
+  for (const grp of out) {
+    if (!grp.groupId) continue;
+    grp.clips.sort((a, b) => (a.c.angleSlot || 99) - (b.c.angleSlot || 99));
+    const selId = selectedAngleByGroup.get(grp.groupId);
+    grp.active = grp.clips.find((x) => x.c.id === selId)
+      || grp.clips.find((x) => x.c.angleSlot === 1)
+      || grp.clips[0];
+  }
+  return out;
+}
+let pipWin = null;
+function revokeHighlightsBlobs(list = []) {
+  for (const c of list) {
+    if (c?.url?.startsWith('blob:') && c.url !== pvwVideo?.src && c.url !== currentClip?.url) {
+      try { URL.revokeObjectURL(c.url); } catch {}
+    }
+  }
+}
 let rowHeightPx = 42;
 try {
   const rh = Number(localStorage.getItem('castdeck.replay.rowH'));
@@ -280,6 +402,20 @@ function init() {
       currentClip = { url: d.url, duration: Number(d.duration) || 10, timestamp: Date.now() };
       loadClipToPreview(d.url, true);
     }
+    else if (d.action === 'playout-started') {
+      paintPlayoutOnAirUI(Number(d.speed) || currentSpeed);
+    }
+    else if (d.action === 'playout-stopped') {
+      paintPlayoutOffAirUI();
+    }
+    else if (d.action === 'playout-frozen') {
+      updatePlayPauseUI(false);
+      updatePgmTransportUI();
+      flashPvwStatus('CONGELADO — ESC PARA AO VIVO');
+    }
+    else if (d.action === 'cue-next') {
+      cueNextVisibleHighlight(d.url || null);
+    }
   });
 
   autoTake = studio?.replayEngine?.getAutoTake?.() ?? true;
@@ -314,6 +450,7 @@ function init() {
   setInterval(updateIsoPerf, 1000);
   startMasterClock();
   updateBufferStatus();
+  renderBanks();
   renderCategoryTabs();
   renderShotbox();
   loadProfilesAndCategories().then(() => loadSavedClips(true));
@@ -338,7 +475,7 @@ function startMasterClock() {
     const h = String(now.getHours()).padStart(2, '0');
     const m = String(now.getMinutes()).padStart(2, '0');
     const s = String(now.getSeconds()).padStart(2, '0');
-    const f = String(Math.floor((now.getMilliseconds() / 1000) * 30)).padStart(2, '0');
+    const f = String(Math.floor((now.getMilliseconds() / 1000) * (clipFps() || 30))).padStart(2, '0');
     if (masterEl) masterEl.textContent = `${h}:${m}:${s}:${f}`;
     // O transporte do replay no ar acompanha a 5 Hz (metade do relógio), sem writes desnecessários.
     if (pgmOnAir() && pgmTick++ % 2 === 0) updatePgmTransportUI();
@@ -394,29 +531,6 @@ function updateBufferStatus() {
     }
     return;
   }
-  if (btnToggle) {
-    btnToggle.classList.toggle('buffer-active', isActive);
-    btnToggle.classList.toggle('buffer-idle', !isActive);
-    btnToggle.classList.remove('is-recording');
-    btnToggle.title = isActive
-      ? 'Modo Buffer ATIVO: clique para pausar gravação circular em RAM (Atalho: B)'
-      : 'Modo Buffer PAUSADO: clique para iniciar o modo buffer circular em RAM (Atalho: B)';
-    if (btnLabel) {
-      btnLabel.textContent = isActive ? 'Buffer Ativo' : 'Iniciar Buffer';
-    }
-  }
-
-  if (!isActive) {
-    if (fill) {
-      fill.style.width = '0%';
-      fill.style.background = '#64748b';
-    }
-    if (txt) {
-      txt.style.color = '#94a3b8';
-      txt.textContent = `0.0s / ${stat.maxDuration}s (PAUSADO)`;
-    }
-    return;
-  }
 
   const isRolling = stat.isRolling || stat.duration >= stat.maxDuration;
   const pct = Math.min(100, Math.round((stat.duration / stat.maxDuration) * 100));
@@ -449,7 +563,7 @@ async function initAudioControls() {
       const audioOuts = devices.filter((d) => d.kind === 'audiooutput');
       if (audioOuts.length && devSel) {
         devSel.innerHTML = audioOuts.map((d, i) =>
-          `<option value="${d.deviceId}">${d.label || `Saída de Áudio ${i + 1}`}</option>`
+          `<option value="${escapeHtml(d.deviceId)}">${escapeHtml(d.label || `Saída de Áudio ${i + 1}`)}</option>`
         ).join('');
       }
     } catch (err) {
@@ -645,6 +759,7 @@ function updateActiveSourceBadge() {
 
 function previewLiveSource(sourceId) {
   if (!pvwVideo) return;
+  disposePreviewReverse();
   const engine = studio?.replayEngine;
   const stream = engine?.resolveCaptureStream?.(sourceId);
   if (stream) {
@@ -857,6 +972,7 @@ async function captureLiveMoment(tag = 'LANCE', explicitCatIds = null) {
       markIn: mIn,
       markOut: mOut,
     };
+    item.title = applySportsMeta(item, item.title);
     if (!item.createdAt) item.createdAt = Date.now();
     highlights.push(item);
     savePlaylistOrder();
@@ -960,6 +1076,8 @@ function initQuadIso() {
       }
       const load = $('#rp-btn-iso-load');
       if (load) load.style.display = st.enabled ? 'inline-flex' : 'none';
+      const saveIso = $('#rp-btn-iso-save');
+      if (saveIso) saveIso.style.display = st.enabled && (st.clips || 0) > 0 ? 'inline-flex' : 'none';
     },
   });
   quadIso.attachVideos({
@@ -1074,7 +1192,23 @@ function setActiveCamSlot(slotNum) {
   // reiniciava o MediaRecorder e zerava os 45 s de buffer). A fonte de gravação é o seletor
   // "Sinal de entrada" no cabeçalho; aqui só muda o Preview/multiview.
   updateActiveSourceBadge();
-  if (quadIso?.isActive()) quadIso.setActive(slotNum);
+  if (quadIso?.isActive()) {
+    quadIso.setActive(slotNum);
+    if (pgmOnAir() && typeof studio?.replayEngine?.switchPlayoutSource === 'function') {
+      const aligned = quadIso.getAlignedClip?.(slotNum);
+      if (aligned?.url) {
+        const revNow = Number(studio.replayEngine.getPlayoutState?.()?.speed || 0) < 0;
+        studio.replayEngine.switchPlayoutSource({
+          url: aligned.url,
+          currentTime: aligned.currentTime,
+          speed: revNow ? -Math.abs(currentSpeed) : currentSpeed,
+          audioRoute,
+          audioVolume: isMuted ? 0 : audioVolume,
+        });
+        flashPvwStatus(`NO AR: CAM ${slotNum}`);
+      }
+    }
+  }
 
   // Se estiver no modo 1 Câmera e sem clipe congelado, atualiza o preview ao vivo
   if (viewMode === 'single' && !currentClip && !quadIso?.isActive()) {
@@ -1222,14 +1356,152 @@ async function stepSeconds(sec) {
 }
 
 // T-BAR Slow-Motion Fader & LED Ladder
+function applyTBarBidirUI() {
+  const tbar = $('#bc-tbar');
+  const btn = $('#rp-tbar-bidir');
+  const ladder = $('#bc-led-ladder');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(tbarBidir));
+    btn.classList.toggle('active', tbarBidir);
+  }
+  if (!tbar) return;
+  tbar.classList.toggle('bidir', tbarBidir);
+  if (tbarBidir) {
+    tbar.min = '-100';
+    tbar.max = '100';
+    tbar.value = '0';
+    if (ladder) {
+      ladder.innerHTML = [
+        ['1.0', '+100%'], ['0.5', '+50%'], ['0.0', '0%'],
+        ['-0.5', '-50%'], ['-1.0', '-100%'],
+      ].map(([lv, tx]) => `<div class="bc-led-segment" data-level="${lv}"><span>${tx}</span><div class="bc-led-pip"></div></div>`).join('');
+    }
+  } else {
+    tbar.min = '0';
+    tbar.max = '100';
+    tbar.value = String(Math.round(currentSpeed * 100));
+    if (ladder) {
+      ladder.innerHTML = [
+        ['1.0', '100%'], ['0.75', '75%'], ['0.5', '50%'],
+        ['0.33', '33%'], ['0.25', '25%'], ['0.10', '10%'], ['0.0', '0%'],
+      ].map(([lv, tx]) => `<div class="bc-led-segment${Math.abs(parseFloat(lv) - currentSpeed) < 0.08 ? ' lit' : ''}" data-level="${lv}"><span>${tx}</span><div class="bc-led-pip"></div></div>`).join('');
+    }
+  }
+}
+
+async function enablePreviewReverse(speedMag = currentSpeed) {
+  if (isLivePreview()) {
+    flashPvwStatus('REVERSO: abra um clipe ou lance primeiro');
+    return false;
+  }
+  if (!pvwVideo?.src) return false;
+  const cv = $('#rp-pvw-wc-canvas');
+  try {
+    if (!pvwWcMod) pvwWcMod = await import('/js/wc-playout.js');
+    if (!pvwWc || pvwWcUrl !== pvwVideo.src) {
+      if (pvwWc) { try { pvwWc.dispose?.(); } catch {} pvwWc = null; }
+      if (pvwWcObjectUrl) { try { URL.revokeObjectURL(pvwWcObjectUrl); } catch {} pvwWcObjectUrl = ''; }
+      pvwWcUrl = pvwVideo.src;
+      pvwWc = pvwWcMod.createWcPlayout({ canvas: cv || undefined });
+      try {
+        await pvwWc.load(pvwWcUrl);
+      } catch {
+        const resp = await fetch(pvwWcUrl);
+        const blob = await resp.blob();
+        const rem = await fetch('/api/replay/remux', {
+          method: 'POST', headers: { 'Content-Type': 'video/webm' }, body: blob,
+        });
+        if (!rem.ok) throw new Error('remux failed');
+        const fixed = await rem.blob();
+        pvwWcObjectUrl = URL.createObjectURL(fixed);
+        await pvwWc.load(pvwWcObjectUrl);
+      }
+      pvwWc.setCallbacks?.({
+        time: (t) => {
+          const now = performance.now();
+          if (now - pvwWcTimeSyncAt < 200) return;
+          pvwWcTimeSyncAt = now;
+          try { pvwVideo.currentTime = t; } catch {}
+          updateTimecode();
+          renderScrubMarks();
+        },
+        ended: () => {
+          flashPvwStatus('INÍCIO DO CLIPE');
+          updatePlayPauseUI(false);
+        },
+      });
+    }
+    pvwVideo.pause();
+    pvwWc.seek(pvwVideo.currentTime || 0);
+    const mag = Math.max(0.05, Math.min(2, Math.abs(Number(speedMag) || 0.5)));
+    pvwWc.setSpeed(-mag);
+    pvwWc.play();
+    pvwReverse = true;
+    if (cv) cv.style.display = 'block';
+    $('#rp-btn-rev')?.classList.add('active');
+    updatePlayPauseUI(true);
+    return true;
+  } catch (e) {
+    console.warn('[replay] reverso preview indisponível:', e?.message || e);
+    flashPvwStatus('REVERSO indisponível para este clipe');
+    return false;
+  }
+}
+
+function disablePreviewReverse() {
+  if (!pvwReverse) return;
+  pvwReverse = false;
+  try {
+    if (pvwWc) {
+      pvwWc.pause?.();
+      if (Number.isFinite(pvwWc.currentTime)) pvwVideo.currentTime = pvwWc.currentTime;
+    }
+  } catch {}
+  const cv = $('#rp-pvw-wc-canvas');
+  if (cv) cv.style.display = 'none';
+  if (pvwVideo) pvwVideo.playbackRate = currentSpeed;
+  $('#rp-btn-rev')?.classList.remove('active');
+}
+
+function disposePreviewReverse() {
+  pvwReverse = false;
+  const cv = $('#rp-pvw-wc-canvas');
+  if (cv) cv.style.display = 'none';
+  if (pvwWc) { try { pvwWc.dispose?.(); } catch {} pvwWc = null; }
+  if (pvwWcObjectUrl) { try { URL.revokeObjectURL(pvwWcObjectUrl); } catch {} pvwWcObjectUrl = ''; }
+  pvwWcUrl = '';
+  $('#rp-btn-rev')?.classList.remove('active');
+}
+
 function initTBar() {
   const tbar = $('#bc-tbar');
   if (!tbar) return;
+  applyTBarBidirUI();
 
   tbar.oninput = () => {
     const val = parseFloat(tbar.value);
-    const speed = Math.max(0.05, val / 100);
-    setSpeed(speed);
+    if (!tbarBidir) {
+      const speed = Math.max(0.05, val / 100);
+      setSpeed(speed);
+      return;
+    }
+    if (Math.abs(val) <= 5) {
+      pauseClip();
+      return;
+    }
+    const mag = Math.max(0.05, Math.min(1.0, (Math.abs(val) - 5) / 95));
+    if (val < 0) {
+      currentSpeed = mag;
+      if (pgmOnAir()) {
+        engineOf()?.setPlayoutSpeed?.(-mag);
+      } else {
+        void enablePreviewReverse(mag);
+      }
+      flashPvwStatus('REVERSO ' + Math.round(mag * 100) + '%');
+    } else {
+      if (pvwReverse && !pgmOnAir()) disablePreviewReverse();
+      setSpeed(mag);
+    }
   };
 }
 
@@ -1364,7 +1636,12 @@ async function triggerReplay(seconds) {
   if (pendingLiveIn !== null) {
     seconds = Math.max(seconds, (Date.now() - pendingLiveIn) / 1000 + 1.5);
   }
+  const gen = ++triggerGen;
   const clip = await engine.createClip(seconds);
+  if (gen !== triggerGen) {
+    if (clip?.url?.startsWith('blob:')) { try { URL.revokeObjectURL(clip.url); } catch {} }
+    return;
+  }
   if (!clip || !clip.url) {
     // Buffer acabou de ligar e ainda não tem o 1º segundo gravado: avisa em vez de não fazer nada
     flashPvwStatus('BUFFER ENCHENDO — AGUARDE');
@@ -1372,7 +1649,11 @@ async function triggerReplay(seconds) {
   }
 
   currentClip = clip;
+  currentHighlightRef = null;
+  const saveMarksBtn = $('#rp-btn-save-marks');
+  if (saveMarksBtn) saveMarksBtn.hidden = true;
   await loadClipToPreview(clip.url, true);
+  if (gen !== triggerGen) return;
   if (autoTake) {
     // Padrão: o gatilho já entra no ar. O operador desliga no botão AUTO do console/remoto.
     try { await pvwVideo.play(); } catch {}
@@ -1453,6 +1734,7 @@ function updatePlayPauseUI(playing) {
 
 let pvwLoadToken = 0;
 function loadClipToPreview(url, autoPlay = true) {
+  disposePreviewReverse();
   const token = ++pvwLoadToken;
   // Clipe novo = marcas IN/OUT novas (não herdar tempos do clipe anterior)
   resetMarks();
@@ -1525,6 +1807,12 @@ async function playClip() {
     updatePlayPauseUI(true);
     return;
   }
+  if (pvwReverse && pvwWc) {
+    pvwWc.setSpeed(-Math.abs(currentSpeed));
+    pvwWc.play();
+    updatePlayPauseUI(true);
+    return;
+  }
   await ensureClipReady();
   pvwVideo.playbackRate = currentSpeed;
   pvwVideo.play().catch(() => {});
@@ -1541,6 +1829,12 @@ async function pauseClip() {
   }
   if (quadIso?.isActive()) {
     quadIso.pause();
+    updatePlayPauseUI(false);
+    return;
+  }
+  if (pvwReverse && pvwWc) {
+    pvwWc.pause();
+    if (Number.isFinite(pvwWc.currentTime)) pvwVideo.currentTime = pvwWc.currentTime;
     updatePlayPauseUI(false);
     return;
   }
@@ -1592,6 +1886,13 @@ async function stepFrame(dir) {
     updatePlayPauseUI(false);
     return;
   }
+  if (pvwReverse && pvwWc) {
+    pvwWc.step?.(dir);
+    if (Number.isFinite(pvwWc.currentTime)) pvwVideo.currentTime = pvwWc.currentTime;
+    updatePlayPauseUI(false);
+    updateTimecode();
+    return;
+  }
   await ensureClipReady();
   pvwVideo.pause();
   updatePlayPauseUI(false);
@@ -1608,10 +1909,18 @@ async function stepFrame(dir) {
 // REV: alterna frente/reverso no replay que está NO AR (playout WebCodecs, quadro a quadro).
 function toggleReversePlayout() {
   const eng = engineOf();
-  if (!eng || !pgmOnAir()) {
-    flashPvwStatus('REVERSO: só com o replay NO AR (playout WebCodecs)');
+  if (!pgmOnAir()) {
+    if (pvwReverse) {
+      disablePreviewReverse();
+      flashPvwStatus('FRENTE ' + Math.round(currentSpeed * 100) + '%');
+    } else {
+      void enablePreviewReverse(currentSpeed).then((ok) => {
+        if (ok) flashPvwStatus('REVERSO ' + Math.round(currentSpeed * 100) + '%');
+      });
+    }
     return;
   }
+  if (!eng) return;
   const st = eng.getPlayoutState?.() || {};
   const cur = Number(st.speed) || currentSpeed;
   const next = cur < 0 ? Math.abs(cur) : -Math.abs(cur);
@@ -1831,23 +2140,24 @@ async function takePreviewToPgm() {
   const engine = studio?.replayEngine;
   if (!engine) return;
 
-  const curTime = pvwVideo.currentTime || 0;
-  const isVidPlaying = !pvwVideo.paused;
+  const useRev = pvwReverse && pvwWc;
+  const curTime = useRev ? (pvwWc.currentTime || pvwVideo.currentTime || 0) : (pvwVideo.currentTime || 0);
+  const isVidPlaying = useRev ? true : !pvwVideo.paused;
   const isLive = !!pvwVideo.srcObject;
+  const takeSpeed = useRev ? -Math.abs(currentSpeed) : currentSpeed;
+  if (useRev) disablePreviewReverse();
 
   const took = engine.takePreviewToPgm({
     url: isLive ? null : pvwVideo.src,
     currentTime: curTime,
     isPlaying: isVidPlaying,
-    speed: currentSpeed,
+    speed: takeSpeed,
     audioRoute,
     audioVolume,
     stream: isLive ? pvwVideo.srcObject : null,
     transition: 'cut',
     markOut: markOutTime,
-    onEnded: () => {
-      cutToLive();
-    },
+    onEnded: null,
   });
   if (!took) return; // PGM no Preview: não há o que levar ao ar
 
@@ -1936,7 +2246,7 @@ function sendReplayToAirWithStinger({ onDone = null } = {}) {
       audioRoute,
       audioVolume,
       transition: 'stinger',
-      onEnded: () => { if (typeof onDone === 'function') onDone(); else cutToLive(); },
+      onEnded: typeof onDone === 'function' ? onDone : null,
     });
     if (!took) return;
     $('#rp-box-pgm')?.classList.add('live-active');
@@ -1960,45 +2270,53 @@ function sendReplayToAirWithStinger({ onDone = null } = {}) {
     return;
   }
 
+  const useRev = pvwReverse && pvwWc;
+  const startAt = useRev ? (pvwWc.currentTime || 0) : (markInTime !== null ? markInTime : pvwVideo.currentTime);
+  const effSpeed = useRev ? -Math.abs(currentSpeed) : currentSpeed;
+  if (useRev) disablePreviewReverse();
+
+  const onEndedCb = typeof onDone === 'function' ? onDone : null;
+  const hasRealStinger = !!studio?.stinger?.hasReplayStinger?.('in');
+  clearTimeout(airTimer);
+  airTimer = null;
+
+  if (hasRealStinger) {
+    // Stinger real estilo OBS no Estúdio: um único wipe com ponto de corte exato e áudio no mixer.
+    studio?.replayEngine?.playoutReplay?.({
+      url: isLive ? null : pvwVideo.src,
+      stream: isLive ? pvwVideo.srcObject : null,
+      speed: effSpeed,
+      currentTime: startAt,
+      markOut: markOutTime,
+      audioRoute,
+      audioVolume,
+      onEnded: onEndedCb,
+      wipe: true,
+    });
+    if (studio?.replayEngine?.isPlayoutOnAir?.()) paintPlayoutOnAirUI(effSpeed);
+    return;
+  }
+
   const wipe = $('#rp-stinger-wipe');
   if (wipe) {
     wipe.classList.remove('animating');
-    void wipe.offsetWidth; // Force reflow
+    void wipe.offsetWidth;
     wipe.classList.add('animating');
     playStingerSound();
   }
-
-  // Ponto de corte central do wipe. Guardado para o Esc cancelar antes de entrar no ar.
-  clearTimeout(airTimer);
   airTimer = setTimeout(() => {
     studio?.replayEngine?.playoutReplay?.({
       url: isLive ? null : pvwVideo.src,
       stream: isLive ? pvwVideo.srcObject : null,
-      speed: currentSpeed,
-      currentTime: markInTime !== null ? markInTime : pvwVideo.currentTime,
+      speed: effSpeed,
+      currentTime: startAt,
       markOut: markOutTime,
       audioRoute,
       audioVolume,
-      onEnded: () => {
-        if (typeof onDone === 'function') onDone();
-        else cutToLive();
-      },
-      wipe: true, // stinger desenhado no PGM (comp.triggerReplayWipe)
+      onEnded: onEndedCb,
+      wipe: true,
     });
-
-    $('#rp-box-pgm').classList.add('live-active');
-    $('#bc-tally-pgm').classList.add('on-air');
-    $('#bc-tally-label').textContent = 'OUT B (REPLAY)';
-    $('#rp-pgm-speed-tag').textContent = `REPLAY (${Math.round(currentSpeed * 100)}%)`;
-    $('#rp-pgm-speed-tag').style.color = '#ef4444';
-
-    // Exibe o bug broadcast oficial no monitor PGM
-    const onAirBug = $('#rp-onair-bug');
-    if (onAirBug) {
-      onAirBug.style.display = 'inline-flex';
-      const bugText = $('#rp-onair-bug-text');
-      if (bugText) bugText.textContent = Math.round(currentSpeed * 100) < 100 ? `REPLAY ${Math.round(currentSpeed * 100)}%` : 'REPLAY';
-    }
+    paintPlayoutOnAirUI(effSpeed);
   }, 350);
 }
 
@@ -2015,16 +2333,9 @@ function cutToLive() {
   if (mirrorBadge) mirrorBadge.style.display = 'none';
   $('#rp-box-pvw')?.classList.remove('pvw-mirrored');
 
+  studio?.replayEngine?.cancelPendingStinger?.();
   studio?.replayEngine?.stopPlayout?.();
-  $('#rp-box-pgm').classList.remove('live-active');
-  $('#bc-tally-pgm').classList.remove('on-air');
-  $('#bc-tally-label').textContent = 'OUT B (LIVE)';
-  $('#rp-pgm-speed-tag').textContent = 'ESTÚDIO LIVE';
-  $('#rp-pgm-speed-tag').style.color = '#10b981';
-
-  // Oculta o bug broadcast
-  const onAirBug = $('#rp-onair-bug');
-  if (onAirBug) onAirBug.style.display = 'none';
+  paintPlayoutOffAirUI();
   // Nenhum lance está mais no ar: limpa o destaque da lista.
   $$('#rp-playlist .bc-clip-card').forEach((c) => c.classList.remove('active'));
 
@@ -2143,10 +2454,34 @@ function resetDefaultFolder() {
   if (dirInput) dirInput.value = '';
 }
 
+function syncStingerSettingsUI() {
+  const sel = $('#rp-cfg-stinger-mode');
+  const btn = $('#rp-cfg-stinger-open');
+  const note = $('#rp-cfg-stinger-note');
+  const stgApi = studio?.stinger || window.opener?.__castdeck?.stinger;
+  if (!sel) return;
+  const rs = (studio?.S || window.opener?.__castdeck?.S)?.brand?.replayStinger;
+  sel.value = rs?.mode && ['builtin', 'studio', 'custom', 'none'].includes(rs.mode) ? rs.mode : 'builtin';
+  sel.disabled = !stgApi;
+  if (btn) btn.disabled = !stgApi;
+  if (note) {
+    note.textContent = stgApi
+      ? 'O upload de vídeo, Track Matte e ponto por frame ficam centralizados no Estúdio.'
+      : 'Abra o Console pelo Estúdio para configurar Stinger/Track Matte.';
+  }
+}
+
 function openSettingsModal() {
   const modal = $('#rp-modal-settings');
   if (modal) {
     modal.style.display = 'flex';
+    const ar = $('#rp-cfg-auto-return');
+    if (ar) ar.value = engineOf()?.getAutoReturn?.() || 'live';
+    const st = $('#rp-cfg-sports-tag');
+    if (st) st.checked = !!sportsTagEnabled;
+    const tb = $('#rp-cfg-tbar-bidir');
+    if (tb) tb.checked = !!tbarBidir;
+    syncStingerSettingsUI();
     updateBufferRamEstimate();
     loadStorageConfig();
   }
@@ -2161,6 +2496,22 @@ async function saveSettingsModal() {
   const maxDiskMb = parseInt($('#rp-cfg-disk-limit')?.value || '2048', 10);
   const maxBufferSecs = parseInt($('#rp-cfg-buf-limit')?.value || '45', 10);
   const customReplayDir = $('#rp-cfg-dir-input')?.value?.trim() || null;
+  const nextAutoReturn = $('#rp-cfg-auto-return')?.value || 'live';
+  engineOf()?.setAutoReturn?.(nextAutoReturn);
+  sportsTagEnabled = !!$('#rp-cfg-sports-tag')?.checked;
+  try { localStorage.setItem('castdeck.replay.sportsTag', sportsTagEnabled ? '1' : '0'); } catch {}
+  tbarBidir = !!$('#rp-cfg-tbar-bidir')?.checked;
+  try { localStorage.setItem('castdeck.replay.tbarBidir', tbarBidir ? '1' : '0'); } catch {}
+  applyTBarBidirUI();
+  const stgMode = $('#rp-cfg-stinger-mode')?.value;
+  const stObj = studio?.S || window.opener?.__castdeck?.S;
+  if (stgMode && stObj?.brand) {
+    stObj.brand.replayStinger = {
+      ...(stObj.brand.replayStinger || { builtinMs: 520, enabledIn: true, enabledOut: true, cfg: null, in: null, out: null }),
+      mode: stgMode,
+    };
+    try { window.opener?.__castdeck?.saveStudio?.(); } catch {}
+  }
 
   try {
     const res = await fetch('/api/replay/config', {
@@ -2180,22 +2531,30 @@ async function saveSettingsModal() {
 }
 
 async function clearDiskStorage() {
-  if (!confirm('ATENÇÃO: os clipes salvos serão excluídos permanentemente para liberar espaço no HD. A partida que estiver gravando agora é preservada. Deseja continuar?')) {
+  if (!confirm('ATENÇÃO: os clipes salvos serão excluídos permanentemente do disco. A partida que estiver gravando agora é preservada. Deseja continuar?')) {
     return;
   }
+  releasePreviewHandlesForDelete(highlights);
   try {
     const res = await fetch('/api/replay/clear', { method: 'POST' });
-    if (res.ok) {
-      const data = await res.json().catch(() => ({}));
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok !== false) {
       highlights = [];
-      await loadSavedClips(); // a partida ativa pode continuar no disco
+      selectedAngleByGroup.clear();
+      await loadSavedClips(true); // recarrega somente o que continuou vivo no disco (ex.: partida ativa)
+      renderBanks();
+      renderCategoryTabs();
+      renderPlaylist();
       loadStorageConfig();
       alert(data.skipped
-        ? `Armazenamento limpo. ${data.skipped} arquivo(s) em gravação foram preservados.`
-        : 'Armazenamento de replays limpo com sucesso.');
+        ? `Armazenamento limpo (${data.removed || 0} removido(s)). ${data.skipped} arquivo(s) em gravação/uso foram preservados.`
+        : `Armazenamento de replays limpo (${data.removed || 0} clipe(s) excluído(s)).`);
+    } else {
+      alert(data?.error || 'Falha ao limpar armazenamento.');
     }
   } catch (err) {
     console.warn('Falha ao limpar armazenamento:', err);
+    alert('Falha ao limpar armazenamento: ' + (err?.message || err));
   }
 }
 
@@ -2369,15 +2728,102 @@ function bindEvents() {
   $('#rp-btn-add-cat')?.addEventListener('click', () => { openCategoriesModal(true); });
   $('#rp-btn-manage-cats')?.addEventListener('click', () => { openCategoriesModal(false); });
 
-  // 6. Playlist de Highlights
+  // 6. Playlist de Highlights, Bancos (vMix Lists), Busca, Favoritos, Salvar IN/OUT e Guia ?
   $('#rp-btn-playall')?.addEventListener('click', playAllHighlights);
-  $('#rp-btn-clear-pl')?.addEventListener('click', () => {
-    if (confirm('Deseja limpar todos os lances da playlist?')) {
-      highlights = [];
-      renderPlaylist();
+  $('#rp-btn-clear-pl')?.addEventListener('click', async () => {
+    const filtered = activeCategoryTab !== '__all__' || evStarOnly || !!evSearchQuery.trim() || (activeListId !== '__all__' && eventLists.length > 1);
+    const vis = getVisibleHighlights().map(({ c }) => c);
+    if (!filtered) {
+      await clearDiskStorage();
+      return;
     }
+    if (!vis.length) return;
+    const deletable = vis.filter((c) => !c.inProgress);
+    const skippedActive = vis.length - deletable.length;
+    if (!deletable.length) {
+      alert('Não é possível excluir uma partida que está sendo gravada agora.');
+      return;
+    }
+    if (!confirm(`ATENÇÃO: excluir permanentemente do disco os ${deletable.length} lance(s) visível(is)?${skippedActive ? ` (${skippedActive} em gravação serão preservados.)` : ''}`)) {
+      return;
+    }
+    releasePreviewHandlesForDelete(deletable);
+    let removed = 0;
+    let failed = 0;
+    for (const t of deletable) {
+      t._deleted = true;
+      if (t.savedDisk && t.id) {
+        try {
+          const r = await fetch(`/api/replay/clips/${encodeURIComponent(t.id)}`, { method: 'DELETE' });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || d?.ok === false) { t._deleted = false; failed++; continue; }
+        } catch { t._deleted = false; failed++; continue; }
+      }
+      if (t.url?.startsWith('blob:') && t.url !== pvwVideo?.src && t.url !== currentClip?.url) {
+        try { URL.revokeObjectURL(t.url); } catch {}
+      }
+      const curIdx = highlights.indexOf(t);
+      if (curIdx >= 0) highlights.splice(curIdx, 1);
+      removed++;
+    }
+    savePlaylistOrder();
+    renderBanks();
+    renderCategoryTabs();
+    renderPlaylist();
+    loadStorageConfig();
+    flashPvwStatus(failed ? `${removed} excluído(s), ${failed} falha(s)` : `${removed} excluído(s) do disco`);
   });
-  $('#rp-btn-export-pl')?.addEventListener('click', exportHighlights);
+  $('#rp-btn-export-pl')?.addEventListener('click', openExportModal);
+  $('#rp-btn-match-timeline')?.addEventListener('click', () => openMatchTimelineModal());
+  $('#rp-btn-iso-save')?.addEventListener('click', () => saveQuadEvent('LANCE'));
+  $('#rp-tbar-bidir')?.addEventListener('click', () => {
+    tbarBidir = !tbarBidir;
+    try { localStorage.setItem('castdeck.replay.tbarBidir', tbarBidir ? '1' : '0'); } catch {}
+    applyTBarBidirUI();
+  });
+  $('#rp-cfg-stinger-open')?.addEventListener('click', () => {
+    const stgApi = studio?.stinger || window.opener?.__castdeck?.stinger;
+    if (!stgApi?.openModal) {
+      flashPvwStatus('ABRA O ESTÚDIO PARA CONFIGURAR O STINGER');
+      return;
+    }
+    stgApi.openModal({ section: 'replay' });
+    try { window.opener?.focus?.(); } catch {}
+    const note = $('#rp-cfg-stinger-note');
+    if (note) note.textContent = 'Configuração aberta na janela do Estúdio.';
+  });
+  $('#rp-mt-close')?.addEventListener('click', closeMatchTimelineModal);
+  $('#rp-exp-close')?.addEventListener('click', closeExportModal);
+  $('#rp-exp-individual')?.addEventListener('click', () => { closeExportModal(); exportHighlights(); });
+  $('#rp-exp-start')?.addEventListener('click', startExportMp4);
+  $('#rp-exp-cancel')?.addEventListener('click', cancelExportMp4);
+  $('#rp-exp-all-angles')?.addEventListener('change', updateExportSummary);
+  $('#rp-exp-speed')?.addEventListener('change', updateExportSummary);
+  $('#rp-exp-marks')?.addEventListener('change', updateExportSummary);
+  window.addEventListener('beforeunload', disposePreviewReverse);
+  $('#rp-btn-add-bank')?.addEventListener('click', createEventBank);
+  $('#rp-ev-search')?.addEventListener('input', (e) => {
+    evSearchQuery = String(e.target.value || '');
+    renderPlaylist();
+  });
+  $('#rp-btn-star-filter')?.addEventListener('click', (e) => {
+    evStarOnly = !evStarOnly;
+    e.currentTarget.classList.toggle('active', evStarOnly);
+    e.currentTarget.setAttribute('aria-pressed', String(evStarOnly));
+    renderPlaylist();
+  });
+  $('#rp-btn-live-head')?.addEventListener('click', () => {
+    if (typeof seekToLiveHead === 'function') seekToLiveHead();
+    else if (pvwVideo?.duration && Number.isFinite(pvwVideo.duration)) pvwVideo.currentTime = Math.max(0, pvwVideo.duration - 0.05);
+  });
+  $('#rp-btn-save-marks')?.addEventListener('click', saveEditedMarksToClip);
+  const toggleShortcuts = (show) => {
+    const m = $('#rp-modal-shortcuts');
+    if (m) m.style.display = show ? 'flex' : 'none';
+  };
+  $('#rp-btn-shortcuts')?.addEventListener('click', () => toggleShortcuts(true));
+  $('#rp-shortcuts-close')?.addEventListener('click', () => toggleShortcuts(false));
+  $('#rp-shortcuts-done')?.addEventListener('click', () => toggleShortcuts(false));
 
   // 7. Modos 1 Câmera vs 4 Câmeras + buffer ISO
   $('#rp-btn-mode-single')?.addEventListener('click', () => setViewMode('single'));
@@ -2435,7 +2881,17 @@ function bindEvents() {
 }
 
 function onGlobalKeyDown(e) {
-  if (e.target?.matches('input:not([type="range"]), textarea, select')) return;
+  const openModal = Array.from(document.querySelectorAll('.bc-modal-overlay')).find((el) => el.style.display && el.style.display !== 'none');
+  if (openModal) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      if (openModal.id === 'rp-modal-match-timeline') closeMatchTimelineModal();
+      else if (openModal.id === 'rp-modal-export') closeExportModal();
+      else openModal.style.display = 'none';
+    }
+    return;
+  }
+  if (e.target?.matches?.('input:not([type="range"]), textarea, select')) return;
 
   if (e.code === 'Space') {
     e.preventDefault();
@@ -2496,6 +2952,16 @@ function onGlobalKeyDown(e) {
   } else if (e.code === 'KeyS' && (e.ctrlKey || e.metaKey) && e.altKey) {
     e.preventDefault();
     saveCurrentToHighlights();
+  } else if (/^Digit[1-4]$/.test(e.code) && e.altKey && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    setActiveCamSlot(parseInt(e.code.replace('Digit', ''), 10));
+  } else if (e.code === 'End') {
+    e.preventDefault();
+    $('#rp-btn-live-head')?.click();
+  } else if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    const m = $('#rp-modal-shortcuts');
+    if (m) m.style.display = m.style.display === 'none' || !m.style.display ? 'flex' : 'none';
   } else if (/^Digit[1-9]$/.test(e.code) && !e.ctrlKey && !e.altKey && !e.metaKey) {
     const num = parseInt(e.code.replace('Digit', ''), 10);
     const cat = categories[num - 1];
@@ -2517,6 +2983,10 @@ async function tagCurrentClip(tag = 'LANCE', explicitCatIds = null) {
           return match ? [match.id] : [];
         })());
 
+  if (quadIso?.isActive() && (quadIso.getState?.().clips || 0) > 0) {
+    await saveQuadEvent(tag, resolvedCats);
+    return;
+  }
   // Preview no ao vivo: salvar lance não pode carregar o buffer inteiro no Preview (interrompia
   // o ao vivo). Recorta o IN pendente (ou os últimos 10 s) e continua ao vivo, igual ao OUT.
   if (isLivePreview()) {
@@ -2536,6 +3006,11 @@ async function tagCurrentClip(tag = 'LANCE', explicitCatIds = null) {
     title,
     tag: effectiveTag,
     categoryIds: resolvedCats,
+    listId: activeListId || 'main',
+    angleSlot: activeCamSlot || null,
+    camLabel: `CAM ${activeCamSlot || 1}`,
+    notes: '',
+    starred: false,
     url: pvwVideo.src,
     blob: currentClip?.blob,
     duration: (markOutTime !== null && markInTime !== null && markOutTime > markInTime) ? (markOutTime - markInTime) : getClipDuration(),
@@ -2544,6 +3019,7 @@ async function tagCurrentClip(tag = 'LANCE', explicitCatIds = null) {
     markIn: markInTime,
     markOut: markOutTime,
   };
+  item.title = applySportsMeta(item, item.title);
   if (!item.createdAt) item.createdAt = Date.now();
   highlights.push(item);
   savePlaylistOrder();
@@ -2591,18 +3067,27 @@ async function persistHighlight(item, clip) {
     try {
       const saved = await studio.replayEngine.saveClipToDisk(clip, item);
       if (saved) {
+        // Se o operador deletou enquanto o upload ainda terminava, apaga o arquivo recém-gravado do disco!
+        if (item._deleted && saved.id) {
+          fetch(`/api/replay/clips/${encodeURIComponent(saved.id)}`, { method: 'DELETE' }).catch(() => {});
+          return;
+        }
         item.savedDisk = true;
         // O id do servidor é `replay-...`; sem copiar de volta o DELETE usava `clip_...`,
         // recebia 404 em silêncio e o arquivo ficava no disco para sempre.
-        if (saved.id) item.id = saved.id;
+        if (saved.id) { item.id = saved.id; savePlaylistOrder(); }
         if (saved.mp4Url) item.mp4Url = saved.mp4Url;
         if (saved.webmUrl) item.webmUrl = saved.webmUrl;
         if (saved.thumbUrl) item.thumbUrl = saved.thumbUrl;
+        if (saved.mp4Url || saved.webmUrl) {
+          item.url = saved.mp4Url || saved.webmUrl;
+          item.blob = null;
+        }
         renderPlaylist();
         // Miniatura persistida: evita recarregar 1 quadro de cada vídeo ao reabrir o console.
-        if (saved.id && !item.thumbUrl && clip.url) {
+        if (saved.id && !item.thumbUrl && clip.url && !item._deleted) {
           makeThumbBlob(clip.url, Number.isFinite(item.markIn) ? item.markIn : 0.5).then(async (blob) => {
-            if (!blob) return;
+            if (!blob || item._deleted) return;
             try {
               const r = await fetch(`/api/replay/thumb/${encodeURIComponent(saved.id)}`, {
                 method: 'POST',
@@ -2638,6 +3123,18 @@ function mapDiskClip(c) {
     categoryIds: Array.isArray(c.categoryIds) ? [...c.categoryIds] : [],
     listId: c.listId || 'main',
     sourceId: c.sourceId || 'pgm',
+    angleSlot: Number.isInteger(c.angleSlot) ? c.angleSlot : null,
+    camLabel: c.camLabel || '',
+    eventGroupId: c.eventGroupId || '',
+    wallTime: Number.isFinite(c.wallTime) ? c.wallTime : null,
+    matchId: c.matchId || null,
+    matchOffsetSec: Number.isFinite(c.matchOffsetSec) ? c.matchOffsetSec : null,
+    isContinuousMatch: !!c.isContinuousMatch,
+    inProgress: !!c.inProgress,
+    bytes: Number(c.bytes) || 0,
+    sports: c.sports && typeof c.sports === 'object' ? c.sports : null,
+    notes: c.notes || '',
+    starred: !!c.starred,
     url: c.mp4Url || c.webmUrl,
     mp4Url: c.mp4Url,
     webmUrl: c.webmUrl,
@@ -2662,7 +3159,7 @@ async function loadSavedClips(replace = false) {
     const res = await fetch('/api/replay/clips');
     if (!res.ok) return;
     const list = await res.json();
-    if (replace) highlights = [];
+    if (replace) { revokeHighlightsBlobs(highlights); highlights = []; }
     if (Array.isArray(list) && list.length > 0) {
       list.forEach((c) => {
         if (!highlights.some((h) => h.id === c.id)) {
@@ -2671,6 +3168,7 @@ async function loadSavedClips(replace = false) {
       });
       applyPlaylistOrder();
     }
+    renderBanks();
     renderCategoryTabs();
     renderPlaylist();
   } catch (err) {
@@ -2788,13 +3286,133 @@ function togglePlaylistOrder() {
 }
 
 function getVisibleHighlights() {
-  if (activeCategoryTab === '__all__') {
-    return highlights.map((c, idx) => ({ c, idx }));
-  }
+  const q = evSearchQuery.trim().toLowerCase();
   return highlights
     .map((c, idx) => ({ c, idx }))
-    .filter(({ c }) => Array.isArray(c.categoryIds) && c.categoryIds.includes(activeCategoryTab));
+    .filter(({ c }) => {
+      const cList = c.listId || 'main';
+      if (activeListId !== '__all__' && cList !== activeListId) return false;
+      if (activeCategoryTab !== '__all__' && !(Array.isArray(c.categoryIds) && c.categoryIds.includes(activeCategoryTab))) return false;
+      if (evStarOnly && !c.starred) return false;
+      if (q) {
+        const hay = `${c.title || ''} ${c.notes || ''} ${c.tag || ''} ${c.camLabel || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
 }
+
+function renderBanks() {
+  const wrap = $('#rp-banks-list');
+  if (!wrap) return;
+  const lists = Array.isArray(eventLists) && eventLists.length ? eventLists : [{ id: 'main', name: 'Lista Principal' }];
+  if (activeListId !== '__all__' && !lists.some((l) => l.id === activeListId)) activeListId = 'main';
+  wrap.innerHTML = lists.map((l) => {
+    const cnt = highlights.filter((c) => (c.listId || 'main') === l.id).length;
+    const on = activeListId === l.id;
+    return `<button type="button" class="rp-bank-btn ${on ? 'active' : ''}" data-bank-id="${escapeHtml(l.id)}" role="tab" aria-selected="${on}" title="${escapeHtml(l.name)} (duplo clique renomeia; clique direito remove)"><span>${escapeHtml(l.name)}</span><span class="rp-bank-cnt">${cnt}</span></button>`;
+  }).join('');
+  wrap.querySelectorAll('[data-bank-id]').forEach((btn) => {
+    const id = btn.dataset.bankId;
+    btn.addEventListener('click', async () => {
+      activeListId = id;
+      renderBanks();
+      renderPlaylist();
+      fetch(`/api/replay/lists/${encodeURIComponent(id)}/select`, { method: 'POST' }).catch(() => {});
+    });
+    btn.addEventListener('dblclick', async () => {
+      const cur = eventLists.find((x) => x.id === id);
+      const name = prompt('Renomear lista de eventos:', cur?.name || '');
+      if (!name || !name.trim()) return;
+      try {
+        const r = await fetch(`/api/replay/lists/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) });
+        const d = await r.json();
+        if (d.ok && Array.isArray(d.lists)) { eventLists = d.lists; renderBanks(); }
+      } catch {}
+    });
+    btn.addEventListener('contextmenu', async (e) => {
+      if (id === 'main') return;
+      e.preventDefault();
+      if (!confirm('Remover esta lista? Os eventos serão movidos para a Lista Principal.')) return;
+      try {
+        const r = await fetch(`/api/replay/lists/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const d = await r.json();
+        if (d.ok) {
+          eventLists = d.lists || [{ id: 'main', name: 'Lista Principal' }];
+          activeListId = d.activeListId || 'main';
+          for (const c of highlights) if (c.listId === id) c.listId = 'main';
+          renderBanks();
+          renderPlaylist();
+        }
+      } catch {}
+    });
+  });
+}
+
+async function createEventBank() {
+  const suggested = `Lista ${eventLists.length + 1}`;
+  const name = prompt('Nome da nova lista/banco de eventos:', suggested);
+  if (!name || !name.trim()) return;
+  try {
+    const r = await fetch('/api/replay/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) });
+    const d = await r.json();
+    if (!d.ok) { alert(d.error || 'Não foi possível criar a lista.'); return; }
+    eventLists = d.lists || eventLists;
+    activeListId = d.activeListId || d.list?.id || 'main';
+    renderBanks();
+    renderPlaylist();
+  } catch (err) {
+    alert('Falha ao criar lista: ' + err.message);
+  }
+}
+
+async function saveEditedMarksToClip() {
+  const c = currentHighlightRef;
+  if (!c?.id || !c.savedDisk) return;
+  try {
+    const dur = markOutTime !== null && markInTime !== null && markOutTime > markInTime ? markOutTime - markInTime : (c.clipDuration || c.duration || 10);
+    const r = await fetch(`/api/replay/clips/${encodeURIComponent(c.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ markIn: markInTime, markOut: markOutTime }),
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    c.markIn = markInTime;
+    c.markOut = markOutTime;
+    c.duration = dur;
+    renderPlaylist();
+    flashPvwStatus('IN/OUT SALVO NO CLIPE');
+  } catch (err) {
+    alert('Erro ao salvar marcas: ' + err.message);
+  }
+}
+
+window.toggleStarHighlight = async (idx) => {
+  const c = highlights[idx];
+  if (!c) return;
+  const next = !c.starred;
+  c.starred = next;
+  renderPlaylist();
+  if (c.savedDisk && c.id) {
+    fetch(`/api/replay/clips/${encodeURIComponent(c.id)}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ starred: next }),
+    }).catch(() => {});
+  }
+};
+
+window.editNoteHighlight = async (idx) => {
+  const c = highlights[idx];
+  if (!c) return;
+  const note = prompt('Nota/observação do lance:', c.notes || '');
+  if (note === null) return;
+  c.notes = note.trim().slice(0, 300);
+  renderPlaylist();
+  if (c.savedDisk && c.id) {
+    fetch(`/api/replay/clips/${encodeURIComponent(c.id)}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: c.notes }),
+    }).catch(() => {});
+  }
+};
 
 function estimateDuplicateCount() {
   const asc = [...highlights].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -2804,7 +3422,9 @@ function estimateDuplicateCount() {
     const cIn = Number.isFinite(c.markIn) ? c.markIn : 0;
     const cOut = Number.isFinite(c.markOut) ? c.markOut : (c.duration || 0);
     const hit = seen.some((k) =>
-      (k.sourceId || 'pgm') === (c.sourceId || 'pgm')
+      !((k.angleSlot || c.angleSlot) && k.angleSlot !== c.angleSlot)
+      && !(k.eventGroupId && c.eventGroupId && k.eventGroupId === c.eventGroupId && k.angleSlot !== c.angleSlot)
+      && (k.sourceId || 'pgm') === (c.sourceId || 'pgm')
       && Math.abs((k.duration || 0) - (c.duration || 0)) <= 0.6
       && Math.abs((Number.isFinite(k.markIn) ? k.markIn : 0) - cIn) <= 0.6
       && Math.abs((Number.isFinite(k.markOut) ? k.markOut : (k.duration || 0)) - cOut) <= 0.6
@@ -2898,7 +3518,18 @@ function renderPlaylist() {
     return;
   }
   const newest = highlights.reduce((m, c) => Math.max(m, Number(c.createdAt) || 0), 0);
-  pl.innerHTML = visible.map(({ c, idx }, vPos) => {
+  const groups = groupVisibleRows(visible);
+  pl.innerHTML = groups.map((grp, vPos) => {
+    const { c, idx } = grp.active;
+    const isMulti = grp.groupId && grp.clips.length > 1;
+    const anglePillsHtml = isMulti
+      ? `<span class="rp-cam-pills" onclick="event.stopPropagation()">${grp.clips.map((a) => {
+          const isSel = a.c.id === c.id;
+          const slotN = a.c.angleSlot || 1;
+          return `<button type="button" class="rp-cam-pill is-switch ${isSel ? 'is-active' : ''}" title="Trocar para CAM ${slotN}" onclick="window.selectGroupAngle('${escapeHtml(grp.groupId)}', ${a.idx})">CAM ${slotN}</button>`;
+        }).join('')}</span>`
+      : (c.camLabel ? `<span class="rp-cam-pill">${escapeHtml(c.camLabel)}</span>` : '');
+    const sportsPill = c.sports?.score ? ` · <span class="rp-sports-pill">${escapeHtml(c.sports.p ? c.sports.p + ' ' : '')}${escapeHtml(c.sports.score)}</span>` : '';
     const catObjs = (c.categoryIds || []).map((cid) => getCategoryById(cid)).filter(Boolean);
     const swatchesHtml = catObjs.length
       ? catObjs.slice(0, 4).map((cat) => `<span class="rp-color-swatch" style="--cat-color:${escapeHtml(cat.color)}" title="${escapeHtml(cat.name)}"></span>`).join('')
@@ -2924,10 +3555,14 @@ function renderPlaylist() {
         <div class="rp-clip-main">
           <div class="bc-clip-title" title="Duplo clique para renomear" ondblclick="event.stopPropagation();window.renameHighlight(${idx})">${escapeHtml(c.title)}</div>
           ${badgesHtml ? `<div class="rp-clip-badges">${badgesHtml}</div>` : ''}
+          ${c.notes ? `<div class="rp-note-txt" title="${escapeHtml(c.notes)}">${escapeHtml(c.notes)}</div>` : ''}
         </div>
-        <div class="bc-clip-meta"><b class="bc-clip-pos-txt">#${vPos + 1}</b>${fmtClipTime(c) ? ' · <span>' + fmtClipTime(c) + '</span>' : ''} · <span>${(c.duration || 10).toFixed(1)}s</span> · <span>${Math.round((c.speed || 0.5) * 100)}%</span> ${c.mp4Url ? '· <b style="color:var(--vx-green)">MP4</b>' : ''}${newest > 0 && Number(c.createdAt) === newest ? ' · <b class="bc-clip-new">NOVO</b>' : ''}${c.smoothUrl ? ` · <b style="color:var(--vx-amber);cursor:pointer" title="Alternar RAW / SUAVIZADO" onclick="event.stopPropagation();window.toggleSmoothHighlight(${idx})">${c.playSmooth ? 'SUAVIZADO' : (c.userRaw ? 'RAW' : 'AUTO')}</b>${c.smoothFactor ? ` <b style="color:var(--dim)">${c.smoothFactor}×</b>` : ''}` : ''} · <button type="button" class="bc-btn" style="height:18px;min-height:18px;padding:0 4px;font-size:9px" title="${c.smoothUrl ? 'Suavizar de novo (2×; Shift = 4×)' : 'Suavizar este lance (2×; Shift = 4×)'}" onclick="event.stopPropagation();window.smoothHighlight(${idx}, event && event.shiftKey ? 4 : 2)">${c.smoothBusy ? '…' : '2×'}</button></div>
+        <div class="bc-clip-meta"><b class="bc-clip-pos-txt">#${vPos + 1}</b>${anglePillsHtml ? ' · ' + anglePillsHtml : ''}${sportsPill}${fmtClipTime(c) ? ' · <span>' + fmtClipTime(c) + '</span>' : ''} · <span>${(c.duration || 10).toFixed(1)}s</span> · <span>${Math.round((c.speed || 0.5) * 100)}%</span> ${c.mp4Url ? '· <b style="color:var(--vx-green)">MP4</b>' : ''}${newest > 0 && Number(c.createdAt) === newest ? ' · <b class="bc-clip-new">NOVO</b>' : ''}${c.smoothUrl ? ` · <b style="color:var(--vx-amber);cursor:pointer" title="Alternar RAW / SUAVIZADO" onclick="event.stopPropagation();window.toggleSmoothHighlight(${idx})">${c.playSmooth ? 'SUAVIZADO' : (c.userRaw ? 'RAW' : 'AUTO')}</b>${c.smoothFactor ? ` <b style="color:var(--dim)">${c.smoothFactor}×</b>` : ''}` : ''} · <button type="button" class="bc-btn" style="height:18px;min-height:18px;padding:0 4px;font-size:9px" title="${c.smoothUrl ? 'Suavizar de novo (2×; Shift = 4×)' : 'Suavizar este lance (2×; Shift = 4×)'}" onclick="event.stopPropagation();window.smoothHighlight(${idx}, event && event.shiftKey ? 4 : 2)">${c.smoothBusy ? '…' : '2×'}</button></div>
       </div>
       <div class="bc-clip-acts" onclick="event.stopPropagation()">
+        ${c.isContinuousMatch ? `<button class="bc-btn" title="Abrir Timeline para cortar lances desta partida" aria-label="Timeline" onclick="window.openMatchTimeline('${escapeHtml(c.id)}')">TL</button>` : ''}
+        <button class="bc-btn rp-star-btn ${c.starred ? 'is-on' : ''}" title="Favoritar lance" aria-label="Favoritar" onclick="window.toggleStarHighlight(${idx})">${c.starred ? '★' : '☆'}</button>
+        <button class="bc-btn" title="Adicionar/editar nota" aria-label="Nota" onclick="window.editNoteHighlight(${idx})"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg></button>
         <button class="bc-btn" title="Subir na lista" aria-label="Subir" onclick="window.moveHighlight(${idx}, -1)"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="18 15 12 9 6 15"></polyline></svg></button>
         <button class="bc-btn" title="Descer na lista" aria-label="Descer" onclick="window.moveHighlight(${idx}, 1)"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
         <button class="bc-btn" title="Baixar este lance" aria-label="Baixar lance" onclick="window.downloadHighlight(${idx})"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button>
@@ -2941,22 +3576,25 @@ function renderPlaylist() {
   observeThumbs();
 }
 
-window.playHighlight = (idx) => {
+window.playHighlight = async (idx) => {
   const c = highlights[idx];
-  if (c) {
-    // Clipe suavizado: usa se o operador ligou OU automaticamente em slow motion (< 90%),
-    // a menos que ele tenha fixado RAW no selo. Em 100% o RAW é o padrão.
-    const autoSmooth = !!(c.smoothUrl && !c.userRaw && (c.speed || 0.5) < 0.9);
-    const useSmooth = !!(c.smoothUrl && (c.playSmooth || autoSmooth));
-    const src = useSmooth ? c.smoothUrl : c.url;
-    // O clipe da playlist passa a ser o clipe atual (duração/scrub/tag corretos)
-    currentClip = { url: src, blob: useSmooth ? null : c.blob, duration: c.clipDuration || c.duration || 10, timestamp: Date.now(), interpolated: useSmooth && !!c.interpolated };
-    const rawChip = document.getElementById('rp-var-raw-chip');
-    if (rawChip) { rawChip.style.display = currentClip.interpolated ? 'inline-flex' : 'none'; }
-    pendingClipMarks = { in: c.markIn, out: c.markOut, seek: 'in' };
-    loadClipToPreview(src, true);
-    setSpeed(c.speed || 0.5, { applyPgm: false });
-  }
+  if (!c) return false;
+  // Clipe suavizado: usa se o operador ligou OU automaticamente em slow motion (< 90%),
+  // a menos que ele tenha fixado RAW no selo. Em 100% o RAW é o padrão.
+  const autoSmooth = !!(c.smoothUrl && !c.userRaw && (c.speed || 0.5) < 0.9);
+  const useSmooth = !!(c.smoothUrl && (c.playSmooth || autoSmooth));
+  const src = useSmooth ? c.smoothUrl : c.url;
+  currentHighlightRef = c;
+  const saveMarksBtn = $('#rp-btn-save-marks');
+  if (saveMarksBtn) saveMarksBtn.hidden = !c.savedDisk;
+  // O clipe da playlist passa a ser o clipe atual (duração/scrub/tag corretos)
+  currentClip = { url: src, blob: useSmooth ? null : c.blob, duration: c.clipDuration || c.duration || 10, timestamp: Date.now(), interpolated: useSmooth && !!c.interpolated };
+  const rawChip = document.getElementById('rp-var-raw-chip');
+  if (rawChip) { rawChip.style.display = currentClip.interpolated ? 'inline-flex' : 'none'; }
+  pendingClipMarks = { in: c.markIn, out: c.markOut, seek: 'in' };
+  await loadClipToPreview(src, true);
+  setSpeed(c.speed || 0.5, { applyPgm: false });
+  return true;
 };
 
 window.renameHighlight = async (idx) => {
@@ -2983,6 +3621,27 @@ window.renameHighlight = async (idx) => {
 };
 
 window.moveHighlight = (idx, delta) => {
+  const cur = highlights[idx];
+  if (!cur) return;
+  const gid = cur.eventGroupId;
+  if (gid) {
+    const idxs = highlights.map((x, i) => (x.eventGroupId === gid ? i : -1)).filter((i) => i >= 0);
+    if (idxs.length > 1) {
+      const first = idxs[0];
+      const last = idxs[idxs.length - 1];
+      const block = idxs.map((i) => highlights[i]);
+      if (delta < 0 && first > 0) {
+        for (let k = idxs.length - 1; k >= 0; k--) highlights.splice(idxs[k], 1);
+        highlights.splice(first - 1, 0, ...block);
+      } else if (delta > 0 && last < highlights.length - 1) {
+        for (let k = idxs.length - 1; k >= 0; k--) highlights.splice(idxs[k], 1);
+        highlights.splice(first + 1, 0, ...block);
+      }
+      savePlaylistOrder();
+      renderPlaylist();
+      return;
+    }
+  }
   const to = idx + delta;
   if (to < 0 || to >= highlights.length) return;
   const [item] = highlights.splice(idx, 1);
@@ -3257,7 +3916,12 @@ function createMotionWarp() {
         return { x: (sx / n) * WARP_MOTION_UV, y: (sy / n) * WARP_MOTION_UV, tiles: [mW, mH] };
       } catch { return null; }
     };
-    return { render, blit, readMotion, canvas: cv };
+    const dispose = () => {
+      try {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch {}
+    };
+    return { render, blit, readMotion, dispose, canvas: cv };
   } catch (e) {
     console.warn('[replay] WebGL2 indisponível para interpolação:', e.message);
     return null;
@@ -3474,6 +4138,7 @@ async function renderSmoothClipOffline(url, onProgress, factor = 2) {
   await encoder.flush();
   try { dec.close(); } catch {}
   try { encoder.close(); } catch {}
+  try { warp?.dispose?.(); } catch {}
   if (encError) throw encError;
   if (onProgress) onProgress(1);
   const blob = muxer.finish();
@@ -3570,6 +4235,8 @@ function captureSmoothClip(url) {
         }
         if (queue.length > 90) {
           for (const old of queue.splice(0, 45)) { try { old.close?.(); } catch {} }
+          // Mantém outIdx alinhado após descartar 45 quadros originais (= 90 saídas 2×)
+          outIdx = Math.max(0, outIdx - 90);
         }
         outIdx++;
         if (ending) {
@@ -3580,7 +4247,10 @@ function captureSmoothClip(url) {
       const onFrame = () => {
         if (!drawing || ending) return;
         createImageBitmap(video)
-          .then((bmp) => { queue.push(bmp); })
+          .then((bmp) => {
+            if (!drawing) { try { bmp.close?.(); } catch {} return; }
+            queue.push(bmp);
+          })
           .catch(() => {})
           .finally(() => { if (drawing && !ending) video.requestVideoFrameCallback(onFrame); });
       };
@@ -3592,6 +4262,8 @@ function captureSmoothClip(url) {
       video.requestVideoFrameCallback(onFrame);
       timer = setInterval(tick, 1000 / outFps);
       const blob = await done;
+      try { warp?.dispose?.(); } catch {}
+      for (const old of queue.splice(0)) { try { old.close?.(); } catch {} }
       try { stream.getTracks().forEach((t) => t.stop()); } catch {}
       try { await ac.close(); } catch {}
       try { video.remove(); } catch {}
@@ -3667,27 +4339,89 @@ window.toggleSmoothHighlight = (idx) => {
   studio?.toast?.(c.playSmooth ? 'Reproduzindo a versão SUAVIZADA (interpolada).' : 'Reproduzindo o RAW (fixado — não troca sozinho em slow motion).');
 };
 
+// Libera handles de vídeo abertos (HTTP 206 no Windows pode segurar o arquivo durante unlink).
+function releasePreviewHandlesForDelete(targets = []) {
+  const urls = new Set();
+  for (const t of targets) {
+    if (!t) continue;
+    if (t.url) urls.add(t.url);
+    if (t.webmUrl) urls.add(t.webmUrl);
+    if (t.mp4Url) urls.add(t.mp4Url);
+    if (t.smoothUrl) urls.add(t.smoothUrl);
+  }
+  const curSrc = pvwVideo?.getAttribute('src') || pvwVideo?.src || '';
+  const matchRef = targets.includes(currentHighlightRef) || (curSrc && [...urls].some((u) => curSrc.includes(u)));
+  if (matchRef) {
+    disposePreviewReverse();
+    currentHighlightRef = null;
+    currentClip = null;
+    try { pvwVideo.pause(); pvwVideo.removeAttribute('src'); pvwVideo.load?.(); } catch {}
+    resetMarks();
+  }
+  const mtVid = $('#rp-mt-video');
+  const mtSrc = mtVid?.getAttribute('src') || '';
+  if (mtVid && mtSrc && [...urls].some((u) => mtSrc.includes(u))) {
+    try { mtVid.pause(); mtVid.removeAttribute('src'); mtVid.load?.(); } catch {}
+  }
+}
+
 window.deleteHighlight = async (idx) => {
   const c = highlights[idx];
-  if (c?.id) {
-    try {
-      await fetch(`/api/replay/clips/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
-    } catch {}
+  if (!c) return;
+  let targets = [c];
+  if (c.eventGroupId) {
+    const grp = highlights.filter((x) => x.eventGroupId === c.eventGroupId);
+    if (grp.length > 1) {
+      const delAll = confirm(`Este lance tem ${grp.length} ângulos. OK = excluir TODOS os ângulos do disco; Cancelar = excluir só ${c.camLabel || 'este ângulo'}.`);
+      if (delAll) targets = grp;
+    }
   }
-  // Blob do clipe em memória: revoga para não vazar (o mesmo URL pode estar no Preview).
-  if (c?.url?.startsWith('blob:') && c.url !== pvwVideo?.src && c.url !== currentClip?.url) {
-    try { URL.revokeObjectURL(c.url); } catch {}
+  releasePreviewHandlesForDelete(targets);
+  let removed = 0;
+  let lastErr = '';
+  for (const t of targets) {
+    if (t.inProgress) {
+      lastErr = 'Não é possível excluir uma partida que está sendo gravada agora.';
+      continue;
+    }
+    t._deleted = true;
+    if (t?.savedDisk && t?.id) {
+      try {
+        const res = await fetch(`/api/replay/clips/${encodeURIComponent(t.id)}`, { method: 'DELETE' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data?.ok === false) {
+          t._deleted = false;
+          lastErr = data?.error || `HTTP ${res.status}`;
+          continue;
+        }
+      } catch (e) {
+        t._deleted = false;
+        lastErr = e?.message || 'Erro de rede ao excluir.';
+        continue;
+      }
+    }
+    if (t?.eventGroupId && selectedAngleByGroup.get(t.eventGroupId) === t.id) {
+      selectedAngleByGroup.delete(t.eventGroupId);
+    }
+    if (t?.url?.startsWith('blob:') && t.url !== pvwVideo?.src && t.url !== currentClip?.url) {
+      try { URL.revokeObjectURL(t.url); } catch {}
+    }
+    const curIdx = highlights.indexOf(t);
+    if (curIdx >= 0) highlights.splice(curIdx, 1);
+    removed++;
   }
-  highlights.splice(idx, 1);
   savePlaylistOrder();
+  renderBanks();
   renderCategoryTabs();
   renderPlaylist();
+  loadStorageConfig();
+  if (lastErr) alert(`Não foi possível excluir do disco: ${lastErr}`);
+  else if (removed) flashPvwStatus(removed === 1 ? 'LANCE EXCLUÍDO DO DISCO' : `${removed} ÂNGULOS EXCLUÍDOS DO DISCO`);
 };
 
 window.playAndAirHighlight = async (idx) => {
-  window.playHighlight(idx);
-  await new Promise((r) => setTimeout(r, 120));
-  sendReplayToAirWithStinger();
+  const ok = await window.playHighlight(idx);
+  if (ok) sendReplayToAirWithStinger();
 };
 
 // Fila única do "Tocar todos": antes o pvwVideo.onended e o onEnded do playout disputavam
@@ -3696,7 +4430,8 @@ let playQueue = null;
 let airTimer = null;
 
 function playAllHighlights() {
-  const list = getVisibleHighlights().map(({ c }) => c);
+  const groups = groupVisibleRows(getVisibleHighlights());
+  const list = groups.map((g) => g.active.c);
   if (!list.length) return;
   playQueue = { items: list, index: 0 };
   playNextHighlight();
@@ -3714,8 +4449,379 @@ async function playNextHighlight() {
   currentClip = { url: c.url, blob: c.blob, duration: c.clipDuration || c.duration || 10, timestamp: Date.now() };
   pendingClipMarks = { in: c.markIn, out: c.markOut, seek: 'in' };
   await loadClipToPreview(c.url, true);
+  if (!playQueue) return; // operador cancelou/voltou ao vivo enquanto o clipe carregava
   setSpeed(c.speed || 0.5, { applyPgm: false });
   sendReplayToAirWithStinger({ onDone: () => playNextHighlight() });
+}
+
+async function saveQuadEvent(tag = 'LANCE', explicitCatIds = null) {
+  const aligned = quadIso?.getAllAlignedClips?.() || [];
+  if (!aligned.length) {
+    flashPvwStatus('CONGELE O ISO PRIMEIRO');
+    return;
+  }
+  const eventGroupId = 'grp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+  const first = aligned[0];
+  const wallTime = first.startWall ? first.startWall + Math.round((first.offset || 0) * 1000) : Date.now();
+  const hora = new Date(wallTime).toLocaleTimeString('pt-BR');
+  const resolvedCats = Array.isArray(explicitCatIds)
+    ? [...explicitCatIds]
+    : (activeCategoryTab !== '__all__' && getCategoryById(activeCategoryTab) ? [activeCategoryTab] : []);
+  const firstCat = resolvedCats.length ? getCategoryById(resolvedCats[0]) : null;
+  const labelTag = tag === 'LANCE' ? (firstCat ? firstCat.name : '') : tag;
+  const baseTitle = labelTag ? `${labelTag} · ${hora}` : `Multi-CAM · ${hora}`;
+
+  for (const a of aligned) {
+    const mIn = Math.max(0, Number(a.offset) || 0);
+    const mOut = Math.min(a.duration || mIn + 5, mIn + (a.windowDuration || 5));
+    const item = {
+      id: `clip_${Date.now()}_c${a.slot}`,
+      title: baseTitle,
+      tag: labelTag,
+      categoryIds: resolvedCats,
+      listId: activeListId || 'main',
+      angleSlot: a.slot,
+      camLabel: `CAM ${a.slot}`,
+      eventGroupId,
+      wallTime,
+      notes: '',
+      starred: false,
+      url: a.clip.url,
+      blob: a.clip.blob,
+      duration: Math.max(0.1, mOut - mIn),
+      clipDuration: a.duration,
+      speed: currentSpeed,
+      sourceId: a.sourceId || 'pgm',
+      markIn: mIn,
+      markOut: mOut,
+      createdAt: Date.now(),
+    };
+    item.title = applySportsMeta(item, item.title);
+    highlights.push(item);
+    await persistHighlight(item, a.clip);
+  }
+  savePlaylistOrder();
+  renderCategoryTabs();
+  renderPlaylist();
+  flashPvwStatus(`EVENTO ${aligned.length} ÂNGULOS SALVO`);
+}
+
+window.selectGroupAngle = async (groupId, targetIdx) => {
+  const target = highlights[targetIdx];
+  if (!target || !groupId) return;
+  selectedAngleByGroup.set(groupId, target.id);
+  const sameInPvw = currentHighlightRef && currentHighlightRef.eventGroupId === groupId;
+  if (sameInPvw) {
+    const rel = Math.max(0, (pvwVideo.currentTime || 0) - (currentHighlightRef.markIn || 0));
+    const nextTime = Math.max(0, (target.markIn || 0) + rel);
+    const wasPlaying = !pvwVideo.paused;
+    currentHighlightRef = target;
+    currentClip = { url: target.url, blob: target.blob, duration: target.clipDuration || target.duration || 10, timestamp: Date.now() };
+    pendingClipMarks = { in: target.markIn, out: target.markOut };
+    await loadClipToPreview(target.url, wasPlaying);
+    try { pvwVideo.currentTime = nextTime; } catch {}
+    if (pgmOnAir() && typeof studio?.replayEngine?.switchPlayoutSource === 'function') {
+      const revNow = Number(studio.replayEngine.getPlayoutState?.()?.speed || 0) < 0;
+      studio.replayEngine.switchPlayoutSource({
+        url: target.url,
+        currentTime: nextTime,
+        speed: revNow ? -Math.abs(currentSpeed) : currentSpeed,
+        audioRoute,
+        audioVolume,
+      });
+    }
+  }
+  renderPlaylist();
+};
+
+const fmtMtTime = (sec) => {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return h > 0 ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+};
+
+function updateMtUI() {
+  const vid = $('#rp-mt-video');
+  const scrub = $('#rp-mt-scrub');
+  const range = $('#rp-mt-range');
+  const inM = $('#rp-mt-in-mark');
+  const outM = $('#rp-mt-out-mark');
+  const readout = $('#rp-mt-time');
+  const total = Math.max(1, mtTotalSec || (Number.isFinite(vid?.duration) ? vid.duration : 1));
+  const cur = vid?.currentTime || 0;
+  if (scrub && !scrub.matches(':active')) scrub.value = String(Math.round((cur / total) * 1000));
+  const pIn = Math.max(0, Math.min(100, (mtInSec / total) * 100));
+  const pOut = Math.max(pIn, Math.min(100, (mtOutSec / total) * 100));
+  if (range) { range.style.left = pIn + '%'; range.style.width = Math.max(0.5, pOut - pIn) + '%'; }
+  if (inM) inM.style.left = pIn + '%';
+  if (outM) outM.style.left = pOut + '%';
+  if (readout) readout.textContent = `${fmtMtTime(cur)} / ${fmtMtTime(total)} · IN ${fmtMtTime(mtInSec)} → OUT ${fmtMtTime(mtOutSec)} (${Math.max(0, mtOutSec - mtInSec).toFixed(1)}s)`;
+}
+
+function renderMtMarkers(matchId) {
+  const wrap = $('#rp-mt-clips');
+  const ticks = $('#rp-mt-ticks');
+  const total = Math.max(1, mtTotalSec || 1);
+  if (ticks) {
+    ticks.innerHTML = [0, 0.25, 0.5, 0.75, 1].map((f) => `<span>${fmtMtTime(total * f)}</span>`).join('');
+  }
+  if (wrap) {
+    const derived = highlights.filter((c) => c.matchId === matchId && Number.isFinite(c.matchOffsetSec));
+    wrap.innerHTML = derived.map((c) => {
+      const pct = Math.max(0, Math.min(100, (c.matchOffsetSec / total) * 100));
+      return `<i style="left:${pct}%" title="${escapeHtml(c.title || '')} (${fmtMtTime(c.matchOffsetSec)})"></i>`;
+    }).join('');
+  }
+}
+
+async function loadMatchIntoTimeline(matchId) {
+  const vid = $('#rp-mt-video');
+  const status = $('#rp-mt-status');
+  const extractBtn = $('#rp-mt-extract');
+  if (!vid) return;
+  const matches = highlights.filter((c) => c.isContinuousMatch);
+  const clip = matches.find((c) => c.id === matchId) || matches[0];
+  if (!clip) {
+    if (status) status.textContent = 'Nenhuma gravação contínua (REC Jogo) encontrada.';
+    if (extractBtn) extractBtn.disabled = true;
+    return;
+  }
+  mtTotalSec = Number(clip.clipDuration || clip.duration) || 10;
+  mtInSec = 0;
+  mtOutSec = Math.min(mtTotalSec, 15);
+  if (status) status.textContent = clip.inProgress ? '● AO VIVO (margem -4s)' : `${fmtMtTime(mtTotalSec)} · ${((clip.bytes || 0) / (1024 * 1024)).toFixed(1)} MB`;
+  if (extractBtn) extractBtn.disabled = clip.inProgress && mtTotalSec < 5;
+  vid.src = clip.webmUrl || clip.url;
+  vid.onloadedmetadata = () => {
+    if (Number.isFinite(vid.duration) && vid.duration > 0) mtTotalSec = Math.max(mtTotalSec, vid.duration);
+    renderMtMarkers(clip.id);
+    updateMtUI();
+  };
+  vid.ontimeupdate = updateMtUI;
+  renderMtMarkers(clip.id);
+  updateMtUI();
+}
+
+async function openMatchTimelineModal(preferredId = '') {
+  const modal = $('#rp-modal-match-timeline');
+  if (!modal) return;
+  const sel = $('#rp-mt-select');
+  const catSel = $('#rp-mt-cat');
+  const listSel = $('#rp-mt-list');
+  const matches = highlights.filter((c) => c.isContinuousMatch);
+  if (sel) {
+    sel.innerHTML = matches.length
+      ? matches.map((m) => `<option value="${escapeHtml(m.id)}">${m.inProgress ? '● ' : ''}${escapeHtml(m.title || m.id)} (${fmtMtTime(m.clipDuration || m.duration)})</option>`).join('')
+      : '<option value="">Nenhuma partida gravada</option>';
+    if (preferredId && matches.some((m) => m.id === preferredId)) sel.value = preferredId;
+    sel.onchange = () => loadMatchIntoTimeline(sel.value);
+  }
+  if (catSel) {
+    catSel.innerHTML = '<option value="">Sem categoria</option>' + categories.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+    if (activeCategoryTab !== '__all__') catSel.value = activeCategoryTab;
+  }
+  if (listSel) {
+    listSel.innerHTML = eventLists.map((l) => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.name)}</option>`).join('');
+    listSel.value = activeListId !== '__all__' ? activeListId : 'main';
+  }
+  const vid = $('#rp-mt-video');
+  const scrub = $('#rp-mt-scrub');
+  if (scrub) scrub.oninput = () => { if (vid && mtTotalSec > 0) { vid.currentTime = (Number(scrub.value) / 1000) * mtTotalSec; updateMtUI(); } };
+  const jump = (d) => { if (vid) { vid.currentTime = Math.max(0, Math.min(mtTotalSec || 0, (vid.currentTime || 0) + d)); updateMtUI(); } };
+  $('#rp-mt-play').onclick = () => { if (!vid) return; if (vid.paused) vid.play().catch(() => {}); else vid.pause(); };
+  $('#rp-mt-m10').onclick = () => jump(-10);
+  $('#rp-mt-m1').onclick = () => jump(-1);
+  $('#rp-mt-p1').onclick = () => jump(1);
+  $('#rp-mt-p10').onclick = () => jump(10);
+  $('#rp-mt-set-in').onclick = () => { mtInSec = Math.max(0, vid?.currentTime || 0); if (mtOutSec <= mtInSec) mtOutSec = Math.min(mtTotalSec, mtInSec + 10); updateMtUI(); };
+  $('#rp-mt-set-out').onclick = () => { mtOutSec = Math.max(mtInSec + 0.5, vid?.currentTime || 10); updateMtUI(); };
+  $('#rp-mt-extract').onclick = async () => {
+    const matchId = sel?.value;
+    if (!matchId) return;
+    const btn = $('#rp-mt-extract');
+    btn.disabled = true;
+    try {
+      const catId = catSel?.value || '';
+      const r = await fetch(`/api/replay/match/${encodeURIComponent(matchId)}/clip`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          startSec: mtInSec,
+          endSec: mtOutSec,
+          title: ($('#rp-mt-title')?.value || '').trim() || `Corte ${fmtMtTime(mtInSec)}`,
+          categoryIds: catId ? [catId] : [],
+          listId: listSel?.value || 'main',
+          speed: currentSpeed,
+          sports: getSportsContext(),
+        }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d?.ok) {
+        alert(d?.error || 'Falha ao extrair corte.');
+        return;
+      }
+      const mapped = mapDiskClip(d.clip);
+      highlights.push(mapped);
+      savePlaylistOrder();
+      renderBanks();
+      renderCategoryTabs();
+      renderPlaylist();
+      renderMtMarkers(matchId);
+      flashPvwStatus(`CORTE SALVO: ${mapped.title}`);
+    } catch (e) {
+      alert('Erro ao cortar partida: ' + (e?.message || e));
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  modal.style.display = 'flex';
+  await loadMatchIntoTimeline(sel?.value || '');
+  clearInterval(mtPollTimer);
+  mtPollTimer = setInterval(async () => {
+    if (modal.style.display === 'none') { clearInterval(mtPollTimer); return; }
+    try {
+      const r = await fetch('/api/replay/match/status');
+      const d = await r.json();
+      if (d?.active && d.session?.id === sel?.value) {
+        mtTotalSec = Math.max(mtTotalSec, Number(d.session.duration) || 0);
+        const stEl = $('#rp-mt-status');
+        if (stEl) stEl.textContent = `● AO VIVO · ${fmtMtTime(mtTotalSec)} · ${d.session.bytesMb} MB (margem -4s)`;
+        const ex = $('#rp-mt-extract');
+        if (ex) ex.disabled = mtTotalSec < 5;
+        updateMtUI();
+      }
+    } catch {}
+  }, 3000);
+}
+
+window.openMatchTimeline = (id) => openMatchTimelineModal(id);
+
+function closeMatchTimelineModal() {
+  clearInterval(mtPollTimer);
+  const modal = $('#rp-modal-match-timeline');
+  const vid = $('#rp-mt-video');
+  if (vid) {
+    try { vid.pause(); vid.removeAttribute('src'); vid.load?.(); } catch {}
+  }
+  if (modal) modal.style.display = 'none';
+}
+
+function getExportClipList() {
+  const includeAll = !!$('#rp-exp-all-angles')?.checked;
+  const vis = getVisibleHighlights().filter(({ c }) => !c.isContinuousMatch);
+  const list = includeAll ? vis.map(({ c }) => c) : groupVisibleRows(vis).map((g) => g.active.c);
+  return list.filter((c) => c?.savedDisk && c?.id);
+}
+
+function updateExportSummary() {
+  const list = getExportClipList();
+  const applySpd = $('#rp-exp-speed')?.checked !== false;
+  const useMarks = $('#rp-exp-marks')?.checked !== false;
+  let estSec = 0;
+  for (const c of list) {
+    const rawDur = useMarks && Number.isFinite(c.markIn) && Number.isFinite(c.markOut) && c.markOut > c.markIn
+      ? (c.markOut - c.markIn)
+      : (c.clipDuration || c.duration || 0);
+    const spd = applySpd ? Math.max(0.1, Math.min(2.0, Number(c.speed) || 1)) : 1;
+    estSec += rawDur / spd;
+  }
+  const el = $('#rp-exp-summary');
+  if (el) el.textContent = `${list.length} lance${list.length === 1 ? '' : 's'} pronto${list.length === 1 ? '' : 's'} para compilar · duração estimada ~${fmtMtTime(estSec)}`;
+}
+
+function openExportModal() {
+  const modal = $('#rp-modal-export');
+  if (!modal) return;
+  $('#rp-exp-progress-wrap').style.display = 'none';
+  $('#rp-exp-done-wrap').style.display = 'none';
+  $('#rp-exp-error').style.display = 'none';
+  $('#rp-exp-cancel').style.display = 'none';
+  $('#rp-exp-start').disabled = false;
+  updateExportSummary();
+  modal.style.display = 'flex';
+}
+
+function closeExportModal() {
+  clearInterval(expPollTimer);
+  const modal = $('#rp-modal-export');
+  if (modal) modal.style.display = 'none';
+}
+
+async function startExportMp4() {
+  const list = getExportClipList();
+  const errEl = $('#rp-exp-error');
+  if (!list.length) {
+    if (errEl) { errEl.textContent = 'Nenhum lance salvo no disco disponível nesta aba.'; errEl.style.display = 'block'; }
+    return;
+  }
+  errEl.style.display = 'none';
+  $('#rp-exp-done-wrap').style.display = 'none';
+  $('#rp-exp-progress-wrap').style.display = 'flex';
+  $('#rp-exp-cancel').style.display = 'inline-flex';
+  $('#rp-exp-start').disabled = true;
+  try {
+    const r = await fetch('/api/replay/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clips: list.map((c) => ({ id: c.id, markIn: c.markIn, markOut: c.markOut, speed: c.speed, useSmooth: !!c.playSmooth })),
+        title: ($('#rp-exp-title')?.value || 'Melhores Momentos').trim(),
+        resolution: $('#rp-exp-res')?.value || '720p',
+        fps: Number($('#rp-exp-fps')?.value) || 30,
+        applySpeed: $('#rp-exp-speed')?.checked !== false,
+        respectMarks: $('#rp-exp-marks')?.checked !== false,
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d?.ok) throw new Error(d?.error || `HTTP ${r.status}`);
+    expActiveJobId = d.jobId;
+    clearInterval(expPollTimer);
+    expPollTimer = setInterval(async () => {
+      try {
+        const sr = await fetch(`/api/replay/export/${encodeURIComponent(expActiveJobId)}`);
+        const st = await sr.json();
+        if (!sr.ok || !st?.ok) return;
+        $('#rp-exp-stage').textContent = st.stage || 'Compilando…';
+        $('#rp-exp-pct').textContent = `${st.percent || 0}%`;
+        $('#rp-exp-bar').style.width = `${st.percent || 0}%`;
+        if (st.status === 'done') {
+          clearInterval(expPollTimer);
+          $('#rp-exp-cancel').style.display = 'none';
+          $('#rp-exp-start').disabled = false;
+          $('#rp-exp-done-info').textContent = `MP4 pronto · ${(st.bytes / (1024 * 1024)).toFixed(1)} MB · ${fmtMtTime(st.duration)}`;
+          $('#rp-exp-done-wrap').style.display = 'flex';
+          $('#rp-exp-download').onclick = () => {
+            const a = document.createElement('a');
+            a.href = st.downloadUrl;
+            a.download = st.fileName || 'compilacao.mp4';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          };
+        } else if (st.status === 'error' || st.status === 'canceled') {
+          clearInterval(expPollTimer);
+          $('#rp-exp-cancel').style.display = 'none';
+          $('#rp-exp-start').disabled = false;
+          if (st.status === 'error') {
+            errEl.textContent = st.error || 'Erro ao compilar MP4.';
+            errEl.style.display = 'block';
+          }
+        }
+      } catch {}
+    }, 500);
+  } catch (e) {
+    $('#rp-exp-cancel').style.display = 'none';
+    $('#rp-exp-start').disabled = false;
+    errEl.textContent = e?.message || 'Falha ao iniciar exportação MP4.';
+    errEl.style.display = 'block';
+  }
+}
+
+async function cancelExportMp4() {
+  if (!expActiveJobId) return;
+  try { await fetch(`/api/replay/export/${encodeURIComponent(expActiveJobId)}`, { method: 'DELETE' }); } catch {}
 }
 
 // Exportação real de Clipes / Melhores Momentos (baixa os lances da aba atual em sequência)
@@ -4184,7 +5290,12 @@ function makeCanvasStream(el, fps = 60) {
   try {
     const c = document.createElement('canvas');
     const ctx = c.getContext('2d');
+    const stream = c.captureStream(fps);
+    let stopped = false;
+    const stopLoop = () => { stopped = true; };
+    for (const t of stream.getTracks()) t.addEventListener('ended', stopLoop, { once: true });
     const draw = () => {
+      if (stopped || !stream.active) return;
       try {
         if (el?.videoWidth && el.videoHeight) {
           if (c.width !== el.videoWidth || c.height !== el.videoHeight) {
@@ -4197,7 +5308,7 @@ function makeCanvasStream(el, fps = 60) {
       requestAnimationFrame(draw);
     };
     draw();
-    return c.captureStream(fps);
+    return stream;
   } catch {
     return null;
   }
@@ -4282,9 +5393,10 @@ function initEventResize() {
   let startY = 0;
   let startH = 0;
   let dragging = false;
+  let dragWin = window;
   const onMove = (e) => {
     if (!dragging) return;
-    const maxH = Math.max(160, window.innerHeight - 280);
+    const maxH = Math.max(160, dragWin.innerHeight - 280);
     const h = Math.max(120, Math.min(maxH, startH - (e.clientY - startY)));
     main.style.setProperty('--ev-h', h + 'px');
   };
@@ -4296,17 +5408,18 @@ function initEventResize() {
       const v = Math.round(ev.getBoundingClientRect().height);
       if (v >= 120) localStorage.setItem(KEY, String(v));
     } catch {}
-    window.removeEventListener('pointermove', onMove);
-    window.removeEventListener('pointerup', onUp);
+    dragWin.removeEventListener('pointermove', onMove);
+    dragWin.removeEventListener('pointerup', onUp);
   };
   split.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    dragWin = ev.ownerDocument?.defaultView || window;
     dragging = true;
     startY = e.clientY;
     startH = ev.getBoundingClientRect().height;
     split.classList.add('dragging');
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    dragWin.addEventListener('pointermove', onMove);
+    dragWin.addEventListener('pointerup', onUp);
   });
 }
 
@@ -4318,34 +5431,45 @@ function toggleFullscreen() {
   }
 }
 
-// Fixar no topo via Document Picture-in-Picture
+// Fixar no topo via Document Picture-in-Picture (leva app, picker e modais junto)
 async function handlePin() {
-  if ('documentPictureInPicture' in window) {
-    try {
-      const pip = await window.documentPictureInPicture.requestWindow({
-        width: Math.min(window.outerWidth || 1200, 1300),
-        height: Math.min(window.outerHeight || 700, 800),
-      });
-      for (const s of document.querySelectorAll('link[rel="stylesheet"], style')) {
-        pip.document.head.appendChild(s.cloneNode(true));
-      }
-      pip.document.body.className = document.body.className;
-      const app = document.querySelector('.bc-app');
-      pip.document.body.appendChild(app);
-      // O keydown está no window original; na janela PiP os eventos vão para outra Window
-      // e os atalhos morriam. Replica o handler (e o blur do botão) na janela flutuante.
-      const pipKey = (e) => onGlobalKeyDown(e);
-      const pipBlur = (e) => { e.target?.closest?.('button')?.blur(); };
-      pip.addEventListener('keydown', pipKey);
-      pip.document.addEventListener('click', pipBlur);
-      pip.addEventListener('pagehide', () => {
-        pip.removeEventListener('keydown', pipKey);
-        pip.document.removeEventListener('click', pipBlur);
-        document.body.appendChild(app);
-      });
-    } catch (err) {
-      console.warn('PiP falhou:', err);
+  if (pipWin && !pipWin.closed) {
+    pipWin.close();
+    pipWin = null;
+    return;
+  }
+  if (!('documentPictureInPicture' in window)) {
+    studio?.toast?.('Fixar no topo (PiP) não é suportado neste navegador.');
+    return;
+  }
+  try {
+    const pip = await window.documentPictureInPicture.requestWindow({
+      width: Math.min(window.outerWidth || 1200, 1360),
+      height: Math.min(window.outerHeight || 700, 820),
+    });
+    pipWin = pip;
+    pip.document.documentElement.className = document.documentElement.className;
+    pip.document.documentElement.style.cssText = document.documentElement.style.cssText;
+    for (const s of document.querySelectorAll('link[rel="stylesheet"], style')) {
+      pip.document.head.appendChild(s.cloneNode(true));
     }
+    pip.document.body.className = document.body.className;
+    const moved = [document.querySelector('.bc-app'), document.getElementById('rp-cat-picker'), ...document.querySelectorAll('.bc-modal-overlay')].filter(Boolean);
+    for (const el of moved) pip.document.body.appendChild(el);
+    const pipKey = (e) => onGlobalKeyDown(e);
+    const pipBlur = (e) => { e.target?.closest?.('button')?.blur(); };
+    pip.addEventListener('keydown', pipKey);
+    pip.document.addEventListener('click', pipBlur);
+    pip.addEventListener('pagehide', () => {
+      pip.removeEventListener('keydown', pipKey);
+      pip.document.removeEventListener('click', pipBlur);
+      for (const el of moved) document.body.appendChild(el);
+      if (pipWin === pip) pipWin = null;
+    });
+  } catch (err) {
+    pipWin = null;
+    console.warn('PiP falhou:', err);
+    studio?.toast?.('Não foi possível fixar no topo: ' + (err?.message || err));
   }
 }
 
@@ -4445,11 +5569,11 @@ function closeCategoryPicker() {
   pickerClipIdx = null;
 }
 
-function openCategoryPicker(idx, anchorEl) {
+function openCategoryPicker(idx, anchorEl, { refresh = false } = {}) {
   const pk = $('#rp-cat-picker');
   const clip = highlights[idx];
   if (!pk || !clip) return;
-  if (!pk.hidden && pickerClipIdx === idx) {
+  if (!refresh && !pk.hidden && pickerClipIdx === idx) {
     closeCategoryPicker();
     return;
   }
@@ -4485,8 +5609,10 @@ function openCategoryPicker(idx, anchorEl) {
   });
   pk.querySelectorAll('[data-pick-cat]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      await toggleClipCategory(idx, btn.dataset.pickCat);
-      openCategoryPicker(idx, anchorEl);
+      const curIdx = highlights.indexOf(clip);
+      if (curIdx < 0) { closeCategoryPicker(); return; }
+      await toggleClipCategory(curIdx, btn.dataset.pickCat);
+      openCategoryPicker(curIdx, anchorEl, { refresh: true });
     });
   });
 }
@@ -4589,7 +5715,12 @@ async function loadProfilesAndCategories() {
     if (Array.isArray(data.activeData?.categories) && data.activeData.categories.length) {
       categories = data.activeData.categories;
     }
+    if (Array.isArray(data.activeData?.lists) && data.activeData.lists.length) {
+      eventLists = data.activeData.lists;
+      activeListId = data.activeData.activeListId || eventLists[0].id || 'main';
+    }
     renderProfileSelect();
+    renderBanks();
     renderCategoryTabs();
     renderShotbox();
   } catch (err) {
@@ -4618,8 +5749,14 @@ async function selectProfileById(id) {
     }
     activeProfileId = data.activeProfileId || id;
     if (Array.isArray(data.data?.categories)) categories = data.data.categories;
+    if (Array.isArray(data.data?.lists) && data.data.lists.length) {
+      eventLists = data.data.lists;
+      activeListId = data.data.activeListId || eventLists[0].id || 'main';
+    }
     activeCategoryTab = '__all__';
+    revokeHighlightsBlobs(highlights);
     highlights = Array.isArray(data.clips) ? data.clips.map(mapDiskClip) : [];
+    renderBanks();
     applyPlaylistOrder();
     await loadProfilesAndCategories();
     renderPlaylist();

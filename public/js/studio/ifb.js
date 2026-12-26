@@ -63,39 +63,46 @@ export function createIfb({ S, studioId, api, getMixer, toast }) {
 
   async function startTap(camKey) {
     const s = sessions.get(camKey);
-    if (!s || s.tap) return;
-    const mixer = getMixer?.();
-    if (!mixer || !mixer.ctx) throw new Error('Mixer ainda não está pronto.');
-    await mixer.resume();
-    if (!workletReady || workletCtx !== mixer.ctx) {
-      workletCtx = mixer.ctx;
-      workletReady = mixer.ctx.audioWorklet.addModule('/js/studio/ifb-worklet.js').catch((err) => {
-        workletReady = null;
-        throw err;
+    if (!s || s.tap || s.starting) return;
+    s.starting = true;
+    try {
+      const mixer = getMixer?.();
+      if (!mixer || !mixer.ctx) throw new Error('Mixer ainda não está pronto.');
+      await mixer.resume();
+      if (stopped || sessions.get(camKey) !== s || !s.listeners || s.tap) return;
+      if (!workletReady || workletCtx !== mixer.ctx) {
+        workletCtx = mixer.ctx;
+        workletReady = mixer.ctx.audioWorklet.addModule('/js/studio/ifb-worklet.js').catch((err) => {
+          workletReady = null;
+          throw err;
+        });
+      }
+      await workletReady;
+      if (stopped || sessions.get(camKey) !== s || !s.listeners || s.tap) return;
+      const track = mixer.addIfbOutput(camKey);
+      if (!track) throw new Error('Não foi possível criar o mix de IFB da câmera.');
+      mixer.setIfbLevel(S.intercom?.ifb !== false ? (S.intercom?.ifbLevel ?? 0.18) : 0);
+      mixer.setIfbTalk(camKey, !muted);
+      const node = new AudioWorkletNode(mixer.ctx, 'castdeck-ifb-tap', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        channelCount: 1,
+        channelCountMode: 'explicit',
       });
+      const src = mixer.ctx.createMediaStreamSource(new MediaStream([track]));
+      const sink = mixer.ctx.createGain();
+      sink.gain.value = 0;
+      src.connect(node).connect(sink).connect(mixer.ctx.destination);
+      node.port.onmessage = (e) => {
+        const ws = sessions.get(camKey)?.ws;
+        if (!ws || ws.readyState !== 1 || !s.listeners) return;
+        if (ws.bufferedAmount > 256 * 1024) return;
+        try { ws.send(e.data); } catch {}
+      };
+      s.tap = { node, src, sink };
+    } finally {
+      s.starting = false;
     }
-    await workletReady;
-    const track = mixer.addIfbOutput(camKey);
-    if (!track) throw new Error('Não foi possível criar o mix de IFB da câmera.');
-    mixer.setIfbLevel(S.intercom?.ifbLevel ?? 0.18);
-    mixer.setIfbTalk(camKey, !muted);
-    const node = new AudioWorkletNode(mixer.ctx, 'castdeck-ifb-tap', {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      channelCount: 1,
-      channelCountMode: 'explicit',
-    });
-    const src = mixer.ctx.createMediaStreamSource(new MediaStream([track]));
-    const sink = mixer.ctx.createGain();
-    sink.gain.value = 0;
-    src.connect(node).connect(sink).connect(mixer.ctx.destination);
-    node.port.onmessage = (e) => {
-      const ws = sessions.get(camKey)?.ws;
-      if (!ws || ws.readyState !== 1 || !s.listeners) return;
-      if (ws.bufferedAmount > 256 * 1024) return;
-      try { ws.send(e.data); } catch {}
-    };
-    s.tap = { node, src, sink };
   }
 
   function stopTap(s) {

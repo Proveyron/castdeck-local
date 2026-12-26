@@ -7,6 +7,7 @@
 // recodifica nada, só envia os quadros ao SDK.
 
 import { spawn } from 'node:child_process';
+import { trackChild } from './child-procs.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -310,11 +311,13 @@ export class NdiOutputServer {
         '-map', '0:a:0', '-f', 'f32le', '-ar', '48000', '-ac', '2', 'pipe:3',
       ];
       const ff = spawn(this.ffmpegPath, ffArgs, { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+      trackChild(ff);
       const bridge = spawn(this.bridgePath, ['send-raw', name, String(width), String(height), String(fps)], {
         stdio: ['pipe', 'pipe', 'pipe'],
       });
+      trackChild(bridge);
       for (const st of [ff.stdin, ff.stdout, ff.stdio[3], bridge.stdin, bridge.stdout, bridge.stderr]) st?.on('error', () => {});
-      session = { ws, ff, bridge, width, height, fps, name, videoBuf: Buffer.alloc(0), frameBytes: width * height * 2, started: false, firstFrame: false, startedAt: 0 };
+      session = { ws, ff, bridge, width, height, fps, name, videoBuf: Buffer.alloc(0), frameBytes: width * height * 2, started: false, firstFrame: false, startedAt: 0, bridgeErr: '' };
       this.sessions.add(session);
 
       ff.on('error', (e) => { send({ type: 'error', message: 'FFmpeg: ' + e.message }); stop(); });
@@ -884,6 +887,7 @@ export class NdiSourceServer {
         const type = code === 0x56 ? 'V' : code === 0x41 ? 'A' : code === 0x4d ? 'M' : '';
         if (!type) { q.length = 0; session._qLen = 0; return; }
         const len = head.readUInt32LE(1);
+        if (len > 64 * 1024 * 1024) { q.length = 0; session._qLen = 0; return; }
         if ((session._qLen || 0) < 5 + len) return;
         qTake(5);
         const payload = qTake(len);
@@ -914,17 +918,25 @@ export class NdiSourceServer {
     const spawnBridge = () => {
       if (session.stopped) return;
       buf = Buffer.alloc(0);
+      session._q = [];
+      session._qLen = 0;
+      session._metaBuf = null;
       session.meta = null;
       session.latest = null;
-      const args = useUrl ? bridgeArgs : ['extract', name, String(prof.fps)];
+      session.bridgeErr = '';
+      // Quando há URL descoberta, envia [extract, name, url, fps]; sem URL (ou após falha),
+      // envia só [extract, name] para o bridge redescobrir pelo nome sem deslocar fps para o slot de URL.
+      const args = useUrl && url ? ['extract', name, url, String(prof.fps)] : ['extract', name];
       const b = spawn(this.bridgePath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      trackChild(b);
       session.bridge = b;
       for (const s of [b.stdout, b.stderr]) s?.on('error', () => {});
       b.stdout.on('data', onBridgeData);
-      // O bridge manda áudio f32le cru em stderr, em fluxo separado do vídeo.
-      // Assim o vídeo pode dar backpressure sem engasgar o áudio.
+      // Antes de receber META, stderr carrega mensagens de erro/inicialização; depois, leva áudio f32le cru.
       b.stderr.on('data', (d) => {
-        if (d.length) feed('A', d);
+        if (!d.length) return;
+        if (!session.meta) session.bridgeErr = (session.bridgeErr + d.toString()).slice(-500);
+        else feed('A', d);
       });
       b.on('error', (e) => {
         if (session.stopped || session.bridge !== b) return;

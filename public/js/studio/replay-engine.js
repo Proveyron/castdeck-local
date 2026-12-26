@@ -707,7 +707,14 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
         listId: metadata.listId || 'main',
         duration: clip.duration || 10,
         speed: metadata.speed || 0.5,
-        sourceId: currentCaptureSourceId,
+        sourceId: metadata.sourceId || currentCaptureSourceId,
+        angleSlot: Number.isInteger(metadata.angleSlot) ? metadata.angleSlot : null,
+        camLabel: metadata.camLabel ? String(metadata.camLabel) : '',
+        eventGroupId: metadata.eventGroupId ? String(metadata.eventGroupId) : '',
+        wallTime: Number.isFinite(metadata.wallTime) ? metadata.wallTime : null,
+        sports: metadata.sports && typeof metadata.sports === 'object' ? metadata.sports : null,
+        notes: metadata.notes ? String(metadata.notes) : '',
+        starred: !!metadata.starred,
         // IN/OUT relativos ao arquivo: o lance salvo reabre no ponto marcado (o arquivo tem 1,5 s antes do IN)
         markIn: Number.isFinite(metadata.markIn) ? metadata.markIn : null,
         markOut: Number.isFinite(metadata.markOut) ? metadata.markOut : null,
@@ -825,6 +832,7 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
     }, 250);
   }
 
+  let wcObjectUrl = null;
   function stopWcPlayout() {
     wcGen++;
     stopWcSync();
@@ -833,6 +841,7 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
     try { wcPlayer?.pause(); } catch {}
     try { wcPlayer?.dispose(); } catch {}
     wcPlayer = null;
+    if (wcObjectUrl) { try { URL.revokeObjectURL(wcObjectUrl); } catch {} wcObjectUrl = null; }
     if (S?.sources?.has('replay:out')) setReplaySourceElement(playoutVideo);
   }
 
@@ -852,9 +861,13 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
         try {
           const blob = await (await fetch(url)).blob();
           const rem = await fetch('/api/replay/remux', { method: 'POST', headers: { 'Content-Type': 'video/webm' }, body: blob });
+          if (gen !== wcGen || !wcPlayer) return false;
           if (!rem.ok) throw e;
           const fixed = await rem.blob();
-          await wcPlayer.load(URL.createObjectURL(fixed));
+          if (gen !== wcGen || !wcPlayer) return false;
+          if (wcObjectUrl) { try { URL.revokeObjectURL(wcObjectUrl); } catch {} }
+          wcObjectUrl = URL.createObjectURL(fixed);
+          await wcPlayer.load(wcObjectUrl);
         } catch (e2) {
           throw e;
         }
@@ -866,13 +879,7 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
       wcPlayer.setCallbacks({
         ended: () => {
           if (wcReverse) return;
-          if (playoutOnEnded) {
-            const cb = playoutOnEnded;
-            playoutOnEnded = null;
-            cb();
-          } else {
-            stopPlayout();
-          }
+          handleNaturalEnd();
         },
         error: (e) => console.warn('[replay] playout WebCodecs:', e?.message || e),
       });
@@ -888,20 +895,16 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
         wcSpeed = Math.max(0.05, Math.min(2, Math.abs(raw)));
         wcReverse = raw < 0;
         wcPlayer.setSpeed(wcReverse ? -wcSpeed : wcSpeed);
-        if (wcReverse) {
-          try { playoutVideo.pause(); } catch {}
-        } else {
-          wcPlayer.play();
-          try { playoutVideo.play().catch(() => {}); } catch {}
-        }
-        if (comp && comp.replayBug) comp.replayBugText = wcReverse ? 'REPLAY REV' : 'REPLAY';
       }
       if (!wcReverse) {
         wcPlayer.play();
+        try { playoutVideo.play().catch(() => {}); } catch {}
         startWcSync();
         if (comp && comp.replayBug) comp.replayBugText = 'REPLAY';
-      } else if (comp && comp.replayBug) {
-        comp.replayBugText = 'REPLAY REV';
+      } else {
+        try { playoutVideo.pause(); } catch {}
+        wcPlayer.play();
+        if (comp && comp.replayBug) comp.replayBugText = 'REPLAY REV';
       }
       return true;
     } catch (e) {
@@ -914,6 +917,9 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
 
   // Remove a fonte 'replay:out' quando o console for fechado (desaparece do estúdio e switcher)
   function removeReplaySource() {
+    stopWcPlayout();
+    stopSoftSync();
+    cancelRvfc();
     if (S?.sources?.has('replay:out')) {
       if (S.take === 'replay:out') S.take = null;
       if (S.solo === 'replay:out') S.solo = null;
@@ -1045,6 +1051,49 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
     playoutRvfc = null;
   }
 
+  let autoReturnMode = (() => {
+    try {
+      const v = localStorage.getItem('castdeck.replay.autoReturn');
+      return ['live', 'freeze', 'cueNext'].includes(v) ? v : 'live';
+    } catch { return 'live'; }
+  })();
+  let pendingStinger = null;
+
+  function setAutoReturn(mode) {
+    autoReturnMode = ['live', 'freeze', 'cueNext'].includes(mode) ? mode : 'live';
+    try { localStorage.setItem('castdeck.replay.autoReturn', autoReturnMode); } catch {}
+    return autoReturnMode;
+  }
+  function getAutoReturn() { return autoReturnMode; }
+
+  function cancelPendingStinger() {
+    if (pendingStinger?.cancel) {
+      try { pendingStinger.cancel(); } catch {}
+    }
+    pendingStinger = null;
+  }
+
+  function handleNaturalEnd() {
+    if (playoutOnEnded) {
+      const cb = playoutOnEnded;
+      playoutOnEnded = null;
+      cb();
+      return;
+    }
+    if (autoReturnMode === 'freeze') {
+      try { playoutVideo.pause(); } catch {}
+      try { wcPlayer?.pause?.(); } catch {}
+      sendCommand({ action: 'playout-frozen' });
+      toast?.('Replay congelado no último quadro — pressione AO VIVO (Esc) para voltar.');
+      return;
+    }
+    if (autoReturnMode === 'cueNext') {
+      const lastUrl = currentPlayoutUrl;
+      sendCommand({ action: 'cue-next', url: lastUrl });
+    }
+    stopPlayout();
+  }
+
   // Playout do replay no canal do estúdio em TELA CHEIA (FULL SCREEN)
   function playoutReplay({ url, speed = 0.5, currentTime = 0, audioRoute = 'cue', audioVolume = 0.8, stream = null, markOut = null, onEnded = null, wipe = false }) {
     // O programa não pode ser fonte de si mesmo: captureStream do canvas + desenho de volta
@@ -1086,13 +1135,7 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
       try { playoutVideo.currentTime = playoutMarkOut; } catch {}
       playoutVideo.ontimeupdate = null;
       playoutMarkOut = null;
-      if (playoutOnEnded) {
-        const cb = playoutOnEnded;
-        playoutOnEnded = null;
-        cb();
-      } else {
-        stopPlayout();
-      }
+      handleNaturalEnd();
     };
     const frameCheck = () => {
       if (playoutMarkOut === null) return;
@@ -1118,64 +1161,66 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
     playoutVideo.onended = () => {
       cancelRvfc();
       playoutVideo.ontimeupdate = null;
-      if (playoutOnEnded) {
-        const cb = playoutOnEnded;
-        playoutOnEnded = null;
-        cb();
-      } else {
-        stopPlayout();
-      }
+      handleNaturalEnd();
     };
 
-    // Roteamento de áudio independente (CUE/PGM/BOTH/MUTE) pelo mixer.
-    applyPlayoutAudio(audioRoute, audioVolume);
+    cancelPendingStinger();
+    const commitPlayoutState = () => {
+      // Roteamento de áudio independente (CUE/PGM/BOTH/MUTE) pelo mixer.
+      applyPlayoutAudio(audioRoute, audioVolume);
+      playoutVideo.play().catch(() => {});
+      // Playout quadro-a-quadro: o canvas decodificado vira a imagem; o <video> segue como áudio.
+      stopWcPlayout();
+      if (!isLiveStream) {
+        wcPendingSpeed = null;
+        void startWcPlayout(url, currentTime, speed);
+      }
 
-    playoutVideo.play().catch(() => {});
-    // Playout quadro-a-quadro: o canvas decodificado vira a imagem; o <video> segue como áudio.
-    if (isLiveStream) {
-      if (wcActive) stopWcPlayout();
-    } else {
-      if (wcActive) stopWcPlayout();
-      wcPendingSpeed = null;
-      void startWcPlayout(url, currentTime, speed);
+      if (!previousStateBeforeReplay) {
+        previousStateBeforeReplay = {
+          stage: (S.stage || []).filter((id) => id !== 'replay:out'),
+          solo: (S.solo && S.solo !== 'replay:out') ? S.solo : null,
+          take: (S.take && S.take !== 'replay:out') ? S.take : null,
+          layout: S.layout || 'auto',
+        };
+      }
+
+      ensureReplaySourceRegistered();
+
+      if (!S.stage.includes('replay:out')) {
+        S.stage.push('replay:out');
+      }
+      S.solo = 'replay:out';
+      S.take = 'replay:out';
+      if (comp) {
+        comp.solo = 'replay:out';
+        comp.take = 'replay:out';
+        comp.replayBug = true;
+        comp.replayBugText = 'REPLAY';
+        comp.setStage?.(S.stage);
+      }
+      globalThis.__castdeck?.renderTiles?.();
+      globalThis.__castdeck?.renderStagebar?.();
+      globalThis.__castdeck?.switcher?.refresh?.();
+      globalThis.__castdeck?.switcher?.syncTally?.();
+
+      ownPlayoutOnAir = true;
+      startSoftSync();
+      startBlendDraw();
+      sendCommand({ action: 'playout-started', speed });
+      toast?.(`🔴 Replay no ar em tela cheia (${Math.round(speed * 100)}%)`);
+    };
+
+    const stg = globalThis.__castdeck?.stinger;
+    if (wipe && stg?.hasReplayStinger?.('in') && stg?.triggerForReplay) {
+      const h = stg.triggerForReplay('in', () => { pendingStinger = null; commitPlayoutState(); });
+      if (h) {
+        pendingStinger = h;
+        return true;
+      }
     }
-
-    // Salva o estado exato da cena antes do replay entrar (palco, solo, take do switcher, layout)
-    if (!previousStateBeforeReplay) {
-      previousStateBeforeReplay = {
-        stage: (S.stage || []).filter((id) => id !== 'replay:out'),
-        solo: (S.solo && S.solo !== 'replay:out') ? S.solo : null,
-        take: (S.take && S.take !== 'replay:out') ? S.take : null,
-        layout: S.layout || 'auto',
-      };
-    }
-
-    ensureReplaySourceRegistered();
-
-    // TELA CHEIA (FULL SCREEN PGM) NO AR COM TAG BROADCAST REPLAY:
-    // A saída de replay fica sempre no lugar do PGM
-    if (!S.stage.includes('replay:out')) {
-      S.stage.push('replay:out');
-    }
-    S.solo = 'replay:out';
-    S.take = 'replay:out'; // Mesa de corte sincronizada no canal Replay!
-    if (comp) {
-      comp.solo = 'replay:out';
-      comp.take = 'replay:out';
-      comp.replayBug = true;
-      comp.replayBugText = 'REPLAY';
-      comp.setStage?.(S.stage);
-    }
-    globalThis.__castdeck?.renderTiles?.();
-    globalThis.__castdeck?.renderStagebar?.();
-    globalThis.__castdeck?.switcher?.refresh?.();
-    globalThis.__castdeck?.switcher?.syncTally?.();
-    if (wipe) comp?.triggerReplayWipe?.('in'); // stinger agora aparece no PGM, não só no console
-
-    ownPlayoutOnAir = true;
-    startSoftSync();
-    startBlendDraw();
-    toast?.(`🔴 Replay no ar em tela cheia (${Math.round(speed * 100)}%)`);
+    commitPlayoutState();
+    if (wipe) comp?.triggerReplayWipe?.('in');
     return true;
   }
 
@@ -1383,86 +1428,89 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
     return paused ? pausePlayout() : playPlayout();
   }
 
-  function stopPlayout() {
+  function stopPlayout({ wipe = true } = {}) {
     const wasOnAir = ownPlayoutOnAir || !!previousStateBeforeReplay || S.solo === 'replay:out' || S.take === 'replay:out';
-    ownPlayoutOnAir = false;
-    playoutSoftTarget = null;
-    stopSoftSync();
-    stopBlendDraw();
-    cancelRvfc();
-    if (wcActive) stopWcPlayout();
-    // Limpa o canvas: sem isso a fonte replay:out guardaria o último quadro do lance anterior.
-    try {
-      if (blendCtx) {
-        blendCtx.globalAlpha = 1;
-        blendCtx.fillStyle = '#000';
-        blendCtx.fillRect(0, 0, blendCanvas.width, blendCanvas.height);
-      }
-    } catch {}
-    playoutMarkOut = null;
-    playoutOnEnded = null;
-    try {
-      playoutVideo.ontimeupdate = null;
-      playoutVideo.onended = null;
-      playoutVideo.pause();
-      // Depois de um replay em 50%/25% o rate ficava preso e o "ao vivo" da fonte
-      // replay:out saía em slow motion. Volta sempre a 1×.
-      playoutVideo.playbackRate = 1;
-    } catch {}
-
-    // Restaura fielmente a cena e os cortes que estavam no ar antes do replay entrar
-    if (previousStateBeforeReplay) {
-      S.stage = [...previousStateBeforeReplay.stage];
-      S.solo = previousStateBeforeReplay.solo;
-      S.take = previousStateBeforeReplay.take;
-      if (previousStateBeforeReplay.layout) {
-        S.layout = previousStateBeforeReplay.layout;
-      }
-      if (comp) {
-        comp.solo = previousStateBeforeReplay.solo;
-        comp.take = previousStateBeforeReplay.take;
-        comp.replayBug = false;
-        if (previousStateBeforeReplay.layout && comp.setLayout) {
-          comp.setLayout(previousStateBeforeReplay.layout);
+    const commitStopPlayout = () => {
+      ownPlayoutOnAir = false;
+      playoutSoftTarget = null;
+      stopSoftSync();
+      stopBlendDraw();
+      cancelRvfc();
+      stopWcPlayout();
+      try {
+        if (blendCtx) {
+          blendCtx.globalAlpha = 1;
+          blendCtx.fillStyle = '#000';
+          blendCtx.fillRect(0, 0, blendCanvas.width, blendCanvas.height);
         }
+      } catch {}
+      playoutMarkOut = null;
+      playoutOnEnded = null;
+      try {
+        playoutVideo.ontimeupdate = null;
+        playoutVideo.onended = null;
+        playoutVideo.pause();
+        playoutVideo.playbackRate = 1;
+      } catch {}
+
+      if (previousStateBeforeReplay) {
+        S.stage = [...previousStateBeforeReplay.stage];
+        S.solo = previousStateBeforeReplay.solo;
+        S.take = previousStateBeforeReplay.take;
+        if (previousStateBeforeReplay.layout) S.layout = previousStateBeforeReplay.layout;
+        if (comp) {
+          comp.solo = previousStateBeforeReplay.solo;
+          comp.take = previousStateBeforeReplay.take;
+          comp.replayBug = false;
+          if (previousStateBeforeReplay.layout && comp.setLayout) comp.setLayout(previousStateBeforeReplay.layout);
+        }
+        previousStateBeforeReplay = null;
+      } else {
+        if (S.solo === 'replay:out') S.solo = null;
+        if (S.take === 'replay:out') S.take = null;
+        if (comp) {
+          if (comp.solo === 'replay:out') comp.solo = null;
+          if (comp.take === 'replay:out') comp.take = null;
+          comp.replayBug = false;
+        }
+        S.stage = (S.stage || []).filter((id) => id !== 'replay:out');
       }
-      previousStateBeforeReplay = null;
-    } else {
-      if (S.solo === 'replay:out') S.solo = null;
-      if (S.take === 'replay:out') S.take = null;
-      if (comp) {
-        if (comp.solo === 'replay:out') comp.solo = null;
-        if (comp.take === 'replay:out') comp.take = null;
-        comp.replayBug = false;
+
+      comp?.setStage?.(S.stage);
+      globalThis.__castdeck?.renderTiles?.();
+      globalThis.__castdeck?.renderStagebar?.();
+      globalThis.__castdeck?.switcher?.refresh?.();
+      globalThis.__castdeck?.switcher?.syncTally?.();
+
+      // NÃO revoga o blob: a mesma URL ainda está no Preview e na playlist do console (revogar quebrava o clipe ao voltar ao vivo)
+      currentPlayoutUrl = null;
+      try {
+        playoutVideo.src = '';
+        playoutVideo.srcObject = null;
+      } catch {}
+      if (mixer && playoutAudioReady) mixer.setRoute('replay:out', { program: false, monitor: false });
+      sendCommand({ action: 'playout-stopped' });
+      toast?.('Voltou para o sinal ao vivo');
+    };
+
+    cancelPendingStinger();
+    const stg = globalThis.__castdeck?.stinger;
+    if (wasOnAir && wipe !== false && stg?.hasReplayStinger?.('out') && stg?.triggerForReplay) {
+      const h = stg.triggerForReplay('out', () => { pendingStinger = null; commitStopPlayout(); });
+      if (h) {
+        pendingStinger = h;
+        return;
       }
-      S.stage = (S.stage || []).filter((id) => id !== 'replay:out');
     }
-
-    comp?.setStage?.(S.stage);
-    globalThis.__castdeck?.renderTiles?.();
-    globalThis.__castdeck?.renderStagebar?.();
-    globalThis.__castdeck?.switcher?.refresh?.();
-    globalThis.__castdeck?.switcher?.syncTally?.();
-
-    // NÃO revoga o blob: a mesma URL ainda está no Preview e na playlist do console (revogar quebrava o clipe ao voltar ao vivo)
-    currentPlayoutUrl = null;
-
-    // Não realimenta a fonte com o PGM ao voltar ao vivo: o compositor desenha replay:out
-    // e o captureStream do próprio canvas viraria túnel. Fica preto até o próximo TAKE.
-    try {
-      playoutVideo.src = '';
-      playoutVideo.srcObject = null;
-    } catch {}
-    if (mixer && playoutAudioReady) mixer.setRoute('replay:out', { program: false, monitor: false });
-
-    if (wasOnAir) comp?.triggerReplayWipe?.('out'); // stinger de retorno no PGM
-    toast?.('Voltou para o sinal ao vivo');
+    commitStopPlayout();
+    if (wasOnAir && wipe !== false) comp?.triggerReplayWipe?.('out');
   }
 
   // Sincroniza em tempo real o Preview do Replay com a saída do PGM no estúdio (Modo Espelhamento / Live Link)
   function syncPreviewPlayout({ url, currentTime = 0, isPlaying = false, speed = 1.0, audioRoute = 'cue', audioVolume = 0.8, stream = null, markOut = null }) {
     if (!S?.sources?.has('replay:out')) return;
     if (isProgramStream(stream)) return; // mesma proteção contra realimentação
+    stopWcPlayout();
 
     if (markOut !== null && Number.isFinite(markOut)) {
       playoutMarkOut = markOut;
@@ -1518,6 +1566,26 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
       try { playoutVideo.pause(); } catch {}
     }
     toast?.(transition === 'stinger' ? '⚡ Replay enviado para o PGM (Stinger)' : '▶ Preview virou saída PGM (Corte Direto)');
+    return true;
+  }
+
+  // Troca de ângulo sincronizada (estilo vMix Replay): substitui o vídeo no PGM sem stinger nem resetar retorno ao vivo
+  function switchPlayoutSource({ url, currentTime = 0, speed = 0.5, audioRoute = 'mute', audioVolume = 0.8 } = {}) {
+    if (!url || !ownPlayoutOnAir) return false;
+    stopWcPlayout();
+    currentPlayoutUrl = url;
+    try { playoutVideo.srcObject = null; } catch {}
+    playoutVideo.src = url;
+    playoutVideo.playbackRate = Math.max(0.05, Math.min(2, Math.abs(Number(speed) || 0.5)));
+    playoutVideo.preservesPitch = true;
+    const seekApply = () => {
+      try { if (Number.isFinite(currentTime)) playoutVideo.currentTime = Math.max(0, currentTime); } catch {}
+      if (Number(speed) >= 0) playoutVideo.play().catch(() => {});
+    };
+    if (playoutVideo.readyState >= 1) seekApply();
+    else playoutVideo.addEventListener('loadedmetadata', seekApply, { once: true });
+    applyPlayoutAudio(audioRoute, audioVolume);
+    void startWcPlayout(url, currentTime, speed);
     return true;
   }
 
@@ -1589,11 +1657,16 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
       matchUploadChain = Promise.resolve();
       isMatchRecording = true;
 
+      matchRecorder.onerror = (ev) => {
+        console.warn('[replay] erro no MediaRecorder da partida:', ev?.error || ev);
+        toast?.('Erro no gravador da partida. Verifique o espaço em disco e tente reiniciar.', 'err');
+      };
+
       matchRecorder.ondataavailable = (e) => {
         if (!e.data || e.data.size === 0) return;
         matchBytesTotal += e.data.size;
         const chunk = e.data;
-        matchUploadChain = matchUploadChain.then(async () => {
+        matchUploadChain = matchUploadChain.catch(() => {}).then(async () => {
           // Se o 1º pedaço (header EBML) ainda não foi aceito, envia ele + este juntos.
           // A junção é feita DENTRO da fila: um chunk seguinte não pode passar na frente.
           const data = matchPendingFirst ? new Blob([matchPendingFirst, chunk]) : chunk;
@@ -1606,9 +1679,12 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
                 body: data,
               });
               if (r.ok) {
-                matchPendingFirst = null;
-                matchFirstAccepted = true;
-                return;
+                const body = await r.json().catch(() => ({ ok: true }));
+                if (body?.ok !== false) {
+                  matchPendingFirst = null;
+                  matchFirstAccepted = true;
+                  return;
+                }
               }
             } catch {}
             await new Promise((res) => setTimeout(res, 300 * (attempt + 1)));
@@ -1736,6 +1812,9 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
     getMatchRecordingStats,
     playoutReplay,
     stopPlayout,
+    getAutoReturn,
+    setAutoReturn,
+    cancelPendingStinger,
     isPlayoutOnAir,
     getPlayoutState,
     getPlayoutDebug: () => ({
@@ -1755,6 +1834,7 @@ export function createReplayEngine({ S, comp, getProgramStream, toast, mixer = n
     setPlayoutSpeed,
     syncPreviewPlayout,
     takePreviewToPgm,
+    switchPlayoutSource,
     setAudioMuted,
     setAudioVolume,
     setCaptureSource,

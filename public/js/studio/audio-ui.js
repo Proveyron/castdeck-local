@@ -55,7 +55,7 @@ export function createAudioPanel({
   const isSecOpen = (id) => secOpen[id] !== false;
   function setSecOpen(id, on) {
     secOpen[id] = !!on;
-    try { localStorage.setItem(SEC_KEY, JSON.stringify(secOpen)); } catch {}
+    try { localStorage.setItem(SEC_KEY, JSON.stringify(secOpen)); } catch { }
   }
   const secHeadHtml = (id, label, sum) => `<button class="ax-sec-head" data-acc="${id}" aria-expanded="${isSecOpen(id)}" title="${isSecOpen(id) ? 'Recolher' : 'Expandir'} ${label}">
     <span class="ax-arrow">${isSecOpen(id) ? '▾' : '▸'}</span><b>${label}</b><span class="ax-sec-sum" data-sum="${id}">${sum}</span>
@@ -99,7 +99,7 @@ export function createAudioPanel({
       r.setAttribute('orient', audioView === 'vertical' ? 'vertical' : 'horizontal');
     });
     if (save) {
-      try { localStorage.setItem(VIEW_KEY, audioView); } catch {}
+      try { localStorage.setItem(VIEW_KEY, audioView); } catch { }
     }
   }
 
@@ -218,17 +218,16 @@ export function createAudioPanel({
         <div class="ax-top-bar" style="display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
           <span class="ax-console-title">MESA DE ÁUDIO<small>BROADCAST</small></span>
           <button class="ax-popout-btn" id="ax-btn-view" aria-pressed="${audioView === 'vertical'}" title="${audioView === 'vertical' ? 'Voltar aos controles horizontais' : 'Colocar os controles na vertical, como uma mesa'}">${audioView === 'vertical' ? 'Mesa horizontal' : 'Mesa vertical'}</button>
-          ${
-            !isPopout && !isFloating
-              ? `<button class="ax-popout-btn" id="ax-btn-detach-vertical" title="Destacar o painel já em modo de mesa vertical">
+          ${!isPopout && !isFloating
+        ? `<button class="ax-popout-btn" id="ax-btn-detach-vertical" title="Destacar o painel já em modo de mesa vertical">
                   <span>Destacar em mesa vertical</span>
                 </button>
                 <button class="ax-popout-btn" id="ax-btn-float" title="Destacar este painel em uma janela flutuante com botão de fixar no topo (📌)">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                   <span>Destacar painel</span>
                 </button>`
-              : ''
-          }
+        : ''
+      }
         </div>
         <div class="ax-add-audio">
           <span class="ax-lbl">Adicionar fonte</span>
@@ -269,46 +268,45 @@ export function createAudioPanel({
           <span><b>Áudio automático de vídeo no PGM</b><small>Vídeo no palco/PGM entra com som; você ainda pode desligar esta automação.</small></span>
         </label>
         ${(() => {
-          const sum = mixer.ifbSummary?.() || { destinations: 0, level: 0, manual: 0, available: false };
-          const on = S.intercom?.ifb !== false;
-          const status = !sum.destinations
-            ? 'Nenhuma câmera IFB conectada'
-            : !on || !sum.available
-              ? 'IFB do programa desligado'
-              : `Programa no IFB a ${Math.round((sum.level || 0) * 100)}% · ${sum.destinations} destino${sum.destinations === 1 ? '' : 's'}${sum.manual ? ` · ${sum.manual} manual${sum.manual === 1 ? '' : 'is'}` : ''}`;
-          return `<div class="ax-ifb-status ${sum.available && on ? 'on' : 'off'}"><b>IFB</b><span>${esc(status)}</span></div>`;
-        })()}
+        const sum = mixer.ifbSummary?.() || { destinations: 0, level: 0, manual: 0, available: false };
+        const on = S.intercom?.ifb !== false;
+        const status = !sum.destinations
+          ? 'Nenhuma câmera IFB conectada'
+          : !on || !sum.available
+            ? 'IFB do programa desligado'
+            : `Programa no IFB a ${Math.round((sum.level || 0) * 100)}% · ${sum.destinations} destino${sum.destinations === 1 ? '' : 's'}${sum.manual ? ` · ${sum.manual} manual${sum.manual === 1 ? '' : 'is'}` : ''}`;
+        return `<div class="ax-ifb-status ${sum.available && on ? 'on' : 'off'}"><b>IFB</b><span>${esc(status)}</span></div>`;
+      })()}
         <div class="ax-channels">
-        ${
-          rows
-            .map((r) => {
-              const s = mixer.sources.get(r.id);
-              const isAmbient = !!r.ambient;
-              const isScreen = r.id.startsWith('host:screen');
-              const ifb = mixer.ifbState?.(r.id) || { active: false, manual: false, program: false, available: false, inProgram: false };
-              const ifbTitle = !ifb.available
-                ? 'IFB sem destino/volume ativo. Abra Intercom e ligue o IFB da comunicação.'
-                : ifb.manual
-                  ? 'IFB ATIVO: enviando este canal manualmente para a comunicação.'
-                  : ifb.program
-                    ? 'IFB ATIVO: este canal está no PGM e sendo enviado pelo programa.'
-                    : 'IFB desligado para este canal. Clique para enviar (ou libere pelo PGM).';
-              const hasSound = isScreen ? r.hasAudio : !!s;
-              const vol = s ? s.volume : (mixer.prefs.get(r.id)?.volume ?? 1);
-              const muted = r.id === 'host:mic' ? !S.local.micOn : (s ? s.muted : (mixer.prefs.get(r.id)?.muted ?? false));
-              const nrOn = s ? s.nrOn : false;
-              const onAir = s ? mixer.isOnAir(r.id) : false;
-              const solo = !!s?.solo;
-              const pgmOn = s ? mixer.isInProgram(r.id) : false;
-              const pgmLocked = typeof s?.route?.program === 'boolean';
-              const monOn = s ? mixer.isMonitored(r.id) : false;
-              const ambientTitle = isAmbient ? 'Clique para ligar ou tirar do PGM.' : 'Clique para forçar ligar/desligar no PGM; duplo clique volta a seguir o palco.';
-              const pgmTitle = pgmOn ? `Enviando para o PGM (vai ao ar). ${ambientTitle}` : `Fora do PGM (não vai ao ar). ${ambientTitle}`;
-              const monTitle = monOn
-                ? 'Monitoramento (fone) LIGADO — clique para desligar o retorno desta fonte'
-                : 'Monitoramento (fone) DESLIGADO — clique para ouvir esta fonte no retorno';
+        ${rows
+        .map((r) => {
+          const s = mixer.sources.get(r.id);
+          const isAmbient = !!r.ambient;
+          const isScreen = r.id.startsWith('host:screen');
+          const ifb = mixer.ifbState?.(r.id) || { active: false, manual: false, program: false, available: false, inProgram: false };
+          const ifbTitle = !ifb.available
+            ? 'IFB sem destino/volume ativo. Abra Intercom e ligue o IFB da comunicação.'
+            : ifb.manual
+              ? 'IFB ATIVO: enviando este canal manualmente para a comunicação.'
+              : ifb.program
+                ? 'IFB ATIVO: este canal está no PGM e sendo enviado pelo programa.'
+                : 'IFB desligado para este canal. Clique para enviar (ou libere pelo PGM).';
+          const hasSound = isScreen ? r.hasAudio : !!s;
+          const vol = s ? s.volume : (mixer.prefs.get(r.id)?.volume ?? 1);
+          const muted = r.id === 'host:mic' ? !S.local.micOn : (s ? s.muted : (mixer.prefs.get(r.id)?.muted ?? false));
+          const nrOn = s ? s.nrOn : false;
+          const onAir = s ? mixer.isOnAir(r.id) : false;
+          const solo = !!s?.solo;
+          const pgmOn = s ? mixer.isInProgram(r.id) : false;
+          const pgmLocked = typeof s?.route?.program === 'boolean';
+          const monOn = s ? mixer.isMonitored(r.id) : false;
+          const ambientTitle = isAmbient ? 'Clique para ligar ou tirar do PGM.' : 'Clique para forçar ligar/desligar no PGM; duplo clique volta a seguir o palco.';
+          const pgmTitle = pgmOn ? `Enviando para o PGM (vai ao ar). ${ambientTitle}` : `Fora do PGM (não vai ao ar). ${ambientTitle}`;
+          const monTitle = monOn
+            ? 'Monitoramento (fone) LIGADO — clique para desligar o retorno desta fonte'
+            : 'Monitoramento (fone) DESLIGADO — clique para ouvir esta fonte no retorno';
 
-              return `<section class="ch ${muted ? 'muted' : ''} ${!hasSound ? 'ch-no-audio ch-waiting-audio' : ''} ${nrOn ? 'nr-on' : ''} ${onAir ? 'on-air' : ''} ${solo ? 'solo-on' : ''}" data-ch="${esc(r.id)}" ${isAmbient ? 'data-ambient="1"' : ''}>
+          return `<section class="ch ${muted ? 'muted' : ''} ${!hasSound ? 'ch-no-audio ch-waiting-audio' : ''} ${nrOn ? 'nr-on' : ''} ${onAir ? 'on-air' : ''} ${solo ? 'solo-on' : ''}" data-ch="${esc(r.id)}" ${isAmbient ? 'data-ambient="1"' : ''}>
               <div class="ch-top">
                 <span class="ch-led ${hasSound ? 'ok' : 'wait'}" title="${hasSound ? 'Áudio ativo' : 'Aguardando áudio'}" aria-label="${hasSound ? 'Áudio ativo' : 'Aguardando áudio'}"></span>
                 <span class="ch-tag">${r.tag}</span><span class="ch-name" title="${esc(r.name)}">${esc(r.name)}</span>
@@ -328,14 +326,15 @@ export function createAudioPanel({
                 ${faderHtml(r.id, vol, isAmbient ? 100 : 200)}
               </div>
               <div class="ch-sends" title="Enviar este canal para os buses de saída (A–G)">${BUS_IDS.map((b) => `<button class="ch-send ${s && mixer.getSend(r.id, b) ? 'on' : ''}" data-send="${b}" ${s ? '' : 'disabled'} title="Enviar para o bus ${b}">${b}</button>`).join('')}</div>
-              <label class="ch-nr ${s && !isAmbient ? '' : 'disabled'}" title="${isAmbient ? 'A trilha usa o volume do canal; redução de ruído fica desligada' : s ? 'Redução de ruído RNNoise nesta fonte' : 'Aguarde esta fonte ter áudio para ativar a redução de ruído'}">
-                <input type="checkbox" data-nr ${s?.nrOn ? 'checked' : ''} ${s && !isAmbient ? '' : 'disabled'}>
-                <span class="sw"></span><span class="ch-nr-full">Redução de ruído</span><span class="ch-nr-short" aria-hidden="true">NR</span>
-              </label>
-              ${['MIC', 'CONV', 'CO-HOST', 'CAM', 'ENTRADA', 'USB'].includes(r.tag) ? `<button type="button" class="ch-vl ${mixer.voiceLevelOf?.(r.id) ? 'on' : ''}" data-vl ${s ? '' : 'disabled'} aria-pressed="${!!mixer.voiceLevelOf?.(r.id)}" title="Nivelar voz (1 clique): corta graves (85 Hz) + presença + compressor suave + limitador −1 dBFS">✨ Nivelar</button>` : ''}
-              ${
-                isScreen && !hasSound
-                  ? `<div class="ch-audio-prompt" style="margin-top:8px;padding:8px 10px;background:rgba(255,255,255,0.03);border:1px dashed var(--line-strong);border-radius:6px;font-size:11.5px">
+              <div class="ch-foot">
+                <label class="ch-nr ${s && !isAmbient ? '' : 'disabled'}" title="${isAmbient ? 'A trilha usa o volume do canal; redução de ruído fica desligada' : s ? 'Redução de ruído RNNoise nesta fonte' : 'Aguarde esta fonte ter áudio para ativar a redução de ruído'}">
+                  <input type="checkbox" data-nr ${s?.nrOn ? 'checked' : ''} ${s && !isAmbient ? '' : 'disabled'}>
+                  <span class="sw"></span><span class="ch-nr-full">Redução de ruído</span><span class="ch-nr-short" aria-hidden="true">NR</span>
+                </label>
+                ${['MIC', 'CONV', 'CO-HOST', 'CAM', 'ENTRADA', 'USB'].includes(r.tag) ? `<button type="button" class="ch-vl ${mixer.voiceLevelOf?.(r.id) ? 'on' : ''}" data-vl ${s ? '' : 'disabled'} aria-pressed="${!!mixer.voiceLevelOf?.(r.id)}" title="Nivelar voz (1 clique): corta graves (85 Hz) + presença + compressor suave + limitador −1 dBFS">✨ Nivelar</button>` : ''}
+              </div>
+              ${isScreen && !hasSound
+              ? `<div class="ch-audio-prompt" style="margin-top:8px;padding:8px 10px;background:rgba(255,255,255,0.03);border:1px dashed var(--line-strong);border-radius:6px;font-size:11.5px">
                       <div style="display:flex;align-items:center;gap:6px;color:var(--text-1);font-weight:600;margin-bottom:4px">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                         <span>${r.isWindow ? 'Janelas no Windows não enviam som sozinhas' : 'Nenhum som detectado nesta captura'}</span>
@@ -359,21 +358,21 @@ export function createAudioPanel({
                         </select>
                       </div>
                     </div>`
-                  : isScreen && r.hasAuxAudio
-                  ? `<div style="margin-top:6px;display:flex;justify-content:flex-end">
+              : isScreen && r.hasAuxAudio
+                ? `<div style="margin-top:6px;display:flex;justify-content:flex-end">
                       <button class="btn sm ghost" id="btn-screen-detach-audio" style="font-size:10.5px;color:var(--text-2);padding:2px 6px">
                         Desvincular áudio auxiliar
                       </button>
                     </div>`
-                  : ''
-              }
+                : ''
+            }
               <div class="ch-nrc" ${s?.nrOn ? '' : 'hidden'}><span class="ax-lbl">Intensidade</span>
                 <input type="range" min="0" max="100" step="1" value="${Math.round((s?.nrAmount ?? 0.8) * 100)}" data-nramt>
                 <span class="nrv">${Math.round((s?.nrAmount ?? 0.8) * 100)}%</span></div>
             </section>`;
-            })
-            .join('') || '<div class="hint">Nenhuma fonte de áudio.</div>'
-        }
+        })
+        .join('') || '<div class="hint">Nenhuma fonte de áudio.</div>'
+      }
         </div>
         <div class="vu-legend"><i class="g"></i>até −18 dBFS (nível ideal de fala) <i class="y"></i>−18 a −6 <i class="r"></i>acima de −6 (perto de distorcer)</div>
         </div>
@@ -659,7 +658,7 @@ export function createAudioPanel({
     if (addDev) {
       listDevices().then(({ mics }) => {
         addDev.innerHTML = '<option value="">Entrada padrão</option>' + mics.map((d) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Entrada de áudio')}</option>`).join('');
-      }).catch(() => {});
+      }).catch(() => { });
     }
     const addInputBtn = $('#ax-add-input', p);
     if (addInputBtn && addAudioInput) {
@@ -891,7 +890,8 @@ export function createAudioPanel({
         const box = p.querySelector('[data-fader="__master"]');
         if (box) {
           const [r0, n] = box.querySelectorAll('input');
-          if (document.activeElement !== r0 && document.activeElement !== n) setFaderUi(box, mixer.master ?? 1);
+          const ae = (box.ownerDocument || document).activeElement;
+          if (ae !== r0 && ae !== n) setFaderUi(box, mixer.master ?? 1);
         }
       }
     }
@@ -931,8 +931,16 @@ export function createAudioPanel({
           for (const btn of $$('[data-send]', ch)) btn.classList.toggle('on', !!s && mixer.getSend(id, btn.dataset.send));
           if (id === 'host:mic') syncMute(ch, id);
           else {
-            ch.classList.toggle('muted', !!s?.muted);
-            $('[data-mute]', ch)?.classList.toggle('on', !!s?.muted);
+            const isMuted = s ? !!s.muted : !!(mixer.prefs.get(id)?.muted);
+            ch.classList.toggle('muted', isMuted);
+            const mb = $('[data-mute]', ch);
+            if (mb) { mb.classList.toggle('on', isMuted); mb.setAttribute('aria-pressed', String(isMuted)); }
+          }
+          const vlBtn = $('[data-vl]', ch);
+          if (vlBtn) {
+            const vlOn = !!mixer.voiceLevelOf?.(id);
+            vlBtn.classList.toggle('on', vlOn);
+            vlBtn.setAttribute('aria-pressed', String(vlOn));
           }
         }
       }
@@ -987,7 +995,7 @@ export function createAudioPanel({
       row.querySelector(`[data-bus-mute="${CSS.escape(b)}"]`)?.classList.toggle('on', !!bus.mute);
       const pct = Math.round((bus.level ?? 1) * 100);
       const inp = row.querySelector(`[data-bus-level="${CSS.escape(b)}"]`);
-      if (inp && document.activeElement !== inp) inp.value = String(pct);
+      if (inp && (inp.ownerDocument || document).activeElement !== inp) inp.value = String(pct);
       const lbl = row.querySelector(`[data-bus-pct="${CSS.escape(b)}"]`);
       if (lbl) lbl.textContent = `${pct}%`;
       return;
@@ -997,10 +1005,17 @@ export function createAudioPanel({
     const s = mixer.sources.get(id);
     const fbox = ch.querySelector('[data-fader]');
     if (fbox && s) setFaderUi(fbox, s.volume ?? 1);
+    const vlBtn = $('[data-vl]', ch);
+    if (vlBtn) {
+      const vlOn = !!mixer.voiceLevelOf?.(id);
+      vlBtn.classList.toggle('on', vlOn);
+      vlBtn.setAttribute('aria-pressed', String(vlOn));
+    }
     if (id === 'host:mic') syncMute(ch, id);
     else if (s) {
       ch.classList.toggle('muted', !!s.muted);
-      $('[data-mute]', ch)?.classList.toggle('on', !!s.muted);
+      const mb = $('[data-mute]', ch);
+      if (mb) { mb.classList.toggle('on', !!s.muted); mb.setAttribute('aria-pressed', String(!!s.muted)); }
     }
     syncRouting(ch, id);
   }

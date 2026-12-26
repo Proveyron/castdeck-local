@@ -157,13 +157,26 @@ export function hostPermitido(url, hosts) {
     if (!/^https?:$/.test(u.protocol)) return false;
     const alvo = u.hostname.toLowerCase();
     const alvoComPorta = u.host.toLowerCase();
-    const caminho = u.href.toLowerCase();
+    const caminho = (u.pathname || '/').toLowerCase();
     return (hosts || []).some((h) => {
-      const limpo = h.replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+      const raw = String(h || '').trim().toLowerCase();
+      if (!raw) return false;
+      if (/^https?:\/\//.test(raw)) {
+        try {
+          const allowed = new URL(raw);
+          if (allowed.protocol !== u.protocol) return false;
+          // Se a permissão fixar porta (ex.: http://127.0.0.1:8080), exige porta exata; sem porta, aceita qualquer porta no mesmo host.
+          if (allowed.port ? allowed.host.toLowerCase() !== alvoComPorta : allowed.hostname.toLowerCase() !== alvo) return false;
+          const prefix = allowed.pathname === '/' ? '/' : allowed.pathname.replace(/\/+$/, '');
+          return prefix === '/' || caminho === prefix || caminho.startsWith(prefix + '/');
+        } catch {
+          return false;
+        }
+      }
+      const limpo = raw.replace(/\/.*$/, '');
       if (!limpo) return false;
-      if (limpo === alvo || limpo === alvoComPorta) return true;
       if (limpo.includes(':')) return limpo === alvoComPorta;
-      return alvo.endsWith(`.${limpo}`) || caminho.startsWith(h.toLowerCase());
+      return alvo === limpo || alvo.endsWith(`.${limpo}`);
     });
   } catch {
     return false;

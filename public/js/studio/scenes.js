@@ -51,10 +51,35 @@ export function createScenes({ S, comp, $, esc, toast, modal, promptDialog, conf
     const soloItem = sc.solo ? (sc.stage || []).find((x) => x.id === sc.solo) : null;
     const sw = getSwitcher();
     const offAir = S.switcher && S.take !== null; // programa numa fonte em tela cheia: a Cena está fora do ar
-    // Shift+F1..F6 corta seco (sem dissolve); F1..F6 normal aplica com transição suave.
+    // Shift+F1..F6 corta seco (sem dissolve); F1..F6 normal aplica com transição suave ou stinger.
     if (!offAir && !S.ftb) {
-      if (cut) comp.transition('cut', 0);
-      else comp.transition('mix', S.switcher ? S.transMs : 300);
+      const applyBody = () => {
+        if (S.layout !== sc.layout) setLayout(sc.layout);
+        setStage(ids);
+        const soloId = soloItem ? ids[(sc.stage || []).indexOf(soloItem)] || null : null;
+        if ((S.solo || null) !== soloId) setSolo(soloId);
+        if ((S.activeBanner || null) !== (sc.banner || null)) {
+          if (S.activeBanner) toggleBanner(S.activeBanner);
+          if (sc.banner && S.banners.some((b) => b.id === sc.banner)) toggleBanner(sc.banner);
+        }
+        if (missing > 0) toast(`${sc.name}: ${missing} ${missing > 1 ? t('fontes não estão no estúdio agora') : t('fonte não está no estúdio agora')}`);
+        flash(i);
+        onChange?.();
+      };
+      const stg = window.__castdeck?.stinger;
+      const stgCfg = stg?.getCfg?.();
+      const useStinger = !cut && stgCfg?.url && stgCfg.enabled !== false && (S.transType === 'stinger' || stgCfg.enabled);
+      if (cut) {
+        comp.transition('cut', 0);
+        applyBody();
+      } else if (useStinger && stg.trigger?.(applyBody)) {
+        return;
+      } else {
+        const tType = S.transType && S.transType !== 'stinger' ? S.transType : 'mix';
+        comp.transition(tType, S.switcher ? S.transMs : 300, S.transOpts || null);
+        applyBody();
+      }
+      return;
     }
     if (S.layout !== sc.layout) setLayout(sc.layout);
     setStage(ids);
@@ -148,9 +173,32 @@ export function createScenes({ S, comp, $, esc, toast, modal, promptDialog, conf
   let lastKey = '';
   let collapsed = localStorage.getItem('castdeck.scenes.collapsed') === '1';
 
+  const prodList = () => (Array.isArray(S.brand?.scenes) && S.brand.scenes.length ? S.brand.scenes : null);
+  const getProd = () => window.__castdeck?.productionScenes || null;
+
   function render(force = true) {
     const box = $('#qscenes');
     if (!box) return;
+    // Fase 3: quando há cenas de produção (S.brand.scenes), a barra compacta do modo Normal
+    // espelha as primeiras 6 cenas como fonte única de verdade (zero duplicação).
+    const plist = prodList();
+    if (plist) {
+      const k = JSON.stringify(['prod', plist.slice(0, MAX).map((s) => [s.id, s.name]), S.programSceneId, collapsed]);
+      if (!force && k === lastKey) return;
+      lastKey = k;
+      box.classList.toggle('collapsed', collapsed);
+      const actIdx = plist.slice(0, MAX).findIndex((s) => s.id === S.programSceneId);
+      let html = `<button class="qs-lbl qs-toggle" id="qs-toggle" type="button" aria-expanded="${!collapsed}" title="${collapsed ? t('Expandir cenas (F1–F6)') : t('Recolher cenas (F1–F6)')}"><span class="qs-chev">${collapsed ? '▸' : '▾'}</span> <span>${t('Cenas')}</span> <span class="qs-keys" aria-hidden="true">F1–F6</span>${collapsed && actIdx >= 0 ? ` <b class="qs-active-tag">F${actIdx + 1}: ${esc(plist[actIdx].name)}</b>` : ''}</button>`;
+      if (!collapsed) {
+        for (let i = 0; i < Math.min(MAX, plist.length); i++) {
+          const sc = plist[i];
+          const isOn = sc.id === S.programSceneId;
+          html += `<button class="qs ${isOn ? 'on' : ''}" data-qs="${i}" data-qs-prod="${esc(sc.id)}" title="${esc(sc.name)} (F${i + 1}) · ${t('Clique: transição · Shift+clique: corte seco')}"><b>F${i + 1}</b><span translate="no">${esc(sc.name)}</span></button>`;
+        }
+      }
+      box.innerHTML = html;
+      return;
+    }
     const arr = list();
     const act = activeIndex();
     const k = JSON.stringify([arr, act, collapsed]);
@@ -176,7 +224,7 @@ export function createScenes({ S, comp, $, esc, toast, modal, promptDialog, conf
     let longFired = false;
     box.addEventListener('pointerdown', (e) => {
       const b = e.target.closest('[data-qs]');
-      if (!b || e.button === 2) return;
+      if (!b || e.button === 2 || b.dataset.qsProd) return;
       longFired = false;
       clearTimeout(pressT);
       pressT = setTimeout(() => {
@@ -198,8 +246,14 @@ export function createScenes({ S, comp, $, esc, toast, modal, promptDialog, conf
       }
       const b = e.target.closest('[data-qs]');
       if (!b || longFired) return;
+      if (b.dataset.qsProd) {
+        getProd()?.activateById?.(b.dataset.qsProd, { cut: e.shiftKey });
+        flash(+b.dataset.qs);
+        onChange?.();
+        return;
+      }
       const i = +b.dataset.qs;
-      if (list()[i]) apply(i);
+      if (list()[i]) apply(i, { cut: e.shiftKey });
       else save(i);
     });
     box.addEventListener('contextmenu', (e) => {
@@ -207,6 +261,11 @@ export function createScenes({ S, comp, $, esc, toast, modal, promptDialog, conf
       if (!b) return;
       e.preventDefault();
       clearTimeout(pressT);
+      if (b.dataset.qsProd) {
+        const sc = prodList()?.find((x) => x.id === b.dataset.qsProd);
+        if (sc) getProd()?.openSceneContextMenu?.(sc, e.clientX, e.clientY);
+        return;
+      }
       menu(+b.dataset.qs);
     });
     window.addEventListener('keydown', (e) => {
@@ -217,6 +276,17 @@ export function createScenes({ S, comp, $, esc, toast, modal, promptDialog, conf
       const i = +m[1] - 1;
       const aid = e.shiftKey ? `scene.cut.${i + 1}` : `scene.${i + 1}`;
       if (isRebound?.(aid)) return;
+      const plist = prodList();
+      if (plist) {
+        const sc = plist[i];
+        if (!sc) return;
+        e.preventDefault();
+        e.stopPropagation();
+        getProd()?.activateById?.(sc.id, { cut: e.shiftKey });
+        flash(i);
+        onChange?.();
+        return;
+      }
       if (!list()[i]) return;
       e.preventDefault(); // F5 não recarrega a página no meio da live quando há cena nesse botão
       e.stopPropagation();

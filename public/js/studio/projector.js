@@ -55,6 +55,10 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
     const w = Math.min(1920, Math.max(640, Number(p.width) || 1280));
     const h = Math.min(1080, Math.max(360, Number(p.height) || 720));
     if (!entry || entry.track?.readyState !== 'live') {
+      if (entry) {
+        clearInterval(entry.timer);
+        try { entry.track?.stop(); } catch {}
+      }
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
@@ -177,6 +181,10 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
     });
     let entry = sceneCanvases.get(sceneId);
     if (!entry || entry.track?.readyState !== 'live') {
+      if (entry) {
+        clearInterval(entry.timer);
+        try { entry.track?.stop(); } catch {}
+      }
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
@@ -392,7 +400,14 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
             loading = false;
             if (!el.isConnected) return;
             renderScreens();
-            details?.addEventListener('screenschange', () => el.isConnected && renderScreens());
+            const onScreens = () => {
+              if (!el.isConnected) {
+                details?.removeEventListener?.('screenschange', onScreens);
+                return;
+              }
+              renderScreens();
+            };
+            details?.addEventListener?.('screenschange', onScreens);
           })();
         },
       },

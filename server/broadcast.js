@@ -15,6 +15,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { videoEncoderArgs, scaleFilterFor } from './ffmpeg.js';
 import { finalizeRecording } from './recordings.js';
+import { trackChild } from './child-procs.js';
 
 const MAX_OUTPUT_BUFFER = 24 * 1024 * 1024; // destino lento demais -> reinicia
 const RESTART_DELAY_MS = 3000;
@@ -55,8 +56,19 @@ export function buildRtmpUrl(dest) {
 }
 
 function redact(url) {
+  if (!url) return '';
   // nunca loga a chave de transmissão inteira
-  return url.replace(/([^/]{4})[^/]*$/, '$1••••');
+  return String(url).replace(/([^/]{1,4})[^/]*$/, '$1••••');
+}
+
+function redactError(text, url) {
+  let out = String(text || '');
+  if (url) {
+    out = out.replaceAll(url, '[url]');
+    const m = String(url).match(/\/([^/?#]+)(?:[?#].*)?$/);
+    if (m && m[1] && m[1].length >= 3) out = out.replaceAll(m[1], '[key]');
+  }
+  return out.trim().split(/\r?\n/).pop().slice(-200);
 }
 
 function timestamp() {
@@ -80,6 +92,8 @@ class Output extends EventEmitter {
     this._sampleBytes = 0;
     this.stopped = false;
     this.proc = null;
+    this._killing = false;
+    this._restartTimer = null;
     this.startedAt = 0;
     this.files = file ? [file] : []; // gravação: todos os arquivos gerados (um por reinício)
   }
@@ -108,6 +122,8 @@ class Output extends EventEmitter {
 
   start() {
     if (this.stopped) return;
+    if (this._restartTimer) { clearTimeout(this._restartTimer); this._restartTimer = null; }
+    this._killing = false;
     // gravação que reiniciou: o ffmpeg abre o arquivo com -y e apagaria o que já foi gravado; continua em outro
     if (this.kind === 'record' && this.restarts > 0) {
       this.file = this.files[0].replace(/\.mp4$/i, `_parte${this.restarts + 1}.mp4`);
@@ -116,27 +132,43 @@ class Output extends EventEmitter {
     this.state = this.restarts ? 'reconnecting' : 'connecting';
     this.error = null;
     this.startedAt = Date.now();
-    const proc = spawn(this.ffmpegPath, this.args(), { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
+    const proc = trackChild(spawn(this.ffmpegPath, this.args(), { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] }));
     this.proc = proc;
     let stderr = '';
+    let diskFull = false;
     proc.stderr.on('data', (d) => {
       stderr = (stderr + d).slice(-2000);
+      const line = String(d);
+      if (/No space left on device|ENOSPC/i.test(line)) {
+        diskFull = true;
+        this.error = 'Sem espaço em disco para continuar gravando.';
+        this.stopped = true;
+        if (!this._killing) { this._killing = true; try { proc.kill('SIGKILL'); } catch { } }
+        return;
+      }
       // O RTMP pode derrubar a conexão sem o processo fechar na hora. Qualquer erro
       // fatal de rede/gravação no stderr derruba a saída logo, para o app não ficar "AO VIVO".
-      const line = String(d);
-      if (!this.stopped && /(av_interleaved_write_frame|Connection to|Connection reset|Broken pipe|RTMP send|WriteN|Input\/output error|Server returned|Failed to open|Unknown error)/i.test(line)) {
-        this.error = line.trim().split(/\r?\n/).pop().slice(-200).replace(this.url || '', '[url]');
+      if (!this.stopped && !this._killing && /(av_interleaved_write_frame|Connection to|Connection reset|Broken pipe|RTMP send|WriteN|Input\/output error|Server returned|Failed to open|Unknown error)/i.test(line)) {
+        this.error = redactError(line, this.url);
         this.drops++;
-        try { proc.kill('SIGKILL'); } catch {}
+        this._killing = true;
+        try { proc.kill('SIGKILL'); } catch { }
       }
     });
-    proc.stdin.on('error', () => {});
+    proc.stdin.on('error', () => { });
     proc.on('error', (e) => {
-      this.error = String(e.message || e);
+      this.error = redactError(e.message || e, this.url);
     });
     proc.on('close', (code) => {
       if (this.proc !== proc) return;
       this.proc = null;
+      this._killing = false;
+      if (diskFull) {
+        this.state = 'failed';
+        this.emit('change');
+        if (this.kind === 'record') this.emit('recorded', this.files.slice());
+        return;
+      }
       if (this.stopped) {
         this.state = 'stopped';
         this.emit('change');
@@ -144,7 +176,7 @@ class Output extends EventEmitter {
         return;
       }
       const lastLine = stderr.trim().split(/\r?\n/).pop() || `código ${code}`;
-      this.error = lastLine.replace(this.url || '', '[url]');
+      this.error = redactError(lastLine, this.url);
       if (this.restarts >= MAX_RESTARTS) {
         this.state = 'failed';
         this.emit('change');
@@ -154,18 +186,22 @@ class Output extends EventEmitter {
       this.restarts++;
       this.state = 'error';
       this.emit('change');
-      setTimeout(() => this.start(), RESTART_DELAY_MS);
+      // Backoff exponencial com jitter (2 s → 30 s) para não sobrecarregar o servidor RTMP
+      const delay = Math.min(30000, Math.round(RESTART_DELAY_MS * Math.pow(1.4, Math.min(8, this.restarts - 1)) * (0.85 + Math.random() * 0.3)));
+      this._restartTimer = setTimeout(() => { this._restartTimer = null; this.start(); }, delay);
+      this._restartTimer.unref?.();
     });
     this.emit('change');
   }
 
   write(chunk) {
     const p = this.proc;
-    if (!p || !p.stdin.writable) return;
+    if (!p || !p.stdin.writable || this._killing) return;
     if (p.stdin.writableLength > MAX_OUTPUT_BUFFER) {
       this.error = 'Destino não está acompanhando (rede lenta). Reiniciando…';
       this.drops++;
-      p.kill('SIGKILL');
+      this._killing = true;
+      try { p.kill('SIGKILL'); } catch { }
       return;
     }
     p.stdin.write(chunk);
@@ -190,6 +226,7 @@ class Output extends EventEmitter {
 
   end() {
     this.stopped = true;
+    if (this._restartTimer) { clearTimeout(this._restartTimer); this._restartTimer = null; }
     const p = this.proc;
     if (!p) {
       this.state = 'stopped';
@@ -197,9 +234,9 @@ class Output extends EventEmitter {
     }
     try {
       p.stdin.end();
-    } catch {}
+    } catch { }
     // garante término mesmo se o servidor RTMP travar
-    setTimeout(() => p.exitCode === null && p.kill('SIGKILL'), 8000).unref();
+    setTimeout(() => p.exitCode === null && p.signalCode === null && p.kill('SIGKILL'), 8000).unref();
   }
 
   status() {
@@ -375,11 +412,13 @@ export class Broadcast extends EventEmitter {
   reconnectDestination(id) {
     const out = this.outputs.find((o) => o.id === id && o.kind === 'rtmp');
     if (!out) return false;
+    if (out._restartTimer) { clearTimeout(out._restartTimer); out._restartTimer = null; }
     out.restarts = 0;
     out.stopped = false;
+    out._killing = false;
     try {
       out.proc?.kill('SIGKILL');
-    } catch {}
+    } catch { }
     out.proc = null;
     out.start();
     this.emit('status');
@@ -431,13 +470,14 @@ export class Broadcast extends EventEmitter {
     ];
     console.log(`[broadcast] ${this.studio.name}: ${this.presetId} via ${this.encoder} -> ${this.outputs.map((o) => o.kind === 'record' ? 'gravação' : redact(o.url)).join(', ')}`);
 
-    const enc = spawn(this.ffmpegPath, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const enc = trackChild(spawn(this.ffmpegPath, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }));
     this.enc = enc;
-    enc.stdin.on('error', () => {});
+    enc.stdin.on('error', () => { });
     let errTail = '';
     let progressBuf = '';
     enc.stderr.on('data', (d) => {
       progressBuf += d.toString();
+      if (progressBuf.length > 65536) progressBuf = progressBuf.slice(-16384);
       const lines = progressBuf.split(/\r?\n/);
       progressBuf = lines.pop();
       for (const line of lines) {
@@ -458,7 +498,7 @@ export class Broadcast extends EventEmitter {
     enc.stdout.on('end', () => {
       for (const o of this.outputs) o.end();
     });
-    enc.on('error', (e) => this.fail(`Falha ao iniciar FFmpeg: ${e.message}`));
+    enc.on('error', (e) => { if (!this.ended) { this.ended = true; this.fail(`Falha ao iniciar FFmpeg: ${e.message}`); this.emit('ended'); } });
     enc.on('close', (code) => {
       if (!this.ended && code !== 0) this.fail(`Encoder encerrou (código ${code}). ${errTail.trim().split('\n').pop() || ''}`);
       this.ended = true;
@@ -495,9 +535,9 @@ export class Broadcast extends EventEmitter {
     if (this.ended) return;
     try {
       this.enc?.stdin.end();
-    } catch {}
+    } catch { }
     const enc = this.enc;
-    setTimeout(() => enc && enc.exitCode === null && enc.kill('SIGKILL'), 10000).unref();
+    setTimeout(() => enc && enc.exitCode === null && enc.signalCode === null && enc.kill('SIGKILL'), 10000).unref();
   }
 
   fail(message) {
@@ -539,8 +579,9 @@ export class Broadcast extends EventEmitter {
   }
 }
 
-export class BroadcastManager {
+export class BroadcastManager extends EventEmitter {
   constructor({ ffmpegInfo, recordingsDir, store, ingest = null }) {
+    super();
     this.ffmpegInfo = ffmpegInfo;
     this.recordingsDir = recordingsDir;
     this.store = store;
@@ -556,12 +597,13 @@ export class BroadcastManager {
   syncLocalOutIngest() {
     if (!this.ingest?.setLocalOut) return;
     const anyLocal = [...this.active.values()].some((b) => !b.ended && b.outputs.some((o) => o.kind === 'local' && !o.stopped));
-    if (!anyLocal) this.ingest.setLocalOut(false).catch(() => {});
+    if (!anyLocal) this.ingest.setLocalOut(false).catch(() => { });
   }
 
   // Cada conexão em /ingest é uma transmissão. 1ª mensagem (texto) = config; depois, binário = webm.
   handleIngest(ws) {
     let bc = null;
+    let starting = false;
     let statusTimer = null;
     let wsPaused = false;
     const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
@@ -570,7 +612,7 @@ export class BroadcastManager {
       wsPaused = false;
       try {
         ws._socket?.resume();
-      } catch {}
+      } catch { }
     };
 
     ws.on('message', async (data, isBinary) => {
@@ -583,7 +625,7 @@ export class BroadcastManager {
           wsPaused = true;
           try {
             ws._socket?.pause();
-          } catch {}
+          } catch { }
           bc.once('drain', resumeIngest);
         }
         return;
@@ -595,6 +637,7 @@ export class BroadcastManager {
         return;
       }
       if (msg.type === 'start') {
+        if (starting) return;
         if (bc) {
           if (msg.record) bc.addRecordOutput();
           if (msg.localOut) {
@@ -621,48 +664,56 @@ export class BroadcastManager {
         if (this.active.has(key)) return send({ type: 'error', message: `Já existe uma saída ativa neste estúdio para ${audioBusLabel(audioBus)}${vertical ? ' (vertical)' : ''}.` });
         const destinations = (msg.destinationIds || []).map((id) => this.store.getDestination(id)).filter(Boolean);
         let localUrl = null;
-        if (msg.localOut) {
+        starting = true;
+        try {
+          if (msg.localOut) {
+            try {
+              await this.ingest?.setLocalOut(true);
+              localUrl = this.localOutputUrl(vertical);
+            } catch (e) {
+              return send({ type: 'error', message: e.message });
+            }
+          }
+          const encoderOk = msg.encoder === 'libx264' || this.ffmpegInfo.encoders.some((e) => e.id === msg.encoder);
           try {
-            await this.ingest?.setLocalOut(true);
-            localUrl = this.localOutputUrl(vertical);
+            bc = new Broadcast({
+              ffmpegPath: this.ffmpegInfo.path,
+              recordingsDir: typeof this.recordingsDir === 'function' ? this.recordingsDir() : this.recordingsDir,
+              studio,
+              destinations,
+              record: !!msg.record,
+              localUrl,
+              presetId: msg.preset,
+              encoder: encoderOk ? msg.encoder : 'libx264',
+              inputMime: msg.mime,
+              vertical,
+              audioBus,
+              videoKbps: msg.videoKbps,
+              keyframeSec: msg.keyframeSec,
+              soc: this.ffmpegInfo.soc || null,
+            });
           } catch (e) {
+            if (localUrl) this.syncLocalOutIngest();
             return send({ type: 'error', message: e.message });
           }
-        }
-        const encoderOk = msg.encoder === 'libx264' || this.ffmpegInfo.encoders.some((e) => e.id === msg.encoder);
-        try {
-          bc = new Broadcast({
-            ffmpegPath: this.ffmpegInfo.path,
-            recordingsDir: typeof this.recordingsDir === 'function' ? this.recordingsDir() : this.recordingsDir,
-            studio,
-            destinations,
-            record: !!msg.record,
-            localUrl,
-            presetId: msg.preset,
-            encoder: encoderOk ? msg.encoder : 'libx264',
-            inputMime: msg.mime,
-            vertical,
-            audioBus,
-            videoKbps: msg.videoKbps,
-            keyframeSec: msg.keyframeSec,
-            soc: this.ffmpegInfo.soc || null,
+          this.active.set(key, bc);
+          bc.on('error-message', (m) => send({ type: 'error', message: m }));
+          bc.on('ended', () => {
+            clearInterval(statusTimer);
+            statusTimer = null;
+            if (this.active.get(key) === bc) this.active.delete(key);
+            this.syncLocalOutIngest();
+            this.emit('ended', { studioId: studio.id, vertical, audioBus, status: bc.status() });
+            send({ ...bc.status(), type: 'ended' });
+            setTimeout(() => ws.readyState === 1 && ws.close(1000, 'ended'), 200);
           });
-        } catch (e) {
-          if (localUrl) this.syncLocalOutIngest();
-          return send({ type: 'error', message: e.message });
+          bc.start();
+          statusTimer = setInterval(() => send(bc.status()), 1000);
+          this.emit('started', { studioId: studio.id, vertical, audioBus, status: bc.status() });
+          send({ ...bc.status(), type: 'started' });
+        } finally {
+          starting = false;
         }
-        this.active.set(key, bc);
-        bc.on('error-message', (m) => send({ type: 'error', message: m }));
-        bc.on('ended', () => {
-          clearInterval(statusTimer);
-          if (this.active.get(key) === bc) this.active.delete(key);
-          this.syncLocalOutIngest();
-          send({ ...bc.status(), type: 'ended' });
-          setTimeout(() => ws.readyState === 1 && ws.close(1000, 'ended'), 200);
-        });
-        bc.start();
-        statusTimer = setInterval(() => send(bc.status()), 1000);
-        send({ ...bc.status(), type: 'started' });
       } else if (msg.type === 'start-record') {
         bc?.addRecordOutput();
       } else if (msg.type === 'stop-record') {
@@ -703,9 +754,11 @@ export class BroadcastManager {
     });
 
     ws.on('close', () => {
+      clearInterval(statusTimer);
+      statusTimer = null;
       bc?.stop();
     });
-    ws.on('error', () => {});
+    ws.on('error', () => { });
   }
 
   list() {

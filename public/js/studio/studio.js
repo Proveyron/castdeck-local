@@ -24,6 +24,7 @@ import { createLiveSafety } from './live-safety.js';
 import { createMacros } from './macros.js';
 import { openTemplatesModal } from './studio-templates.js';
 import { createTeleprompter } from './teleprompter.js';
+import { createStinger } from './stinger.js';
 import { createPlugins } from './plugins.js';
 import { createSocial } from './social-ui.js';
 import { createNews } from './news.js';
@@ -124,10 +125,12 @@ const S = {
   mediaCount: 0,
   playlist: { on: false, loop: false, follow: true, order: [], itemLoops: [] },
   outKey: '',
+  remoteKey: '',
+  intercomKey: '',
   intercom: { talk: {}, listen: {}, ifb: true, ifbLevel: 0.18, ptt: false, latch: false, solo: null, names: {}, groups: null, groupOf: {} },
 };
 
-let comp, mixer, sig, programStream, broadcaster, ticker, social, news, gcDesigner, audioPanel, vfx, lp, multiRec, plugins;
+let comp, mixer, sig, programStream, broadcaster, ticker, social, news, gcDesigner, audioPanel, vfx, lp, multiRec, plugins, stingerMod;
 let audioGroups; // roteamento avançado por bus (multi-idioma): um Broadcaster por bus/orientação
 let verticalLinked = false; // vertical iniciada pelos modais Transmitir/Gravar (avançado)
 const autoTakePgmRoutes = new Set(); // canais cujo PGM foi ligado automaticamente pelo take
@@ -137,13 +140,17 @@ let renderFrames = 0;
 let renderWindowStart = 0;
 let vview, vStream, vBroadcaster; // saída vertical 9:16 (simultânea à horizontal)
 let liveSafety, macrosMod, prompterMod;
+window.__castdeckErrors = window.__castdeckErrors || [];
+const _pushDiagErr = (msg) => { const clean = String(msg || '').replace(/\?[^\s)]+/g, '').slice(0, 220); if (!clean) return; window.__castdeckErrors.push(clean); if (window.__castdeckErrors.length > 50) window.__castdeckErrors.shift(); };
+window.addEventListener('error', (e) => _pushDiagErr(e?.message || e?.error?.message));
+window.addEventListener('unhandledrejection', (e) => _pushDiagErr(e?.reason?.message || e?.reason));
 const onAir = createOnAir({
   getDiagnostics: () => ({
     encoder: S.status?.encoder || S.system?.encoder || '',
     memMb: performance?.memory?.usedJSHeapSize ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
     recentErrors: window.__castdeckErrors || [],
   }),
-  openRecordings: () => { try { api('/recordings/open', { method: 'POST' }).catch(() => {}); } catch {} },
+  openRecordings: () => { try { api('/recordings/open-folder', { method: 'POST' }).catch(() => {}); } catch {} },
   S,
   // chips de saúde: Reconectar/Parar UM destino, sem derrubar os outros
   onDestAction: (action, id) => {
@@ -719,6 +726,10 @@ async function buildStudio() {
         <button type="button" class="sq-pill" data-goto-tab="social" title="Abrir Redes (comentários do YouTube, Twitch e Social Stream Ninja)">Redes</button>
         <button type="button" class="sq-pill" data-goto-tab="banners" title="Abrir Grafismo e GCs">Grafismo</button>
         <button type="button" class="sq-pill" id="sq-open-pad" title="Abrir Pad de efeitos sonoros (duplo clique abre janela separada)">🎛️ Pad</button>
+        <button type="button" class="sq-pill" id="sq-open-macros" title="Macros e sequências de 1 clique">⚡ Macros</button>
+        <button type="button" class="sq-pill" id="sq-open-templates" title="Templates prontos de estúdio">✨ Templates</button>
+        <button type="button" class="sq-pill" id="sq-open-prompter" title="Teleprompter / Pauta do apresentador">📜 Pauta</button>
+        <button type="button" class="sq-pill" id="sq-open-stinger" title="Stinger customizável entre cenas (WebM/MOV/PNG/GIF)">🎬 Stinger</button>
       </div>
       <nav class="grp-tabs" aria-label="Seções do painel">${TAB_GROUPS.map((g) => `<button class="grp" data-group="${g.id}" title="${esc(g.label)} — ${esc(g.hint)}">${icons[g.icon]}<span>${esc(g.short || g.label)}</span>${g.id === 'audience' ? '<i class="count chat-count" hidden></i>' : g.id === 'interaction' ? '<i class="count msg-count" hidden></i>' : g.id === 'content' ? '<i class="count gf-live-count" hidden></i>' : ''}</button>`).join('')}</nav>
       <div class="side-body" id="side-body">
@@ -879,7 +890,7 @@ async function buildStudio() {
   mixer.onPrefs = (id, p) => {
     if (!id.startsWith('host:') && id !== 'pad:sfx' && id !== 'music:ambient') return;
     const cur = loadPrefs().mixer || {};
-    savePrefs({ mixer: { ...cur, ch: { ...(cur.ch || {}), [id]: { volume: p.volume, muted: !!p.muted, nrOn: p.nrOn, nrAmount: p.nrAmount, cc: p.cc, sends: p.sends, route: p.route ? { ...p.route } : null } } } });
+    savePrefs({ mixer: { ...cur, ch: { ...(cur.ch || {}), [id]: { volume: p.volume, muted: !!p.muted, nrOn: p.nrOn, nrAmount: p.nrAmount, voiceLevel: !!p.voiceLevel, ifb: !!p.ifb, ifbMuted: !!p.ifbMuted, cc: p.cc, sends: p.sends, route: p.route ? { ...p.route } : null } } } });
   };
   // Mute do host tem UMA fonte de verdade (o mixer): botão do estúdio, painel e celular seguem o mesmo estado.
   mixer.onMute = (id, muted) => {
@@ -922,11 +933,13 @@ async function buildStudio() {
   music.restore().catch((e) => console.warn('[trilha]', e));
   // Se o volume/mudo for alterado no Mixer ou no Pad, ambos + remoto acompanham em tempo real.
   mixer.onChange = (id, kind) => {
-    if (kind === 'ifb') audioPanel?.render?.();
-    else audioPanel?.syncChannel?.(id);
+    if (kind === 'ifb') {
+      if (id) audioPanel?.syncChannel?.(id);
+    } else audioPanel?.syncChannel?.(id);
     try {
-      if (window._audioPopout && !window._audioPopout.closed && id) {
-        window._audioPopout.syncAudioChannel?.(id);
+      if (window._audioPopout && !window._audioPopout.closed) {
+        if (id) window._audioPopout.syncAudioChannel?.(id);
+        else if (kind === 'ifb') window._audioPopout.renderAudio?.();
       }
     } catch { }
     if (id === 'music:ambient') music?.syncFromMixer?.();
@@ -1081,6 +1094,7 @@ async function buildStudio() {
     // fonte única dos rótulos de aba (popout.html usa para o título da janela destacada)
     tabLabels: Object.fromEntries(TAB_GROUPS.flatMap((g) => g.tabs.map(([id, label]) => [id, label]))),
     get ndi() { return ndiOut; },
+    get sports() { return sports; },
     applySpeakerMode: (safe) => applySpeakerMode(safe),
     setCallQuality: (profile) => setCallQuality(profile),
     get callQuality() { return callQualityId(); },
@@ -1731,15 +1745,17 @@ async function buildStudio() {
       add('pgm.ftb', 'pgm', S.ftb ? 'Voltar do FTB' : 'Fade to black', S.switcher ? 'escurece ou volta o programa' : 'ative o Modo Mesa para usar', () => switcher.setBlack(!S.ftb), { active: !!S.ftb, disabled: !S.switcher, aliases: 'ftb black preto tela pgm' });
     }
 
+    const _prodScenes = Array.isArray(S.brand.scenes) && S.brand.scenes.length ? S.brand.scenes : null;
     for (let i = 0; i < 6; i++) {
-      const sc = (S.brand.quickScenes || [])[i];
+      const sc = _prodScenes ? _prodScenes[i] : (S.brand.quickScenes || [])[i];
       add('scene.' + (i + 1), 'cenas', sc?.name || 'Cena ' + (i + 1), sc ? 'aplicar cena' : 'cena vazia', () => {
         if (!sc) return toast?.('Essa cena está vazia. Salve na barra de cenas.', 'warn');
-        scenes?.apply(i);
+        if (_prodScenes) productionScenes?.activateById?.(sc.id);
+        else scenes?.apply(i);
       }, { key: 'F' + (i + 1), disabled: !sc, aliases: 'cena f' + (i + 1) });
     }
     for (let i = 0; i < 6; i++) {
-      const sc = (S.brand.quickScenes || [])[i];
+      const sc = _prodScenes ? _prodScenes[i] : (S.brand.quickScenes || [])[i];
       add('scene.cut.' + (i + 1), 'cenas', 'CORTE · ' + (sc?.name || 'Cena ' + (i + 1)), 'aplicar esta cena direto no PGM', () => cutScenePgm(i), {
         disabled: !sc, aliases: 'corte cut cena pgm programa f' + (i + 1) + ' ' + (sc?.name || ''),
       });
@@ -2048,19 +2064,23 @@ async function buildStudio() {
 
   function cutScenePgm(index) {
     const i = Number(index);
-    const sc = (S.brand.quickScenes || [])[i];
+    const prod = Array.isArray(S.brand.scenes) && S.brand.scenes.length ? S.brand.scenes : null;
+    const sc = prod ? prod[i] : (S.brand.quickScenes || [])[i];
     if (!sc || !Number.isInteger(i)) { toast?.('Cena não encontrada.', 'warn'); return false; }
     if (!ensurePgmMode()) { toast?.('Mesa de corte indisponível neste dispositivo.', 'warn'); return false; }
-    scenes?.apply(i, { cut: true });
+    if (prod) productionScenes?.activateById?.(sc.id, { cut: true });
+    else scenes?.apply(i, { cut: true });
     return true;
   }
 
   function previewScene(index) {
     const i = Number(index);
-    const sc = (S.brand.quickScenes || [])[i];
+    const prod = Array.isArray(S.brand.scenes) && S.brand.scenes.length ? S.brand.scenes : null;
+    const sc = prod ? prod[i] : (S.brand.quickScenes || [])[i];
     if (!sc || !Number.isInteger(i)) { toast?.('Cena não encontrada.', 'warn'); return false; }
     if (switcher && !S.switcher) switcher.setMode(true);
-    scenes?.apply(i);
+    if (prod) productionScenes?.apply?.(sc, { preview: true });
+    else scenes?.apply(i);
     return true;
   }
 
@@ -2193,7 +2213,7 @@ async function buildStudio() {
       gravando: !!S.recording,
       transmitindo: !!S.streaming,
       microfone: !!S.local?.micOn,
-      cenas: (S.brand.quickScenes || []).map((sc, i) => sc ? { index: i + 1, id: 'scene.' + (i + 1), nome: sc.name, layout: sc.layout } : null).filter(Boolean),
+      cenas: ((Array.isArray(S.brand.scenes) && S.brand.scenes.length ? S.brand.scenes : (S.brand.quickScenes || []))).map((sc, i) => sc ? { index: i + 1, id: 'scene.' + (i + 1), sceneId: sc.id || null, nome: sc.name, layout: sc.layout } : null).filter(Boolean),
       layouts: [...LAYOUTS.map((l) => ({ id: l.id, nome: l.label })), ...((S.brand.customLayouts || []).map((l) => ({ id: l.id, nome: l.label, custom: true })))],
       fontes: sources,
       audio,
@@ -2692,8 +2712,9 @@ async function buildStudio() {
       { id: 'act:hotkeys', title: 'Editar atalhos de teclado', hint: 'Ação · Atalhos', kw: 'atalhos teclas personalizar obs vmix hotkey', run: () => openHotkeyEditor() },
       { id: 'act:shortcuts', title: 'Ver atalhos de teclado (?)', hint: 'Ajuda', kw: 'atalhos teclado ajuda', run: () => openShortcuts() },
       { id: 'act:macros', title: 'Macros & Sequências de 1 clique', hint: 'Ação · Automação', kw: 'macro sequencia automacao abertura intervalo', run: () => macrosMod?.openManager?.() },
-      { id: 'act:templates', title: 'Templates de Estúdio (Podcast, Jornal, Igreja, Game)', hint: 'Ação · Início rápido', kw: 'template modelo pronto podcast jornal igreja game esporte', run: () => openTemplatesModal({ S, $, esc, toast, modal, confirmDialog, saveStudio, onApplied: () => { productionScenes?.render?.(); }, openVertical: () => $('#btn-vertical')?.click() }) },
+      { id: 'act:templates', title: 'Templates de Estúdio (Podcast, Jornal, Igreja, Game)', hint: 'Ação · Início rápido', kw: 'template modelo pronto podcast jornal igreja game esporte', run: () => openTemplatesModal({ S, $, esc, toast, modal, confirmDialog, saveStudio, onApplied: () => { productionScenes?.render?.(); }, openVertical: () => { if (!S.brand?.vOn) $('#btn-vertical')?.click(); } }) },
       { id: 'act:prompter', title: 'Abrir Teleprompter / Pauta', hint: 'Ação · Apresentador', kw: 'teleprompter pauta roteiro texto apresentador', run: () => prompterMod?.open?.() },
+      { id: 'act:stinger', title: 'Configurar Stinger de transição', hint: 'Ação · Transições', kw: 'stinger vinheta transicao webm mov alpha gif png', run: () => stingerMod?.openModal?.() },
       { id: 'act:diag', title: 'Exportar Diagnóstico (.txt)', hint: 'Ação · Suporte', kw: 'diagnostico log suporte txt erros', run: () => onAir.exportDiagnosticTxt?.() },
     ].map((a) => ({ ...a, grupo: 'Ações' }));
 
@@ -3094,9 +3115,33 @@ async function buildStudio() {
     $('#btn-cmd')?.addEventListener('click', openCommandPalette);
     liveSafety = createLiveSafety({ S, mixer, $, esc, toast, toggleHostMic: () => $('#c-mic')?.click(), setSafeMode, isSafeOn: () => safeOn, openAudioTab: () => openSideTab('audio') });
     liveSafety.mount();
-    macrosMod = createMacros({ S, $, esc, toast, modal, confirmDialog, saveStudio, getProductionScenes: () => productionScenes, toggleBanner, mixer, playPad: (idx) => { try { document.querySelectorAll('#panel-music .pad-btn, #pad-grid .pad-btn')[idx]?.click(); } catch {} }, setSafeMode });
+    macrosMod = createMacros({
+      S, $, esc, toast, modal, confirmDialog, saveStudio,
+      getProductionScenes: () => productionScenes, toggleBanner, mixer, setSafeMode,
+      playPad: async (idx, _lbl, targetId) => {
+        try {
+          if (!music) return;
+          if (!music.padSamples?.length) await music.restorePad?.();
+          const sample = targetId ? music.padSamples?.find((s) => s.id === targetId) : music.padSamples?.[idx];
+          if (sample?.id) music.playPad?.(sample.id);
+        } catch {}
+      },
+      setBgmVolume: (v) => (music?.setVolume ? music.setVolume(v) : mixer?.setVolume?.('music:ambient', v)),
+      setBgmMuted: (on) => (music?.setMuted ? music.setMuted(on) : mixer?.setMuted?.('music:ambient', on)),
+    });
     prompterMod = createTeleprompter({ S, $, esc, toast, modal, saveStudio });
-    window.__castdeck = Object.assign(window.__castdeck || {}, { openMacros: () => macrosMod?.openManager?.(), openTemplates: () => openTemplatesModal({ S, $, esc, toast, modal, confirmDialog, saveStudio, onApplied: () => productionScenes?.render?.(), openVertical: () => $('#btn-vertical')?.click() }), openTeleprompter: () => prompterMod?.open?.(), liveSafety });
+    stingerMod = createStinger({ S, comp, mixer, $, esc, toast, modal, saveStudio, api });
+    const _openTemplates = () => openTemplatesModal({
+      S, $, esc, toast, modal, confirmDialog, saveStudio,
+      onApplied: () => { productionScenes?.render?.(); if (tabOpen('banners')) renderBannersPanel(); if (tabOpen('brand')) renderBrandPanel(); },
+      openVertical: () => { if (!S.brand?.vOn) $('#btn-vertical')?.click(); },
+    });
+    $('#sq-open-macros')?.addEventListener('click', () => macrosMod?.openManager?.());
+    $('#sq-open-templates')?.addEventListener('click', _openTemplates);
+    $('#sq-open-prompter')?.addEventListener('click', () => prompterMod?.open?.());
+    $('#sq-open-stinger')?.addEventListener('click', () => stingerMod?.openModal?.());
+    window.addEventListener('pagehide', () => liveSafety?.destroy?.());
+    window.__castdeck = Object.assign(window.__castdeck || {}, { openMacros: () => macrosMod?.openManager?.(), openTemplates: _openTemplates, openTeleprompter: () => prompterMod?.open?.(), openStinger: () => stingerMod?.openModal?.(), triggerStinger: (cb) => stingerMod?.trigger?.(cb), stinger: stingerMod, liveSafety });
     document.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
@@ -3111,7 +3156,7 @@ async function buildStudio() {
     });
     applyDeckState();
     updateReadyChip();
-    setInterval(updateReadyChip, 2500);
+    setInterval(() => { if (!document.hidden) updateReadyChip(); }, 2500);
   }
 
   bindToolsAndLayout();
@@ -4712,10 +4757,26 @@ function showUndoToast(text, action) {
 
 function pushStudioState() {
   if (!sig) return;
-  const onStage = [...new Set(S.stage.map((id) => S.sources.get(id)?.ownerId).filter((o) => o && o !== 'host'))];
-  const pvwSc = S.previewSceneId ? (S.brand.scenes || []).find((x) => x.id === S.previewSceneId) : null;
-  const pvwIds = pvwSc ? (pvwSc.stage || []).map((it) => typeof it === 'string' ? it : it?.id).filter(Boolean) : (S.preview ? [S.preview] : []);
-  const preview = [...new Set(pvwIds.map((id) => S.sources.get(id)?.ownerId).filter((o) => o && o !== 'host' && !onStage.includes(o)))];
+  const expandIds = (raw, seen = new Set()) => {
+    const out = [];
+    for (const it of raw || []) {
+      const id = typeof it === 'string' ? it : it?.id;
+      if (!id) continue;
+      if (String(id).startsWith('scene:')) {
+        const scId = String(id).slice(6);
+        if (seen.has(scId)) continue;
+        seen.add(scId);
+        const sub = (S.brand?.scenes || []).find((x) => x.id === scId);
+        if (sub) out.push(...expandIds(sub.stage, seen));
+      } else out.push(id);
+    }
+    return out;
+  };
+  const stageIds = expandIds(S.take ? [S.take] : S.stage);
+  const onStage = [...new Set(stageIds.map((id) => S.sources.get(id)?.ownerId).filter((o) => o && o !== 'host'))];
+  const pvwSc = S.previewSceneId ? (S.brand?.scenes || []).find((x) => x.id === S.previewSceneId) : null;
+  const pvwRaw = pvwSc ? (pvwSc.stage || []) : (S.pvw ? [S.pvw] : []);
+  const preview = [...new Set(expandIds(pvwRaw).map((id) => S.sources.get(id)?.ownerId).filter((o) => o && o !== 'host' && !onStage.includes(o)))];
   sig.send({ type: 'studio-state', state: { live: !!S.live, recording: !!S.live?.record, onStage, preview } });
 }
 
@@ -8284,8 +8345,10 @@ function connectSignaling() {
     for (const id of [...S.guests.keys()]) removeGuest(id, true);
     for (const g of m.guests) addGuest(g);
     S.outKey = m.outKey || '';
+    S.remoteKey = m.remoteKey || '';
+    S.intercomKey = m.intercomKey || '';
     outputs.setKey(m.outKey);
-    remote?.setKey(m.outKey);
+    remote?.setKey(m.remoteKey || m.outKey);
     outputs.reset(m.outputs || []);
     receivers?.reset(m.receivers || []);
     pushStudioState();
@@ -8897,7 +8960,7 @@ function resolveGuest(g) {
     if (S.sources.has(camId)) removeSource(camId);
     if (S.sources.has(scrId)) removeSource(scrId);
     const listen = S.intercom?.listen?.[g.id] !== false;
-    syncAudio(camId + ':audio', camStream, g.id, camId);
+    syncAudio(camId + ':audio', camStream, g.id, camId, listen);
     if (mixer.sources.has(camId + ':audio')) {
       mixer.setRoute(camId + ':audio', { program: false, monitor: listen }, { save: false });
     }
@@ -8924,7 +8987,7 @@ function resolveGuest(g) {
   }
 }
 
-function syncAudio(id, stream, ownerId, stageKey) {
+function syncAudio(id, stream, ownerId, stageKey, monitor = true) {
   const t = stream?.getAudioTracks()[0];
   const cur = mixer.sources.get(id);
   if (!t) {
@@ -8932,7 +8995,7 @@ function syncAudio(id, stream, ownerId, stageKey) {
     return;
   }
   if (cur?.trackId === t.id) return;
-  const s = mixer.addStream(id, stream, { ownerId, stageKey, monitor: true, remote: true });
+  const s = mixer.addStream(id, stream, { ownerId, stageKey, monitor, remote: true });
   if (s) s.trackId = t.id;
   if (tabOpen('audio')) renderAudioPanel();
 }
@@ -10905,6 +10968,10 @@ function chatEl(m) {
 
 function addChat(m) {
   widgets?.onChatMessage({ key: `room:${m.id || m.name}`, text: m.text });
+  if (m.role !== 'host' && typeof m.text === 'string' && m.text.includes('Chamando o diretor')) {
+    toast(`✋ ${m.name || 'Convidado'} está chamando o diretor!`, 'warn');
+    try { mixer?.resume?.(); mixer?.beep?.(); } catch {}
+  }
   S.chat.push(m);
   if (S.chat.length > 300) S.chat.shift();
   if (tabOpen('chat')) {
@@ -11017,6 +11084,7 @@ function intercomReleaseAll({ force = false } = {}) {
   intercomSetTalk(Object.keys(S.intercom.talk), false);
   document.querySelectorAll('#panel-intercom .ic-key.on, #panel-intercom .ic-ptt.on, #panel-intercom .ic-person-ptt.on').forEach((b) => b.classList.remove('on'));
   document.querySelectorAll('#panel-intercom .ic-person.ic-talking').forEach((b) => b.classList.remove('ic-talking'));
+  document.querySelector('#icm-ptt')?.classList.remove('on');
 }
 
 window.addEventListener('blur', () => intercomReleaseAll({ force: false }));
@@ -11038,7 +11106,7 @@ setInterval(() => {
 async function showIntercomLink() {
   let sys = S.system;
   try { sys = await api('/system'); } catch { }
-  const key = encodeURIComponent(S.outKey || '');
+  const key = encodeURIComponent(S.intercomKey || S.outKey || '');
   const lan = (sys.lan || [])[0];
   const tunnel = sys.tunnel?.url;
   const urls = [
@@ -11380,6 +11448,7 @@ function renderIntercomPanel() {
     S.intercom.ifbLevel = Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 0.18;
     // Câmeras WebRTC usam addIfbOutput (mix-minus), não o intercom clássico.
     mixer.setIfbLevel(S.intercom.ifb ? S.intercom.ifbLevel : 0);
+    saveStudio?.();
   };
   const pgmKey = $('#ic-pgm', p);
   if (pgmKey) {
@@ -12597,12 +12666,14 @@ async function stopRecord() {
       vBroadcaster.stop();
     }
   }
+  const _recEnd = { kind: 'Gravação', startedAt: S.recording?.startedAt || 0, avgBitrate: S.status?.bitrate || '', drops: S.status?.dropFrames || 0, files: (S.status?.outputs || []).filter((o) => o.kind === 'record' && o.file).map((o) => o.file) };
   S.recording = null;
   syncLiveCompat();
   renderLiveStats();
   if (tabOpen('output')) renderOutputPanel();
   pushStudioState();
   toast('Gravação finalizada e salva em MP4', 'ok');
+  onAir.showPostLiveSummary?.(_recEnd);
 }
 
 async function stopRecordNow() {
@@ -12619,6 +12690,7 @@ async function stopRecordNow() {
     if (tabOpen('output')) renderOutputPanel();
     pushStudioState();
     toast('Gravação finalizada e salva em MP4', 'ok');
+    onAir.showPostLiveSummary?.(_recSum);
     return true;
   }
   if (S.streaming) broadcaster?.stopRecord();
@@ -13058,12 +13130,14 @@ async function stopLive() {
       vBroadcaster.stop();
     }
   }
+  const _liveEnd = { kind: 'Transmissão', startedAt: S.streaming?.startedAt || 0, avgBitrate: S.status?.bitrate || '', drops: (S.status?.outputs || []).reduce((a, o) => a + (Number(o.restarts) || 0) + (Number(o.drops) || 0), 0), files: (S.status?.outputs || []).filter((o) => o.kind === 'record' && o.file).map((o) => o.file) };
   S.streaming = null;
   syncLiveCompat();
   renderLiveStats();
   if (tabOpen('output')) renderOutputPanel();
   pushStudioState();
   toast('Transmissão ao vivo encerrada', 'ok');
+  onAir.showPostLiveSummary?.(_liveEnd);
 }
 
 async function stopLiveNow() {
@@ -13080,6 +13154,7 @@ async function stopLiveNow() {
     if (tabOpen('output')) renderOutputPanel();
     pushStudioState();
     toast('Transmissão ao vivo encerrada', 'ok');
+    onAir.showPostLiveSummary?.(_liveSum);
     return true;
   }
   if (S.recording) broadcaster?.stopDestinations();

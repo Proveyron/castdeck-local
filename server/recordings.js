@@ -7,6 +7,7 @@
 // busca não funciona direito. Ao terminar, reorganizamos o arquivo com "-c copy -movflags +faststart" (sem recodificar,
 // leva segundos) e trocamos pelo original. Se algo falhar, o arquivo original fica intacto.
 import { spawn } from 'node:child_process';
+import { trackChild } from './child-procs.js';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -27,7 +28,7 @@ export async function needsCompatibility(ffmpegPath, file) {
 
 function probeCodecs(ffmpegPath, file) {
   return new Promise((resolve) => {
-    const p = spawn(ffmpegPath, ['-hide_banner', '-i', file], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    const p = trackChild(spawn(ffmpegPath, ['-hide_banner', '-i', file], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }));
     let err = '';
     p.stderr.on('data', (d) => (err = (err + d).slice(-8000)));
     p.on('error', () => resolve({ video: '', audio: '' }));
@@ -59,11 +60,14 @@ export async function finalizeRecording(ffmpegPath, file) {
     args.push('-movflags', '+faststart', '-f', 'mp4', '-y', tmp);
     if (fixAudio || fixVideo) console.log(`[gravação] convertendo para player compatível: vídeo=${codecs.video || '—'} áudio=${codecs.audio || '—'}`);
     const ok = await new Promise((resolve) => {
-      const p = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      const p = trackChild(spawn(ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }));
       let err = '';
       p.stderr.on('data', (d) => (err = (err + d).slice(-800)));
-      p.on('error', () => resolve(false));
+      const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} }, 10 * 60 * 1000);
+      timer.unref?.();
+      p.on('error', () => { clearTimeout(timer); resolve(false); });
       p.on('close', (code) => {
+        clearTimeout(timer);
         if (code !== 0) console.warn('[gravação] não consegui finalizar', path.basename(abs), err.trim().split('\n').pop());
         resolve(code === 0);
       });

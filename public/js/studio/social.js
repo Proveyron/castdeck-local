@@ -91,14 +91,15 @@ export function parseSsnLink(input, fallbackServer = SSN_DEFAULT_SERVER) {
         isLocal = true;
       }
 
+      const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return v; } };
       let session = pickFirstRoom(p.get('session') || p.get('id') || p.get('room') || p.get('s') || '');
       if (!session && joinMatch) {
-        session = pickFirstRoom(decodeURIComponent(joinMatch[1]));
+        session = pickFirstRoom(safeDecode(joinMatch[1]));
       }
       if (!session && /io\.socialstream\.ninja$/i.test(u.hostname)) {
         const restMatch = u.pathname.match(/^\/(?:sse\/)?([^/?#]+)/i);
         if (restMatch && !/^(api|dock|extension|join|sse|favicon\.ico)$/i.test(restMatch[1])) {
-          session = pickFirstRoom(decodeURIComponent(restMatch[1]));
+          session = pickFirstRoom(safeDecode(restMatch[1]));
         }
       }
       if (session) return { session, server, isLocal };
@@ -254,7 +255,7 @@ export function parseEmojiAndEmoticons(text) {
       } else if (/^[a-z]{2}$/.test(sc)) {
         hex = countryCodeToFlagHex(sc);
       }
-      if (!hex && POPULAR_SHORTCODES[sc]) {
+      if (!hex && Object.hasOwn(POPULAR_SHORTCODES, sc)) {
         hex = POPULAR_SHORTCODES[sc];
       }
 
@@ -285,7 +286,7 @@ function parseTextEmoticons(text) {
   for (const part of parts) {
     if (!part) continue;
     const clean = part.trim();
-    if (EMOTICONS[clean]) {
+    if (Object.hasOwn(EMOTICONS, clean)) {
       const hex = EMOTICONS[clean];
       out.push({ t: 'img', src: twemojiUrl(hex), alt: clean });
     } else {
@@ -388,12 +389,33 @@ export function normalizeMessage(raw, opts = {}) {
   if (typeof d !== 'object') return null;
   // No canal 2 (dock/featured), pacotes direcionados a outros overlays (ex.: "alerts", "cohost-overlay") não devem ir pro PGM
   if (opts.checkTarget && d.target && d.target !== 'null' && !/^(featured|overlay|chat|dock)$/i.test(String(d.target))) return null;
+  const strip = (v) => (v == null ? '' : String(v).replace(/<[^>]*>/g, '').trim());
+  const safeHttp = (u) => (typeof u === 'string' && /^https?:/i.test(u) ? u : '');
+  const safeColor = (c) => (typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : '');
   if (Array.isArray(d.tokens) && typeof d.name === 'string' && typeof d.text === 'string' && d.ts) {
+    // Sanitiza também mensagens pré-tokenizadas para impedir bypass de CSS/URL/HTML injection
+    const safeTokens = d.tokens.map((tok) => {
+      if (!tok || typeof tok !== 'object') return null;
+      if (tok.t === 'img') {
+        const src = safeHttp(tok.src);
+        return src ? { t: 'img', src, alt: strip(tok.alt || '') } : null;
+      }
+      return { t: 'text', v: String(tok.v ?? '') };
+    }).filter(Boolean);
     return {
-      ...d,
       id: String(d.id ?? d.mid ?? `${d.type || 'x'}:${d.name}:${Date.now()}:${seq++}`),
+      name: strip(d.name),
+      text: strip(d.text),
+      tokens: safeTokens,
+      avatar: safeHttp(d.avatar || d.chatimg),
       type: d.type ? String(d.type).toLowerCase() : 'youtube',
       sourceId: d.sourceId ? String(d.sourceId) : '',
+      color: safeColor(d.color || d.nameColor),
+      donation: strip(d.donation || d.hasDonation),
+      membership: strip(d.membership || d.hasMembership),
+      event: d.event ? strip(d.event) : '',
+      img: safeHttp(d.img || d.contentimg),
+      ts: Number(d.ts) || Date.now(),
     };
   }
   if (d.action && !d.chatmessage && !d.chatname) return /^(clear|clearOverlay)$/i.test(d.action) ? { clear: true } : null;
@@ -402,7 +424,6 @@ export function normalizeMessage(raw, opts = {}) {
   const textRaw = d.chatmessage ?? d.text ?? d.textContent ?? '';
   const tokens = tokenize(textRaw);
   const text = tokens.map((t) => (t.t === 'img' ? (t.alt || ' ') : t.v)).join('').replace(/\s+/g, ' ').trim();
-  const strip = (v) => (v == null ? '' : String(v).replace(/<[^>]*>/g, '').trim());
   const avatarUrl = d.chatimg || d.avatar || '';
   const colorRaw = d.nameColor || d.color || '';
   return {
@@ -410,14 +431,14 @@ export function normalizeMessage(raw, opts = {}) {
     name: strip(name),
     text,
     tokens,
-    avatar: typeof avatarUrl === 'string' && /^https?:/i.test(avatarUrl) ? avatarUrl : '',
+    avatar: safeHttp(avatarUrl),
     type: d.type ? String(d.type).toLowerCase() : 'youtube',
     sourceId: d.sourceId ? String(d.sourceId) : '',
-    color: typeof colorRaw === 'string' && /^#[0-9a-f]{3,8}$/i.test(colorRaw) ? colorRaw : '',
+    color: safeColor(colorRaw),
     donation: strip(d.hasDonation || d.donation),
     membership: strip(d.membership || d.hasMembership),
     event: d.event ? String(d.event) : '',
-    img: typeof d.contentimg === 'string' && /^https?:/i.test(d.contentimg) ? d.contentimg : '',
+    img: safeHttp(d.contentimg),
     ts: d.timestamp || Date.now(),
   };
 }

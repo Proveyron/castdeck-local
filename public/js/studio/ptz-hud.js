@@ -15,7 +15,7 @@ const ONVIF_KEY = 'castdeck.ptz.onvif.';
 const VISCA_KEY = 'castdeck.ptz.visca.';
 const PTZ_CAMS_KEY = 'castdeck.ptz.cameras';
 const PTZ_BIND_KEY = 'castdeck.ptz.bind.';
-const VISCA_DEFAULTS = { port: 52381, username: 'admin', password: 'qwer1234#', hosts: ['10.10.10.21', '10.10.10.23'] };
+const VISCA_DEFAULTS = { port: 52381, username: '', password: '', hosts: [] };
 const VISCA_CAPS = { pan: { min: -1, max: 1, step: 0.01 }, tilt: { min: -1, max: 1, step: 0.01 }, zoom: { min: 0, max: 1, step: 0.01 } };
 const AXIS_LABEL = { pan: 'Pan', tilt: 'Tilt', zoom: 'Zoom' };
 const MIDI_ACTIONS = [
@@ -234,14 +234,14 @@ export function createPtzHud({ S, getSig, applyAdjust }) {
         <div id="visca-list" class="ptz-onvif-found"></div>
         <div class="ptz-onvif-actions"><button type="button" id="visca-new">+ Nova câmera</button><button type="button" id="visca-close">Fechar</button><span id="visca-status"></span></div>
         <div class="ptz-onvif-grid">
-          <label class="ptz-onvif-profile" style="grid-column:1/-1"><span>Nome</span><input id="visca-name" placeholder="Câmera .21"></label>
-          <label><span>IP / host</span><input id="visca-host" inputmode="decimal" placeholder="10.10.10.21"></label>
+          <label class="ptz-onvif-profile" style="grid-column:1/-1"><span>Nome</span><input id="visca-name" placeholder="Ex.: Câmera palco"></label>
+          <label><span>IP / host</span><input id="visca-host" inputmode="decimal" placeholder="192.168.1.50"></label>
           <label><span>Porta</span><input id="visca-port" inputmode="numeric" value="52381"></label>
-          <label><span>Usuário</span><input id="visca-user" autocomplete="username" value="admin"></label>
-          <label><span>Senha</span><input id="visca-pass" type="password" autocomplete="current-password" value="qwer1234#"></label>
+          <label><span>Usuário</span><input id="visca-user" autocomplete="username" placeholder="opcional"></label>
+          <label><span>Senha</span><input id="visca-pass" type="password" autocomplete="current-password" placeholder="opcional"></label>
         </div>
-        <div class="ptz-onvif-actions"><button type="button" data-visca-ip="10.10.10.21">Preencher .21</button><button type="button" data-visca-ip="10.10.10.23">Preencher .23</button><button type="button" id="visca-test">Testar</button><button type="button" id="visca-delete" disabled>Excluir</button><button type="button" id="visca-save" disabled>Salvar e usar nesta câmera</button></div>
-        <p class="ptz-midi-note">Cadastre várias câmeras e escolha qual controla cada fonte. Senha padrão de fábrica: <b>admin / qwer1234#</b>. VISCA não usa login HTTP; a senha fica salva como referência.</p>
+        <div class="ptz-onvif-actions"><button type="button" id="visca-test">Testar</button><button type="button" id="visca-delete" disabled>Excluir</button><button type="button" id="visca-save" disabled>Salvar e usar nesta câmera</button></div>
+        <p class="ptz-midi-note">Cadastre suas câmeras VISCA sobre TCP/IP e escolha qual controla cada fonte. Usuário/senha ficam apenas como referência local.</p>
       </div>
       <footer class="ptz-foot">
         <button type="button" id="ptz-arm" aria-pressed="false">Armar teclado</button>
@@ -301,7 +301,7 @@ export function createPtzHud({ S, getSig, applyAdjust }) {
   function cameraOptions(selected) {
     const list = cameras();
     sourceSelect.innerHTML = list.length
-      ? list.map((s) => `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>${s.label || s.id}</option>`).join('')
+      ? list.map((s) => `<option value="${viscaEscape(s.id)}" ${s.id === selected ? 'selected' : ''}>${viscaEscape(s.label || s.id)}</option>`).join('')
       : '<option value="">Nenhuma câmera local</option>';
     sourceSelect.disabled = !list.length;
     return list;
@@ -623,7 +623,7 @@ export function createPtzHud({ S, getSig, applyAdjust }) {
       if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
       onvifDraft = { ...data, username, password, https: httpsOn };
       const sel = root.querySelector('#onvif-profile');
-      sel.innerHTML = (data.profiles || []).map(function (p) { return '<option value="' + p.token + '"' + (p.token === data.profileToken ? ' selected' : '') + '>' + p.name + (p.ptz ? ' · PTZ' : '') + '</option>'; }).join('');
+      sel.innerHTML = (data.profiles || []).map(function (p) { return '<option value="' + viscaEscape(p.token) + '"' + (p.token === data.profileToken ? ' selected' : '') + '>' + viscaEscape(p.name) + (p.ptz ? ' · PTZ' : '') + '</option>'; }).join('');
       const wrap = root.querySelector('#onvif-profile-wrap');
       wrap.hidden = !data.profiles?.length;
       root.querySelector('#onvif-save').disabled = !data.profiles?.length;
@@ -723,14 +723,9 @@ export function createPtzHud({ S, getSig, applyAdjust }) {
   function loadPtzCameras() {
     try {
       const raw = JSON.parse(localStorage.getItem(PTZ_CAMS_KEY) || 'null');
-      if (Array.isArray(raw) && raw.length) return raw.filter((c) => c && c.host);
+      if (Array.isArray(raw)) return raw.filter((c) => c && c.host);
     } catch {}
-    const defaults = [
-      { id: 'cam-21', name: 'Câmera .21', host: '10.10.10.21', port: 52381, username: 'admin', password: 'qwer1234#' },
-      { id: 'cam-23', name: 'Câmera .23', host: '10.10.10.23', port: 52381, username: 'admin', password: 'qwer1234#' },
-    ];
-    try { localStorage.setItem(PTZ_CAMS_KEY, JSON.stringify(defaults)); } catch {}
-    return defaults;
+    return [];
   }
 
   function savePtzCameras(list) {

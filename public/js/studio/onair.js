@@ -27,23 +27,37 @@ const speedOf = (st) => {
 export function createOnAir({ S, onDestAction = null, getDiagnostics = null, openRecordings = null }) {
   let popOpen = false;
   let popHtml = '';
-  const fpsHist = [];
-  const brHist = [];
+  const hist = { H: { fps: [], br: [], at: 0 }, V: { fps: [], br: [], at: 0 } };
   const MAX_HIST = 60;
-  let lastHistAt = 0;
 
-  function recordTelemetry(st) {
+  function recordTelemetry(st, key = 'H') {
+    const slot = hist[key] || hist.H;
     if (!st) return;
     const now = Date.now();
-    if (now - lastHistAt < 900) return;
-    lastHistAt = now;
+    if (now - slot.at < 900) return;
+    slot.at = now;
     const fps = Number(st.fps) || 0;
     const brRaw = parseFloat(String(st.bitrate || '0').replace(',', '.')) || 0;
     const kbps = /mbps/i.test(String(st.bitrate || '')) ? brRaw * 1000 : brRaw;
-    fpsHist.push(fps);
-    brHist.push(kbps);
-    if (fpsHist.length > MAX_HIST) fpsHist.shift();
-    if (brHist.length > MAX_HIST) brHist.shift();
+    slot.fps.push(fps);
+    if (kbps > 0) slot.br.push(kbps);
+    if (slot.fps.length > MAX_HIST) slot.fps.shift();
+    if (slot.br.length > MAX_HIST) slot.br.shift();
+  }
+
+  function avgBitrateLabel(key = 'H', fallback = '') {
+    const arr = (hist[key] || hist.H).br;
+    if (!arr.length) return fallback;
+    const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
+    return avg >= 1000 ? `${(avg / 1000).toFixed(1)} Mbps` : `${Math.round(avg)} kbps`;
+  }
+
+  function resetTelemetry(key = 'H') {
+    const slot = hist[key];
+    if (!slot) return;
+    slot.fps.length = 0;
+    slot.br.length = 0;
+    slot.at = 0;
   }
 
   function sparkSvg(arr, color = '#7c5cff', maxVal = 0) {
@@ -81,15 +95,18 @@ export function createOnAir({ S, onDestAction = null, getDiagnostics = null, ope
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   }
 
-  function showPostLiveSummary({ kind = 'Transmissão', startedAt = 0, files = [], drops = 0, avgBitrate = '' } = {}) {
+  function showPostLiveSummary({ kind = 'Transmissão', startedAt = 0, files = [], drops = 0, avgBitrate = '', key = 'H' } = {}) {
     const dur = startedAt ? fmtTime(Date.now() - startedAt) : '—';
+    const realAvg = avgBitrateLabel(key, avgBitrate);
     const back = document.createElement('div');
     back.className = 'modal-back';
+    back.setAttribute('role', 'dialog');
+    back.setAttribute('aria-modal', 'true');
     back.innerHTML = `<div class="card modal oa-summary">
       <h3>✓ ${esc(T(kind))} ${esc(T('encerrada'))}</h3>
       <div class="oa-sum-grid">
         <div><small>${esc(T('Duração'))}</small><b>${esc(dur)}</b></div>
-        <div><small>${esc(T('Bitrate médio'))}</small><b>${esc(avgBitrate || '—')}</b></div>
+        <div><small>${esc(T('Bitrate médio'))}</small><b>${esc(realAvg || '—')}</b></div>
         <div><small>${esc(T('Quedas/reconexões'))}</small><b>${Number(drops) || 0}</b></div>
       </div>
       ${files.length ? `<div class="oa-sum-files"><small>${esc(T('Arquivos gravados'))}</small><ul>${files.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>` : ''}
@@ -100,11 +117,17 @@ export function createOnAir({ S, onDestAction = null, getDiagnostics = null, ope
       </div>
     </div>`;
     document.body.appendChild(back);
-    const close = () => back.remove();
+    const onEsc = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => {
+      document.removeEventListener('keydown', onEsc);
+      back.remove();
+    };
+    document.addEventListener('keydown', onEsc);
     back.querySelector('#oas-ok').onclick = close;
     back.querySelector('#oas-diag').onclick = exportDiagnosticTxt;
     back.querySelector('#oas-open')?.addEventListener('click', () => { openRecordings?.(); close(); });
     back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
+    back.querySelector('#oas-ok')?.focus?.();
   }
 
   // saúde de uma saída (H ou V): pior estado entre os destinos + encoder lento
@@ -138,8 +161,9 @@ export function createOnAir({ S, onDestAction = null, getDiagnostics = null, ope
     return { lvl, why: ok.flatMap((p) => p.why) };
   }
 
-  function sectionHtml(title, st, startedAt) {
+  function sectionHtml(title, st, startedAt, key = 'H') {
     if (!st) return `<div class="oa-sec"><div class="oa-sec-hd"><strong>${title}</strong><span class="hint">iniciando…</span></div></div>`;
+    const slot = hist[key] || hist.H;
     const outs = (st.outputs || []).filter((o) => o.state !== 'stopped');
     const rows = outs.length
       ? outs
@@ -159,10 +183,10 @@ export function createOnAir({ S, onDestAction = null, getDiagnostics = null, ope
       : '<div class="hint">Nenhuma saída ativa.</div>';
     const sp = speedOf(st);
     const memMb = performance?.memory?.usedJSHeapSize ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
-    const graphs = fpsHist.length >= 2
+    const graphs = slot.fps.length >= 2
       ? `<div class="oa-sparks">
-          <div><small>FPS (60s)</small>${sparkSvg(fpsHist, '#10b981', Math.max(30, ...fpsHist))}</div>
-          <div><small>Bitrate (60s)</small>${sparkSvg(brHist, '#7c5cff', Math.max(1000, ...brHist))}</div>
+          <div><small>${esc(T('FPS (60s)'))}</small>${sparkSvg(slot.fps, '#10b981', Math.max(30, ...slot.fps))}</div>
+          <div><small>${esc(T('Bitrate (60s)'))}</small>${sparkSvg(slot.br, '#7c5cff', Math.max(1000, ...slot.br))}</div>
         </div>`
       : '';
     return `<div class="oa-sec">
@@ -181,8 +205,8 @@ export function createOnAir({ S, onDestAction = null, getDiagnostics = null, ope
 
   function popoverHtml() {
     const secs = [];
-    if (S.streaming || S.recording) secs.push(sectionHtml('Horizontal 16:9', S.status, (S.streaming || S.recording).startedAt));
-    if (S.vlive) secs.push(sectionHtml('Vertical 9:16', S.vstatus, S.vlive.startedAt));
+    if (S.streaming || S.recording) secs.push(sectionHtml('Horizontal 16:9', S.status, (S.streaming || S.recording).startedAt, 'H'));
+    if (S.vlive) secs.push(sectionHtml('Vertical 9:16', S.vstatus, S.vlive.startedAt, 'V'));
     return `<div class="oa-pop-hd"><strong>Saúde da transmissão</strong><button class="btn sm ghost icon" data-oa-close aria-label="Fechar">✕</button></div>${secs.join('') || '<div class="hint">Nada no ar.</div>'}<div class="oa-pop-foot"><button type="button" class="btn sm ghost" data-oa-diag>📋 ${esc(T('Exportar diagnóstico (.txt)'))}</button></div>`;
   }
 
@@ -287,7 +311,10 @@ export function createOnAir({ S, onDestAction = null, getDiagnostics = null, ope
 
   function render() {
     renderButtons();
-    if (S.streaming || S.recording) recordTelemetry(S.status);
+    if (S.streaming || S.recording) recordTelemetry(S.status, 'H');
+    else resetTelemetry('H');
+    if (S.vlive) recordTelemetry(S.vstatus, 'V');
+    else resetTelemetry('V');
     const box = $('#live-stats');
     const onair = $('#onair');
     if (!box || !onair) return;

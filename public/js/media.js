@@ -67,7 +67,7 @@ function waitStreamHasFrame(stream, timeoutMs = 1800) {
       v.onloadeddata = null;
       v.onplaying = null;
       v.oncanplay = null;
-      try { v.srcObject = null; } catch {}
+      try { v.srcObject = null; } catch { }
       resolve(ok);
     };
     const check = () => {
@@ -76,7 +76,7 @@ function waitStreamHasFrame(stream, timeoutMs = 1800) {
     v.onloadeddata = check;
     v.onplaying = check;
     v.oncanplay = check;
-    v.play?.().catch(() => {});
+    v.play?.().catch(() => { });
     const timer = setTimeout(() => finish(v.readyState >= 2 && v.videoWidth > 0), timeoutMs);
   });
 }
@@ -130,11 +130,11 @@ export function openServerCaptureStream({ deviceName, deviceId = '', quality = '
         keepAliveTimer = null;
       }
       if (lastBmp) {
-        try { lastBmp.close?.(); } catch {}
+        try { lastBmp.close?.(); } catch { }
         lastBmp = null;
       }
-      try { ws.close(); } catch {}
-      try { stream.getTracks().forEach((t) => origStopMap.get(t)?.()); } catch {}
+      try { ws.close(); } catch { }
+      try { stream.getTracks().forEach((t) => origStopMap.get(t)?.()); } catch { }
     };
     const origStopMap = new Map();
     if (track) {
@@ -161,7 +161,7 @@ export function openServerCaptureStream({ deviceName, deviceId = '', quality = '
       try {
         ctx.drawImage(lastBmp, 0, 0, canvas.width, canvas.height);
         track?.requestFrame?.();
-      } catch {}
+      } catch { }
     }, 250);
 
     const decodeNext = async (blob) => {
@@ -181,7 +181,7 @@ export function openServerCaptureStream({ deviceName, deviceId = '', quality = '
           ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
           track?.requestFrame?.();
           if (lastBmp && lastBmp !== bmp) {
-            try { lastBmp.close?.(); } catch {}
+            try { lastBmp.close?.(); } catch { }
           }
           lastBmp = bmp;
           lastFrameAt = Date.now();
@@ -218,7 +218,7 @@ export function openServerCaptureStream({ deviceName, deviceId = '', quality = '
           } else if (msg.type === 'error') {
             fail(new Error(msg.message || 'Falha ao capturar a placa DirectShow.'));
           }
-        } catch {}
+        } catch { }
         return;
       }
       decodeNext(new Blob([ev.data], { type: 'image/jpeg' }));
@@ -241,7 +241,7 @@ export async function getCamera(deviceId, quality = '720', opts = {}) {
   // Descobre o nome real do hardware em cache (necessário quando quem chama passa só deviceId).
   let camEntry = deviceId ? deviceCache.cams.find((c) => c.deviceId === deviceId) : null;
   if (deviceId && !camEntry && !deviceCache.at) {
-    await listDevices({ cached: true }).catch(() => {});
+    await listDevices({ cached: true }).catch(() => { });
     camEntry = deviceCache.cams.find((c) => c.deviceId === deviceId) || null;
   }
   const hwLabel = camEntry?.dshowName || camEntry?.label || label || '';
@@ -520,7 +520,7 @@ export async function testSpeaker() {
     osc.connect(gain).connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.6);
-    osc.onended = () => ctx.close().catch(() => {});
+    osc.onended = () => ctx.close().catch(() => { });
     return true;
   } catch {
     return false;
@@ -550,8 +550,8 @@ export function levelMeter(stream, onLevel) {
     if (closed) return;
     closed = true;
     cancelAnimationFrame(raf);
-    try { src.disconnect(); an.disconnect(); } catch {}
-    if (ctx.state !== 'closed') ctx.close().catch(() => {});
+    try { src.disconnect(); an.disconnect(); } catch { }
+    if (ctx.state !== 'closed') ctx.close().catch(() => { });
   };
 }
 
@@ -649,7 +649,7 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
     let micStream = null;
     let camOn = prefs.camOn !== false;
     let micOn = prefs.micOn !== false;
-    let stopMeter = () => {};
+    let stopMeter = () => { };
 
     const goBtn = $('#lb-go', el);
     const goLabel = goBtn.textContent;
@@ -668,8 +668,8 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
     };
     const fillDevices = async () => {
       const { cams, mics } = await listDevices();
-      camSel.innerHTML = cams.map((d, i) => `<option value="${d.deviceId}">${esc(d.label || 'Câmera ' + (i + 1))}</option>`).join('') || '<option value="">Nenhuma câmera</option>';
-      micSel.innerHTML = mics.map((d, i) => `<option value="${d.deviceId}">${esc(d.label || 'Microfone ' + (i + 1))}</option>`).join('') || '<option value="">Nenhum microfone</option>';
+      camSel.innerHTML = cams.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Câmera ' + (i + 1))}</option>`).join('') || '<option value="">Nenhuma câmera</option>';
+      micSel.innerHTML = mics.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Microfone ' + (i + 1))}</option>`).join('') || '<option value="">Nenhum microfone</option>';
       if (prefs.camId && cams.some((c) => c.deviceId === prefs.camId)) camSel.value = prefs.camId;
       if (prefs.micId && mics.some((c) => c.deviceId === prefs.micId)) micSel.value = prefs.micId;
     };
@@ -677,16 +677,17 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
     let camWatch = null;
     let camReq = 0;
     const showCam = (stream) => {
-      video.muted = true; video.playsInline = true; video.srcObject = stream; video.play?.().catch(() => {});
+      if (entered) return;
+      video.muted = true; video.playsInline = true; video.srcObject = stream; video.play?.().catch(() => { });
       clearTimeout(camWatch); camWatch = null;
       const frameOk = () => {
-        if (camStream !== stream || !video.videoWidth || video.readyState < 2) return;
+        if (entered || camStream !== stream || !video.videoWidth || video.readyState < 2) return;
         clearTimeout(camWatch); camWatch = null; camRetries = 0;
         if (err.textContent.startsWith('Câmera')) err.textContent = '';
       };
       video.onloadeddata = frameOk; video.onplaying = frameOk; video.oncanplay = frameOk;
       const check = () => {
-        if (!camStream || camStream !== stream) return;
+        if (entered || !camStream || camStream !== stream) return;
         if (document.hidden) { camWatch = setTimeout(check, 3000); return; }
         const t = stream.getVideoTracks()[0];
         const dead = !t || t.readyState === 'ended';
@@ -695,7 +696,7 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
         if (camRetries++ < 2) { console.warn('[lobby] prévia ainda sem imagem; reabrindo a câmera (' + camRetries + ')'); startCam('Ajustando a câmera…'); }
         else err.textContent = 'A câmera não enviou imagem. Escolha outra câmera na lista ou recarregue a página.';
       };
-      stream.getVideoTracks()[0]?.addEventListener('ended', () => { clearTimeout(camWatch); check(); });
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (entered) return; clearTimeout(camWatch); check(); });
       camWatch = setTimeout(check, 7000);
     };
     const startCam = async (title = 'Trocando de câmera…') => {
@@ -707,7 +708,7 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
         const stream = await getCamera(camSel.value || undefined, qSel.value, { label: lbl });
         if (req !== camReq) { stream.getTracks().forEach((t) => t.stop()); return; }
         camStream = stream; showCam(camStream);
-        if (camSel.options.length <= 1) await fillDevices().catch(() => {});
+        if (camSel.options.length <= 1) await fillDevices().catch(() => { });
         const actual = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
         if (actual && [...camSel.options].some((o) => o.value === actual)) camSel.value = actual;
         prefs.camId = actual || camSel.value || '';
@@ -781,7 +782,10 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
     $('#lb-go', el).onclick = () => {
       const name = askName ? $('#lb-name', el).value.trim() : defaultName;
       if (askName && !name) { $('#lb-name', el).focus(); err.textContent = 'Informe seu nome.'; return; }
-      entered = true; micReq++; stopMeter(); goBtn.disabled = true; goBtn.textContent = 'Entrando…';
+      entered = true; micReq++; camReq++;
+      clearTimeout(camWatch); camWatch = null;
+      loadTimers.forEach(clearTimeout); loadTimers = [];
+      stopMeter(); goBtn.disabled = true; goBtn.textContent = 'Entrando…';
       const effectiveCamId = camSel.value || camStream?.getVideoTracks?.()[0]?.getSettings?.().deviceId || prefs.camId || '';
       const effectiveMicId = micSel.value || micStream?.getAudioTracks?.()[0]?.getSettings?.().deviceId || prefs.micId || '';
       const p = { name, camId: effectiveCamId, micId: effectiveMicId, quality: qSel.value, camOn, micOn };
@@ -793,7 +797,7 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
     const mediaPromise = (async () => {
       const initReq = camReq;
       loading(true, 'Carregando câmeras…', true);
-      await listDevices({ cached: true }).catch(() => {});
+      await listDevices({ cached: true }).catch(() => { });
       const targetEntry = prefs.camId
         ? deviceCache.cams.find((c) => c.deviceId === prefs.camId)
         : deviceCache.cams[0];
@@ -821,7 +825,7 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
           // Tenta de novo uma vez antes de separar vídeo e áudio (cada nova chamada custa).
           if (firstErr?.name !== 'NotAllowedError' && firstErr?.name !== 'SecurityError') {
             await sleep(350);
-            try { first = await combined(); } catch {}
+            try { first = await combined(); } catch { }
           }
           if (!first) {
             const parts = await Promise.allSettled([
@@ -872,7 +876,7 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
       loading(false);
       if (!camStream && !err.textContent) err.textContent = 'Nenhuma câmera disponível.';
       paint();
-      await fillDevices().catch(() => {});
+      await fillDevices().catch(() => { });
       const curCam = camStream?.getVideoTracks()[0]?.getSettings().deviceId;
       const curMic = micStream?.getAudioTracks()[0]?.getSettings().deviceId;
       if (curCam && [...camSel.options].some((o) => o.value === curCam)) camSel.value = curCam;

@@ -2,7 +2,13 @@
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 // Sinalização WebRTC em topologia estrela: o host (estúdio) conecta-se a cada convidado.
 // O host compõe a cena e devolve o "programa" para os convidados – igual a um estúdio web.
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
+
+const safeEq = (a, b) => {
+  const sa = Buffer.from(String(a || ''));
+  const sb = Buffer.from(String(b || ''));
+  return sa.length > 0 && sa.length === sb.length && timingSafeEqual(sa, sb);
+};
 
 const clean = (s, n = 60) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
 const CAM_CAPS = ['zoom', 'focusDistance', 'exposureCompensation', 'exposureTime', 'iso', 'brightness', 'contrast', 'saturation', 'sharpness', 'colorTemperature', 'pan', 'tilt'];
@@ -70,10 +76,12 @@ const cleanState = (s = {}) => {
 export { cleanState, cleanCamCaps, cleanCamCtl, cleanDevices };
 
 export class SignalingHub {
-  constructor({ studioExists, outKey, onChat, onState, verifyReceiver, onReceiverEvent }) {
+  constructor({ studioExists, outKey, remoteKey, intercomKey, onChat, onState, verifyReceiver, onReceiverEvent }) {
     this.rooms = new Map(); // roomId -> { host, clients: Map }
     this.studioExists = studioExists;
     this.outKey = outKey || (() => ''); // chave das saídas para OBS/vMix (links /out)
+    this.remoteKey = remoteKey || this.outKey; // chave exclusiva do controle remoto (/remote)
+    this.intercomKey = intercomKey || this.outKey; // chave exclusiva do intercom (/intercom)
     this.onChat = typeof onChat === 'function' ? onChat : null; // chat interno -> plugins/API
     this.onState = typeof onState === 'function' ? onState : null; // snapshot do host -> SSE/API
     this.verifyReceiver = typeof verifyReceiver === 'function' ? verifyReceiver : null;
@@ -450,7 +458,13 @@ export class SignalingHub {
         // mapa explícito trackId -> PGM/PVW; evita depender da ordem do SDP
         if (c.role !== 'host' || !msg.map || typeof msg.map !== 'object') return;
         const map = { pgm: String(msg.map.pgm || '').slice(0, 120), pvw: String(msg.map.pvw || '').slice(0, 120) };
-        for (const o of r.clients.values()) if (o.role === 'remote' && o.view) this.send(o, { type: 'remote-video-map', map });
+        const toId = msg.to ? String(msg.to) : '';
+        if (toId) {
+          const target = r.clients.get(toId);
+          if (target && target.role === 'remote' && target.view) this.send(target, { type: 'remote-video-map', map });
+        } else {
+          for (const o of r.clients.values()) if (o.role === 'remote' && o.view) this.send(o, { type: 'remote-video-map', map });
+        }
         break;
       }
       case 'remote-view': {
@@ -617,19 +631,19 @@ export class SignalingHub {
       return;
     }
     // saída para OBS/vMix: livre neste PC; de outro computador só com a chave do link
-    if (wantsOutput && !c.isLocal && clean(msg.key, 40) !== this.outKey(roomId)) {
+    if (wantsOutput && !c.isLocal && !safeEq(clean(msg.key, 40), this.outKey(roomId))) {
       this.send(c, { type: 'error', code: 'bad-key', message: 'Link de saída inválido. Copie o link de novo no painel Sinais do estúdio.' });
       c.ws.close(4005, 'bad-key');
       return;
     }
-    // controle remoto: sempre exige a chave do link (mesmo na rede local), pois comanda a live
-    if (wantsRemote && clean(msg.key, 40) !== this.outKey(roomId)) {
+    // controle remoto: sempre exige a chave exclusiva remoteKey (mesmo na rede local), pois comanda a live
+    if (wantsRemote && !safeEq(clean(msg.key, 40), this.remoteKey(roomId))) {
       this.send(c, { type: 'error', code: 'bad-key', message: 'Link do controle remoto inválido. Gere o QR de novo no painel Diretor do estúdio.' });
       c.ws.close(4005, 'bad-key');
       return;
     }
-    // intercom independente (/intercom): áudio de produção exige a chave, inclusive na LAN
-    if (msg.state?.intercom === true && clean(msg.key, 40) !== this.outKey(roomId)) {
+    // intercom independente (/intercom): áudio de produção exige intercomKey exclusiva, inclusive na LAN
+    if (msg.state?.intercom === true && !safeEq(clean(msg.key, 40), this.intercomKey(roomId))) {
       this.send(c, { type: 'error', code: 'bad-key', message: 'Link do intercom inválido ou expirado. Gere o QR novamente no painel Intercom.' });
       c.ws.close(4005, 'bad-key');
       return;
@@ -669,6 +683,8 @@ export class SignalingHub {
       outputs: wantsHost ? outputs : [],
       receivers: wantsHost ? receivers : [],
       outKey: wantsHost ? this.outKey(roomId) : undefined,
+      remoteKey: wantsHost ? this.remoteKey(roomId) : undefined,
+      intercomKey: wantsHost ? this.intercomKey(roomId) : undefined,
       live: r.live,
       cohost: !!c.cohost,
       // perfil escolhido pelo host: o convidado aplica antes de criar o peer,

@@ -7,6 +7,7 @@
 // O worker roda em processo separado e com prioridade baixa: se travar, só a legenda cai (é reiniciado)
 // e, quando a CPU aperta, o encoder e o WebRTC têm preferência.
 import { spawn } from 'node:child_process';
+import { trackChild } from './child-procs.js';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import crypto from 'node:crypto';
@@ -104,7 +105,7 @@ export class CaptionService {
   }
 
   modelPath(id) {
-    const m = CAPTION_MODELS[id] || CAPTION_MODELS.nemotron;
+    const m = Object.hasOwn(CAPTION_MODELS, id) ? CAPTION_MODELS[id] : CAPTION_MODELS.nemotron;
     return path.join(this.dir, m.file);
   }
 
@@ -151,7 +152,7 @@ export class CaptionService {
   }
 
   deleteModel(id) {
-    if (!CAPTION_MODELS[id]) throw new Error('Modelo desconhecido');
+    if (!Object.hasOwn(CAPTION_MODELS, id)) throw new Error('Modelo desconhecido');
     if (this.wanted && this.cfg?.model === id) throw new Error('Desligue a legenda antes de apagar este modelo.');
     const target = id === 'parakeet' ? this.parakeetDir() : this.modelPath(id);
     const base = path.resolve(this.dir);
@@ -666,7 +667,8 @@ export class CaptionService {
     const binDir = path.dirname(exe);
     let p;
     try {
-      p = spawn(exe, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd: binDir, env: { ...process.env } });
+      p = spawn(exe, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], cwd: binDir, env: { ...process.env } });
+      trackChild(p);
     } catch (e) {
       this.state.status = 'error';
       this.state.error = 'Falha ao iniciar o Nemotron: ' + e.message;

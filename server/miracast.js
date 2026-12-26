@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 // Gerenciador da entrada Android Miracast (Wi-Fi Direct WFD + RTSP M1-M7 -> MediaMTX).
 import { spawn, spawnSync } from 'node:child_process';
+import { trackChild } from './child-procs.js';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -32,18 +34,22 @@ function findMiracastBinary(root, binDir) {
 }
 
 export class MiracastManager {
-  constructor({ ingest, store, ffmpegInfo, root, binDir, logger = console } = {}) {
+  constructor({ ingest, store, ffmpegInfo, root, binDir, dataDir, logger = console } = {}) {
     this.ingest = ingest;
     this.store = store;
     this.ffmpegInfo = ffmpegInfo;
     this.root = root;
     this.binDir = binDir;
+    this.dataDir = dataDir || process.env.CASTDECK_DATA || '';
     this.logger = logger;
     this.binaryPath = findMiracastBinary(root, binDir);
     this.lastCheck = null;
     this.rt = null;
-    this.setupStatusPath = path.join(process.env.CASTDECK_DATA || os.tmpdir(), 'castdeck-wireless-setup.json');
-    this.setupScriptPath = path.join(process.env.CASTDECK_DATA || os.tmpdir(), 'castdeck-wireless-setup.ps1');
+    const baseTmp = this.dataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'castdeck-wl-'));
+    try { fs.mkdirSync(baseTmp, { recursive: true, mode: 0o700 }); } catch {}
+    const nonce = crypto.randomBytes(6).toString('hex');
+    this.setupStatusPath = path.join(baseTmp, `castdeck-wireless-setup-${nonce}.json`);
+    this.setupScriptPath = path.join(baseTmp, `castdeck-wireless-setup-${nonce}.ps1`);
     this.setupJob = {
       running: false,
       stage: 'idle',
@@ -301,7 +307,12 @@ export class MiracastManager {
             srtOut,
           ];
       const ff = spawn(this.ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+      trackChild(ff);
       rt.ff = ff;
+      ff.on('error', (e) => {
+        if (rt.ff === ff) rt.ff = null;
+        this.logger.warn?.(`[miracast-ffmpeg ${cleanName}] ` + (e?.message || e));
+      });
       ff.stderr?.on('data', (d) => {
         const s = String(d).trim();
         if (s) this.logger.warn?.(`[miracast-ffmpeg ${cleanName}] ` + s.slice(-240));
@@ -339,7 +350,16 @@ export class MiracastManager {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
+    trackChild(proc);
     rt.proc = proc;
+    proc.stdin?.on('error', () => {});
+    proc.stdout?.on('error', () => {});
+    proc.stderr?.on('error', () => {});
+    proc.on('error', (e) => {
+      if (rt.proc !== proc) return;
+      rt.state = 'error';
+      rt.error = 'Falha ao iniciar o receptor Miracast: ' + (e?.message || e);
+    });
 
     const rl = readline.createInterface({ input: proc.stdout });
     rl.on('line', (line) => {
@@ -708,10 +728,14 @@ try {
     };
     fs.writeFileSync(statusJson, JSON.stringify(this.setupJob), 'utf8');
 
-    const cmd = `Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','${psEscape(this.setupScriptPath)}'`;
+    const cmd = `Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','"${psEscape(this.setupScriptPath)}"'`;
     const launcher = spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', cmd], {
       stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true,
+    });
+    trackChild(launcher);
+    launcher.on('error', (e) => {
+      errText += String(e?.message || e);
     });
 
     let errText = '';
@@ -756,6 +780,7 @@ try {
       stdio: 'ignore',
       windowsHide: false,
     });
+    child.on('error', (e) => this.logger.warn?.('[miracast] explorer: ' + (e?.message || e)));
     child.unref();
     return { ok: true };
   }

@@ -395,7 +395,14 @@ export function createDsk({ S, comp, mixer, $, $$, esc, toast, modal, api, studi
     const kl = u8[0];
     const i = slotOfKey(new TextDecoder().decode(u8.subarray(1, 1 + kl)));
     if (i < 0) return;
-    st[i].blob = new Blob([u8.subarray(1 + kl)], { type: 'image/png' });
+    const payload = u8.subarray(1 + kl);
+    // Identifica MIME real pelos magic bytes (JPEG quando opaque:true, WebP ou PNG)
+    const mime = payload[0] === 0xff && payload[1] === 0xd8
+      ? 'image/jpeg'
+      : (payload[0] === 0x52 && payload[1] === 0x49 && payload[8] === 0x57 && payload[9] === 0x45)
+        ? 'image/webp'
+        : 'image/png';
+    st[i].blob = new Blob([payload], { type: mime });
     if (needed(i)) pump(i);
   }
   function connect() {
@@ -1199,7 +1206,7 @@ export function createDsk({ S, comp, mixer, $, $$, esc, toast, modal, api, studi
               };
               $('#dsk-load', body).onclick = apply;
               $('#dsk-reload', body).onclick = () => reload(tab);
-              $('#dsk-opaque', body).onchange = (e) => set({ opaque: e.target.checked }, { resync: true });
+              $('#dsk-opaque', body).onchange = (e) => { set({ opaque: e.target.checked }, { resync: true }); render(); };
               $('#dsk-fps', body).onchange = (e) => set({ fps: +e.target.value }, { resync: true });
               $('#dsk-quality', body)?.addEventListener('change', (e) => set({ quality: +e.target.value }, { resync: true }));
             }

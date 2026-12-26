@@ -14,6 +14,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
+import { trackChild } from './child-procs.js';
 import { bestEncoder } from './ffmpeg.js';
 
 // portas públicas (padrão do mercado: é o que drones/encoders já sugerem) e internas (só loopback, pouco usadas)
@@ -30,7 +31,7 @@ const WEB_VIDEO = ['H264'];
 const WEB_AUDIO = ['Opus', 'G711', 'G722'];
 const VIDEO_CODECS = /^(H264|H265|AV1|VP8|VP9|MPEG-4 Video|MPEG-1\/2 Video|M-JPEG)$/;
 
-const newKey = () => 'cam-' + crypto.randomBytes(4).toString('hex').slice(0, 6);
+const newKey = () => 'cam-' + crypto.randomBytes(8).toString('hex');
 const cleanName = (s, i) => String(s || '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 40) || `Entrada ${i}`;
 
 export class Ingest {
@@ -316,8 +317,8 @@ export class Ingest {
     if (!pid) return;
     try {
       const r = process.platform === 'win32'
-        ? spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], { encoding: 'utf8', windowsHide: true })
-        : spawnSync('ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8' });
+        ? spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], { encoding: 'utf8', windowsHide: true, timeout: 3000 })
+        : spawnSync('ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8', timeout: 3000 });
       if (/mediamtx/i.test(r.stdout || '')) {
         process.kill(pid);
         console.log(`[ingest] MediaMTX antigo (pid ${pid}) encerrado`);
@@ -343,9 +344,11 @@ export class Ingest {
       this.error = 'MediaMTX indisponível: ' + e.message;
       return;
     }
+    if (this.stopping) return;
     this.killOrphan();
     this.writeConfig();
     const p = spawn(bin, ['castdeck.yml'], { cwd: this.dir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    trackChild(p);
     this.proc = p;
     try {
       fs.writeFileSync(path.join(this.dir, 'mediamtx.pid'), String(p.pid || ''));
@@ -355,7 +358,7 @@ export class Ingest {
         if (!line.trim()) continue;
         this.logTail.push(line);
         if (this.logTail.length > 40) this.logTail.shift();
-        if (/ERR|address already in use|Only one usage of each socket|bind:/i.test(line)) {
+        if (/\bERR\b|address already in use|Only one usage of each socket|bind:/i.test(line)) {
           // a linha começa com data/hora ("2026/10/21 13:44:52"): a porta vem do "listen tcp :1935"
           const port = /listen \w+ [^\s]*:(\d{2,5})/.exec(line)?.[1];
           this.error = /already in use|Only one usage|bind/i.test(line)
@@ -375,7 +378,8 @@ export class Ingest {
       this.error = 'Não foi possível iniciar o MediaMTX: ' + e.message;
     });
     p.on('close', (code) => {
-      if (this.proc === p) this.proc = null;
+      if (this.proc !== p) return;
+      this.proc = null;
       this.paths.clear();
       for (const k of [...this.conv.keys()]) this.stopConv(k);
       clearInterval(this.poller);
@@ -413,16 +417,21 @@ export class Ingest {
 
   // ---------- acompanhamento das fontes ----------
   async poll() {
-    if (!this.proc) return;
+    if (!this.proc || this.stopping || this._polling) return;
+    this._polling = true;
     try {
       const r = await fetch(`http://127.0.0.1:${API_PORT}/v3/paths/list?itemsPerPage=200`, { signal: AbortSignal.timeout(2500) });
-      if (!r.ok) return;
+      if (!r.ok || !this.proc || this.stopping) return;
       const items = (await r.json()).items || [];
+      if (!this.proc || this.stopping) return;
       this.paths = new Map(items.map((i) => [i.name, i]));
       if (this.status === 'starting') this.status = 'on';
     } catch {
       return;
+    } finally {
+      this._polling = false;
     }
+    if (!this.proc || this.stopping) return;
     const now = Date.now();
     const keys = new Set([...this.cfg().sources.map((s) => s.key), ...OUT_KEYS]);
     for (const key of keys) {

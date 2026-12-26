@@ -49,12 +49,20 @@ const ICO_AUD_H = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" s
 const AUD_BUS_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 const AUD_MODE_KEY = 'castdeck.obsDock.audMode.v1';
 const AUD_ACTIVE_KEY = 'castdeck.obsDock.audActiveOnly.v1';
+const ALLOWED_TRANS_KINDS = new Set(['cut', 'mix', 'swipe', 'slide', 'luma', 'color', 'stinger']);
 const SCENE_TRANS_OPTS = [
   { id: 'default', label: 'Padrão da mesa', val: null },
   { id: 'cut', label: 'Corte seco', val: { kind: 'cut', ms: 0 } },
   { id: 'mix300', label: 'Dissolve 300 ms', val: { kind: 'mix', ms: 300 } },
   { id: 'mix500', label: 'Dissolve 500 ms', val: { kind: 'mix', ms: 500 } },
   { id: 'mix1000', label: 'Dissolve 1s', val: { kind: 'mix', ms: 1000 } },
+  { id: 'swipeL', label: 'Swipe ←', val: { kind: 'swipe', ms: 500, opts: { dir: 'left' } } },
+  { id: 'swipeR', label: 'Swipe →', val: { kind: 'swipe', ms: 500, opts: { dir: 'right' } } },
+  { id: 'slideL', label: 'Slide ←', val: { kind: 'slide', ms: 500, opts: { dir: 'left' } } },
+  { id: 'lumaCircle', label: 'Luma Círculo', val: { kind: 'luma', ms: 600, opts: { mask: 'circle', softness: 0.12 } } },
+  { id: 'lumaClock', label: 'Luma Relógio', val: { kind: 'luma', ms: 600, opts: { mask: 'clock', softness: 0.12 } } },
+  { id: 'colorBlk', label: 'Fade para cor', val: { kind: 'color', ms: 600, opts: { color: '#000000' } } },
+  { id: 'stinger', label: 'Stinger', val: { kind: 'stinger', ms: 0 } },
 ];
 
 const audDbPos = (db) => (db <= -60 ? 0 : db >= 0 ? 1 : db < -20 ? ((db + 60) / 40) * 0.4 : 0.4 + ((db + 20) / 20) * 0.6);
@@ -867,7 +875,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     if ((S.banners || []).some((b) => b.id === want)) toggleBanner(want);
   }
 
-  function applyScene(scene, { preview = false, cut = false, kind, ms = 500, keepTake = false, animate = false } = {}) {
+  function applyScene(scene, { preview = false, cut = false, kind, ms = 500, opts = null, keepTake = false, animate = false } = {}) {
     if (!scene) return;
     if (preview) {
       S.previewSceneId = scene.id;
@@ -902,7 +910,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         comp.clearScene();
         comp.sceneBg = payload.sceneBg ? { ...payload.sceneBg } : null;
         comp.setNoShadowIds?.(payload.noShadowIds);
-        if (!S.ftb && !animate) comp.transition(transKind, transMs);
+        if (!S.ftb && !animate) comp.transition(transKind, transMs, opts || null);
         setLayout(scene.layout);
         setStage(payload.stage);
         setSolo(payload.solo);
@@ -918,11 +926,11 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     onChange?.();
   }
 
-  function takePreviewScene(kind = 'cut', ms = 0, { prevTake = null } = {}) {
+  function takePreviewScene(kind = 'cut', ms = 0, { prevTake = null, opts = null } = {}) {
     const pvwScene = findById(S.previewSceneId) || selectedScene();
     if (!pvwScene) return false;
     const prevSceneId = S.programSceneId;
-    applyScene(pvwScene, { kind, ms, keepTake: true });
+    applyScene(pvwScene, { kind, ms, opts, keepTake: true });
     if (prevTake === null && prevSceneId && prevSceneId !== pvwScene.id) {
       S.previewSceneId = prevSceneId;
     }
@@ -942,53 +950,113 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
 
   function cutScene(scene) {
     if (!scene) return;
-    const sw = getSwitcher?.();
-    if (S.switcher && sw?.take) {
-      S.previewSceneId = scene.id;
-      sw.setPreviewScene(scenePayload(scene));
-      sw.take('cut');
+    const runCut = () => {
+      const sw = getSwitcher?.();
+      if (S.switcher && sw?.take) {
+        S.previewSceneId = scene.id;
+        sw.setPreviewScene(scenePayload(scene));
+        sw.take('cut');
+        render();
+        return;
+      }
+      const prev = S.programSceneId;
+      applyScene(scene, { cut: true });
+      if (prev && prev !== scene.id) S.previewSceneId = prev;
       render();
+    };
+    // Override explícito 'cut' na cena pula o stinger global
+    if (scene.trans?.kind === 'cut') {
+      runCut();
       return;
     }
-    const prev = S.programSceneId;
-    applyScene(scene, { cut: true });
-    if (prev && prev !== scene.id) S.previewSceneId = prev;
-    render();
+    const st = S.brand?.stinger;
+    if (st?.url && st?.enabled !== false && window.__castdeck?.triggerStinger) {
+      window.__castdeck.triggerStinger(runCut);
+      return;
+    }
+    runCut();
   }
 
   function autoScene(scene) {
     if (!scene) return;
-    if (scene.trans?.kind === 'cut') {
-      cutScene(scene);
-      return;
-    }
-    const ms = Number(scene.trans?.ms) || S.transMs || 500;
-    const sw = getSwitcher?.();
-    if (S.switcher && sw?.take) {
-      S.previewSceneId = scene.id;
-      sw.setPreviewScene(scenePayload(scene));
-      const prevMs = S.transMs;
-      if (scene.trans?.ms) S.transMs = ms;
-      try { sw.take('mix'); } finally { if (scene.trans?.ms) S.transMs = prevMs; }
+    const runTrans = (kind, ms, opts = null) => {
+      const sw = getSwitcher?.();
+      if (S.switcher && sw?.take) {
+        S.previewSceneId = scene.id;
+        sw.setPreviewScene(scenePayload(scene));
+        sw.take(kind, { ms, opts });
+        render();
+        return;
+      }
+      const prev = S.programSceneId;
+      applyScene(scene, { kind, cut: kind === 'cut', ms, opts });
+      if (prev && prev !== scene.id) S.previewSceneId = prev;
       render();
+    };
+
+    // 1. Override explícito da cena vence o stinger/transição global
+    if (scene.trans && scene.trans.kind) {
+      const tk = ALLOWED_TRANS_KINDS.has(scene.trans.kind) ? scene.trans.kind : 'mix';
+      if (tk === 'cut') {
+        runTrans('cut', 0, null);
+        return;
+      }
+      if (tk === 'stinger') {
+        const stg = window.__castdeck?.stinger;
+        if (stg?.getCfg?.()?.url && stg.trigger) {
+          stg.trigger(() => runTrans('cut', 0, null));
+          return;
+        }
+        runTrans('mix', Number(S.transMs) || 500, S.transOpts || null);
+        return;
+      }
+      const ms = Number(scene.trans.ms) > 0 ? Number(scene.trans.ms) : (Number(S.transMs) || 500);
+      runTrans(tk, ms, scene.trans.opts || S.transOpts || null);
       return;
     }
-    const prev = S.programSceneId;
-    applyScene(scene, { cut: false, ms });
-    if (prev && prev !== scene.id) S.previewSceneId = prev;
-    render();
+
+    // 2. Padrão da mesa: respeita stinger global ou S.transType/S.transMs/S.transOpts
+    const st = S.brand?.stinger;
+    if ((S.transType === 'stinger' || (st?.url && st?.enabled !== false)) && window.__castdeck?.triggerStinger) {
+      if (st?.url && st?.enabled !== false) {
+        window.__castdeck.triggerStinger(() => runTrans('cut', 0, null));
+        return;
+      }
+    }
+    const gKind = S.transType && S.transType !== 'stinger' ? S.transType : 'mix';
+    runTrans(gKind, Number(S.transMs) || 500, S.transOpts || null);
   }
 
   function sceneTransShort(sc) {
     if (!sc?.trans) return '';
     if (sc.trans.kind === 'cut') return t('Corte');
+    if (sc.trans.kind === 'stinger') return 'Stinger';
     const ms = Number(sc.trans.ms) || 500;
-    return ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)}s` : `${ms}ms`;
+    const msTxt = ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)}s` : `${ms}ms`;
+    if (sc.trans.kind && sc.trans.kind !== 'mix') return `${sc.trans.kind} ${msTxt}`;
+    return msTxt;
   }
 
   function setSceneTrans(sc, trans) {
     if (!sc) return;
-    sc.trans = trans ? { kind: trans.kind === 'cut' ? 'cut' : 'mix', ms: Math.max(0, Number(trans.ms) || 0) } : null;
+    if (!trans) {
+      sc.trans = null;
+    } else {
+      const kind = ALLOWED_TRANS_KINDS.has(trans.kind) ? trans.kind : 'mix';
+      const rawO = trans.opts && typeof trans.opts === 'object' ? trans.opts : null;
+      const opts = rawO ? {
+        ...(rawO.dir ? { dir: String(rawO.dir) } : {}),
+        ...(rawO.color ? { color: String(rawO.color) } : {}),
+        ...(rawO.mask ? { mask: String(rawO.mask) } : {}),
+        ...(Number.isFinite(rawO.softness) ? { softness: Math.max(0.01, Math.min(0.5, rawO.softness)) } : {}),
+        ...(typeof rawO.invert === 'boolean' ? { invert: rawO.invert } : {}),
+      } : null;
+      sc.trans = {
+        kind,
+        ms: kind === 'cut' || kind === 'stinger' ? 0 : Math.max(0, Number(trans.ms) || 500),
+        ...(opts ? { opts } : {}),
+      };
+    }
     saveStudio();
     render();
     onChange?.();
@@ -1000,8 +1068,16 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
   function activateSceneCard(i) {
     const sc = list()[i];
     if (!sc) return;
-    if (sc.trans?.kind === 'mix') autoScene(sc);
+    if (sc.trans?.kind && sc.trans.kind !== 'cut') autoScene(sc);
     else cutScene(sc);
+  }
+  function activateById(id, { cut: forceCut = false } = {}) {
+    const sc = list().find((x) => x.id === id);
+    if (!sc) return false;
+    if (forceCut) cutScene(sc);
+    else if (sc.trans?.kind && sc.trans.kind !== 'cut') autoScene(sc);
+    else cutScene(sc);
+    return true;
   }
   function preview(i) { const sc = list()[i]; if (sc) applyScene(sc, { preview: true }); }
 
@@ -1846,7 +1922,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       })] : []),
     ];
     const transSubmenu = SCENE_TRANS_OPTS.map((opt) => {
-      const same = (!opt.val && !sc.trans) || (!!opt.val && !!sc.trans && sc.trans.kind === opt.val.kind && Number(sc.trans.ms || 0) === Number(opt.val.ms || 0));
+      const same = (!opt.val && !sc.trans) || (!!opt.val && !!sc.trans && sc.trans.kind === opt.val.kind && Number(sc.trans.ms || 0) === Number(opt.val.ms || 0) && JSON.stringify(sc.trans.opts || null) === JSON.stringify(opt.val.opts || null));
       return { label: `${same ? '✓ ' : ''}${t(opt.label)}`, run: () => setSceneTrans(sc, opt.val) };
     });
     showCtxMenu(e.clientX, e.clientY, [
@@ -2942,7 +3018,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
             </div>
             <div class="sw-gc-badges">
               ${bindBadgeHtml(`gc.${bn.id}`, { cls: 'sw-bind-gc' })}
-              ${isOn ? `<span class="sw-gc-live">NO AR</span>` : ''}
+              ${isOn ? `<span class="sw-gc-live">${t('NO AR')}</span>` : ''}
               ${isPinned ? `<span class="sw-gc-pin-tag">${t('VINC.')}</span>` : ''}
             </div>
             <div class="sw-gc-acts">
@@ -3292,7 +3368,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
           else cutScene(findById(S.previewSceneId) || sel);
         } else if (act === 'auto') {
           const sw = getSwitcher?.();
-          if (S.switcher && sw?.take) sw.take('mix');
+          if (S.switcher && sw?.take) sw.take();
           else autoScene(findById(S.previewSceneId) || sel);
         } else if (act === 'new') saveNew();
         else if (act === 'sc-undo') undoScene(sel);
@@ -3767,6 +3843,9 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     ensure,
     apply: applyScene,
     cut,
+    cutScene,
+    autoScene,
+    activateById,
     preview,
     saveNew,
     capture,

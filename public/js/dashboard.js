@@ -50,6 +50,14 @@ function showTab(id, { push = true } = {}) {
   if (push && location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
 }
 window.addEventListener('hashchange', () => showTab(tabFromHash(), { push: false }));
+// Listener único no topo (antes ficava dentro de render() e vazava a cada atualização)
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('#tun-expand')) return;
+  tunExpanded = true;
+  tunSlim = false;
+  const slot = $('#tun-slot');
+  if (slot && D.system) slot.innerHTML = tunnelStrip(D.system.tunnel);
+});
 
 // ---------- conexão para convidados (túnel) ----------
 // O endereço do túnel é usado só por dentro do app (o botão "Convidar" monta o link completo).
@@ -423,7 +431,7 @@ function studiosPanel(tun, last, steps) {
                 .map(
                   (r, i) => `<article class="rec-strip-card card">
                     <button class="rec-thumb" type="button" data-play="${i}" title="Assistir" aria-label="Assistir ${esc(r.name)}">
-                      <video muted preload="none" playsinline data-src="${r.url}?v=${Math.round(r.mtime)}-${r.size}#t=2"></video>
+                      <video muted preload="none" playsinline data-src="${esc(r.url)}?v=${Math.round(r.mtime)}-${r.size}#t=2"></video>
                       <span class="rec-play">${icons.play}</span>
                       <span class="rec-strip-badge">${fmtBytes(r.size)}</span>
                     </button>
@@ -470,7 +478,7 @@ function recPanel() {
             .map(
               (r, i) => `<article class="rec-card card${r.recording ? ' is-live' : ''}">
               <button class="rec-thumb" data-play="${i}" title="Assistir" aria-label="Assistir ${esc(r.name)}">
-                <video muted preload="none" playsinline data-src="${r.url}?v=${Math.round(r.mtime)}-${r.size}#t=2"></video>
+                <video muted preload="none" playsinline data-src="${esc(r.url)}?v=${Math.round(r.mtime)}-${r.size}#t=2"></video>
                 <span class="rec-play">${icons.play}</span>
                 ${r.recording ? '<span class="pill live rec-badge"><span class="dot"></span>GRAVANDO</span>' : r.processing ? '<span class="pill warn rec-badge">Finalizando…</span>' : ''}
                 ${/_vertical/.test(r.name) ? '<span class="pill rec-badge rec-badge-r">9:16</span>' : ''}
@@ -603,14 +611,8 @@ function render() {
   $$('.db-tab').forEach((a) => (a.onclick = (e) => { e.preventDefault(); showTab(a.dataset.tab); scrollTo({ top: 0, behavior: 'smooth' }); }));
   $$('[data-goto-tab]').forEach((b) => (b.onclick = () => { showTab(b.dataset.gotoTab); scrollTo({ top: 0, behavior: 'smooth' }); }));
   $('#tun-chip').onclick = () => { showTab('config'); $('#conexao').scrollIntoView({ behavior: 'smooth' }); };
-  // "Detalhes" no chip discreto devolve a faixa completa (até a próxima mudança de estado da conexão)
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest?.('#tun-expand')) return;
-    tunExpanded = true;
-    tunSlim = false;
-    const slot = $('#tun-slot');
-    if (slot && D.system) slot.innerHTML = tunnelStrip(D.system.tunnel);
-  });
+  const clearBtn = $('#studio-search-clear');
+  if (clearBtn) clearBtn.onclick = () => { studioQuery = ''; filterTouched = true; safeRender(); };
 
   $$('[data-step]').forEach(
     (b) =>

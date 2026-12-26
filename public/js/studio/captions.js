@@ -468,6 +468,13 @@ export function createCaptions({ S, comp, getMixer, $, esc, toast, icons, api, s
 
   async function stopEngine() {
     stopAudio();
+    clearInterval(pollT);
+    pollT = null;
+    if (ws) {
+      const old = ws;
+      ws = null;
+      try { old.close(); } catch {}
+    }
     reveal = null;
     partialWords = [];
     partialShown = 0;
@@ -750,7 +757,7 @@ export function createCaptions({ S, comp, getMixer, $, esc, toast, icons, api, s
         paintStatus();
       });
     });
-    on('#cc-retry', 'click', () => enqueueEngine(async () => { if (!cfg().engine) await setCfg({ engine: true }); await startEngine(); }).finally(paintStatus));
+    on('#cc-retry', 'onclick', () => enqueueEngine(async () => { if (!cfg().engine) await setCfg({ engine: true }); await startEngine(); }).finally(paintStatus));
     on('#cc-show', 'onchange', (e) => setCfg({ show: e.target.checked }));
     on('#cc-link', 'onchange', async (e) => {
       if (e.target.checked) linkRetryN = 0;

@@ -11105,12 +11105,6 @@
     "Mettre à l'antenne",
     "Auf Sendung nehmen"
   ],
-  "Colocar no ar ": [
-    "Put on air",
-    "Poner al aire",
-    "Mettre à l'antenne",
-    "Auf Sendung nehmen"
-  ],
   "Colocar no palco": [
     "Put on stage",
     "Poner en el escenario",
@@ -17603,12 +17597,6 @@
     "Échec de la mise à jour :",
     "Aktualisierung fehlgeschlagen:"
   ],
-  "Falha ao atualizar: ": [
-    "Failed to update: ",
-    "Error al actualizar: ",
-    "Échec de la mise à jour : ",
-    "Aktualisierung fehlgeschlagen: "
-  ],
   "Falha ao baixar a atualização.": [
     "Failed to download the update.",
     "Error al descargar la actualización.",
@@ -17693,12 +17681,6 @@
     "Échec de la création du tunnel :",
     "Fehler beim Erstellen des Tunnels:"
   ],
-  "Falha ao criar o túnel: ": [
-    "Failed to create the tunnel:",
-    "Error al crear el túnel:",
-    "Échec de la création du tunnel :",
-    "Fehler beim Erstellen des Tunnels:"
-  ],
   "Falha ao enviar imagem:": [
     "Failed to send image:",
     "Error al enviar la imagen:",
@@ -17777,23 +17759,11 @@
     "Échec de l'installation du dossier :",
     "Ordner konnte nicht installiert werden:"
   ],
-  "Falha ao instalar a pasta: ": [
-    "Failed to install the folder: ",
-    "Error al instalar la carpeta: ",
-    "Échec de l’installation du dossier : ",
-    "Ordner-Installation fehlgeschlagen: "
-  ],
   "Falha ao instalar:": [
     "Failed to install:",
     "Error al instalar:",
     "Échec de l'installation :",
     "Installation fehlgeschlagen:"
-  ],
-  "Falha ao instalar: ": [
-    "Install failed: ",
-    "Error al instalar: ",
-    "Échec de l’installation : ",
-    "Installation fehlgeschlagen: "
   ],
   "Falha ao ler a imagem": [
     "Failed to read image",
@@ -17812,12 +17782,6 @@
     "Error al leer el registro:",
     "Échec de la lecture du journal :",
     "Log konnte nicht gelesen werden:"
-  ],
-  "Falha ao ler o log: ": [
-    "Failed to read the log: ",
-    "Fallo al leer el log: ",
-    "Échec de lecture du journal : ",
-    "Log konnte nicht gelesen werden: "
   ],
   "Falha ao ler o vídeo do estúdio:": [
     "Failed to read the studio video:",
@@ -17849,12 +17813,6 @@
     "Échec du redémarrage :",
     "Neustart fehlgeschlagen:"
   ],
-  "Falha ao reiniciar: ": [
-    "Failed to restart: ",
-    "Fallo al reiniciar: ",
-    "Échec du redémarrage : ",
-    "Neustart fehlgeschlagen: "
-  ],
   "Falha ao renomear clipe no disco:": [
     "Failed to rename clip on disk:",
     "Error al renombrar el clip en el disco:",
@@ -17873,23 +17831,11 @@
     "Échec de l'enregistrement des règles :",
     "Regeln konnten nicht gespeichert werden:"
   ],
-  "Falha ao salvar regras: ": [
-    "Failed to save rules: ",
-    "Error al guardar reglas: ",
-    "Échec de l’enregistrement des règles : ",
-    "Regeln speichern fehlgeschlagen: "
-  ],
   "Falha ao salvar:": [
     "Failed to save:",
     "Error al guardar:",
     "Échec de l'enregistrement :",
     "Speichern fehlgeschlagen:"
-  ],
-  "Falha ao salvar: ": [
-    "Failed to save: ",
-    "Error al guardar: ",
-    "Échec de l’enregistrement : ",
-    "Speichern fehlgeschlagen: "
   ],
   "Falha ao sincronizar status de gravação de partida:": [
     "Failed to sync match recording status:",
@@ -17951,12 +17897,6 @@
     "Échec du diagnostic :",
     "Diagnose fehlgeschlagen:"
   ],
-  "Falha no diagnóstico: ": [
-    "Diagnostics failed: ",
-    "Fallo en el diagnóstico: ",
-    "Échec du diagnostic : ",
-    "Diagnose fehlgeschlagen: "
-  ],
   "Falha no download do YouTube:": [
     "YouTube download failed:",
     "Error en la descarga de YouTube:",
@@ -17974,12 +17914,6 @@
     "Error en la prueba:",
     "Échec du test :",
     "Test fehlgeschlagen:"
-  ],
-  "Falha no teste: ": [
-    "Test failed: ",
-    "Error en la prueba: ",
-    "Échec du test : ",
-    "Test fehlgeschlagen: "
   ],
   "Falha: ": [
     "Failed: ",
@@ -24239,12 +24173,6 @@
     "Rien ne s'est passé :",
     "Nichts ist passiert:"
   ],
-  "Nada aconteceu: ": [
-    "Nothing happened: ",
-    "No pasó nada: ",
-    "Rien ne s’est passé : ",
-    "Nichts passiert: "
-  ],
   "Nada encontrado no catálogo.": [
     "Nothing found in the catalog.",
     "Nada encontrado en el catálogo.",
@@ -24521,12 +24449,6 @@
     "Impossible d'activer :",
     "Konnte nicht aktiviert werden:"
   ],
-  "Não foi possível ativar: ": [
-    "Could not enable: ",
-    "No se pudo activar: ",
-    "Impossible d’activer : ",
-    "Aktivierung nicht möglich: "
-  ],
   "Não foi possível atualizar os links:": [
     "Couldn't update the links:",
     "No se pudieron actualizar los enlaces:",
@@ -24766,12 +24688,6 @@
     "No se pudieron leer los plugins:",
     "Impossible de lire les plugins :",
     "Plugins konnten nicht gelesen werden:"
-  ],
-  "Não foi possível ler os plugins: ": [
-    "Could not read the plugins: ",
-    "No se pudieron leer los plugins: ",
-    "Impossible de lire les plugins : ",
-    "Plugins konnten nicht gelesen werden: "
   ],
   "Não foi possível listar as câmeras agora:": [
     "Couldn't list cameras right now:",
@@ -29536,12 +29452,6 @@
     "El plugin respondió:",
     "Le plugin a répondu :",
     "Plugin antwortete:"
-  ],
-  "Plugin respondeu: ": [
-    "Plugin responded: ",
-    "El plugin respondió: ",
-    "Le plugin a répondu : ",
-    "Plugin hat geantwortet: "
   ],
   "plugin.json inválido: {0}": [
     "invalid plugin.json: {0}",
@@ -40282,5 +40192,869 @@
     "Grabación",
     "Enregistrement",
     "Aufnahme"
+  ],
+  "Cortar para": [
+    "Cut to",
+    "Cortar a",
+    "Couper vers",
+    "Schnitt auf"
+  ],
+  "Dissolver para": [
+    "Dissolve to",
+    "Disolver a",
+    "Fondu vers",
+    "Überblenden auf"
+  ],
+  "Esperar": [
+    "Wait",
+    "Esperar",
+    "Attendre",
+    "Warten"
+  ],
+  "Tocar Pad": [
+    "Play Pad",
+    "Tocar Pad",
+    "Jouer Pad",
+    "Pad abspielen"
+  ],
+  "Silenciar trilha": [
+    "Mute music",
+    "Silenciar música",
+    "Couper la musique",
+    "Musik stummschalten"
+  ],
+  "Ligar trilha": [
+    "Unmute music",
+    "Activar música",
+    "Activer la musique",
+    "Musik einschalten"
+  ],
+  "Sair da Cena Segura": [
+    "Exit Safe Scene",
+    "Salir de Escena Segura",
+    "Quitter Scène sûre",
+    "Sichere Szene beenden"
+  ],
+  "Sem cenas": [
+    "No scenes",
+    "Sin escenas",
+    "Aucune scène",
+    "Keine Szenen"
+  ],
+  "Sem GCs": [
+    "No GCs",
+    "Sin GCs",
+    "Aucun bandeau",
+    "Keine Bauchbinden"
+  ],
+  "Número do botão no Pad": [
+    "Pad button number",
+    "Número de botón del Pad",
+    "Numéro du bouton Pad",
+    "Pad-Tastennummer"
+  ],
+  "Ligar áudio": [
+    "Turn audio on",
+    "Activar audio",
+    "Activer audio",
+    "Audio einschalten"
+  ],
+  "Abertura": [
+    "Opening",
+    "Apertura",
+    "Ouverture",
+    "Intro"
+  ],
+  "Nome da macro (ex.: Abertura)": [
+    "Macro name (e.g., Opening)",
+    "Nombre de la macro (ej.: Apertura)",
+    "Nom de la macro (ex. : Ouverture)",
+    "Makroname (z. B. Intro)"
+  ],
+  "Cor do botão": [
+    "Button color",
+    "Color del botón",
+    "Couleur du bouton",
+    "Tastenfarbe"
+  ],
+  "Nenhum passo ainda. Clique em \"+ Adicionar passo\".": [
+    "No steps yet. Click \"+ Add step\".",
+    "Aún no hay pasos. Pulsa \"+ Agregar paso\".",
+    "Aucune étape. Cliquez sur « + Ajouter une étape ».",
+    "Noch keine Schritte. Klicke auf „+ Schritt hinzufügen“."
+  ],
+  "Cortar para cena": [
+    "Cut to scene",
+    "Cortar a escena",
+    "Couper vers la scène",
+    "Schnitt zur Szene"
+  ],
+  "Dissolver (AUTO) p/ cena": [
+    "Dissolve (AUTO) to scene",
+    "Disolver (AUTO) a escena",
+    "Fondu (AUTO) vers scène",
+    "Überblenden (AUTO) zur Szene"
+  ],
+  "Esperar (ms)": [
+    "Wait (ms)",
+    "Esperar (ms)",
+    "Attendre (ms)",
+    "Warten (ms)"
+  ],
+  "Subir GC": [
+    "Show GC",
+    "Mostrar GC",
+    "Afficher GC",
+    "GC einblenden"
+  ],
+  "Tocar áudio do Pad": [
+    "Play Pad sound",
+    "Tocar audio del Pad",
+    "Jouer son du Pad",
+    "Pad-Sound abspielen"
+  ],
+  "Volume da trilha (%)": [
+    "Music volume (%)",
+    "Volumen de música (%)",
+    "Volume musique (%)",
+    "Musiklautstärke (%)"
+  ],
+  "Silenciar / ligar trilha": [
+    "Mute / unmute music",
+    "Silenciar / activar música",
+    "Couper / activer musique",
+    "Musik stumm / an"
+  ],
+  "Cena Segura": [
+    "Safe Scene",
+    "Escena Segura",
+    "Scène sûre",
+    "Sichere Szene"
+  ],
+  "Cole aqui sua pauta ou roteiro...": [
+    "Paste your script or rundown here...",
+    "Pega aquí tu guion o pauta...",
+    "Collez votre script ou conducteur ici...",
+    "Skript oder Ablaufplan hier einfügen..."
+  ],
+  "Permita pop-ups para abrir o Teleprompter em janela separada.": [
+    "Allow pop-ups to open the Teleprompter in a separate window.",
+    "Permite ventanas emergentes para abrir el Teleprompter.",
+    "Autorisez les pop-ups pour ouvrir le prompteur.",
+    "Pop-ups erlauben, um den Teleprompter zu öffnen."
+  ],
+  "Escreva ou cole aqui o roteiro da transmissão…": [
+    "Write or paste your broadcast script here…",
+    "Escribe o pega aquí el guion de la transmisión…",
+    "Écrivez ou collez le script ici…",
+    "Skript der Sendung hier eingeben…"
+  ],
+  "Espelhar (vidro)": [
+    "Mirror (glass)",
+    "Espejar (vidrio)",
+    "Miroir (vitre)",
+    "Spiegeln (Glas)"
+  ],
+  "Teleprompter — CastDeck": [
+    "Teleprompter — CastDeck",
+    "Teleprompter — CastDeck",
+    "Prompteur — CastDeck",
+    "Teleprompter — CastDeck"
+  ],
+  "Play (Espaço)": [
+    "Play (Space)",
+    "Play (Espacio)",
+    "Lecture (Espace)",
+    "Start (Leertaste)"
+  ],
+  "Pausar (Espaço)": [
+    "Pause (Space)",
+    "Pausar (Espacio)",
+    "Pause (Espace)",
+    "Pause (Leertaste)"
+  ],
+  "Espelhar": [
+    "Mirror",
+    "Espejar",
+    "Miroir",
+    "Spiegeln"
+  ],
+  "cena": [
+    "scene",
+    "escena",
+    "scène",
+    "Szene"
+  ],
+  "cenas": [
+    "scenes",
+    "escenas",
+    "scènes",
+    "Szenen"
+  ],
+  "GCs": [
+    "GCs",
+    "GCs",
+    "GCs",
+    "GCs"
+  ],
+  "Aplicar template": [
+    "Apply template",
+    "Aplicar plantilla",
+    "Appliquer le modèle",
+    "Vorlage anwenden"
+  ],
+  "As cenas e GCs iniciais do modelo serão adicionados ao estúdio.": [
+    "The template starter scenes and GCs will be added to the studio.",
+    "Las escenas y GCs iniciales se añadirán al estudio.",
+    "Les scènes et bandeaux initiaux seront ajoutés au studio.",
+    "Die Vorlagenszenen und Bauchbinden werden hinzugefügt."
+  ],
+  "Template aplicado": [
+    "Template applied",
+    "Plantilla aplicada",
+    "Modèle appliqué",
+    "Vorlage angewendet"
+  ],
+  "Aplique um modelo pronto com cenas, cor e GCs iniciais em 1 clique. Suas câmeras e fontes continuam intactas.": [
+    "Apply a ready template with scenes, color, and starter GCs in 1 click. Your cameras and sources stay untouched.",
+    "Aplica una plantilla con escenas, color y GCs en 1 clic. Tus cámaras y fuentes quedan intactas.",
+    "Appliquez un modèle avec scènes, couleur et bandeaux en 1 clic. Vos caméras restent intactes.",
+    "Wende eine Vorlage mit Szenen, Farbe und Bauchbinden per Klick an. Kameras und Quellen bleiben erhalten."
+  ],
+  "Podcast 2 pessoas": [
+    "2-Person Podcast",
+    "Podcast 2 personas",
+    "Podcast 2 personnes",
+    "Podcast (2 Personen)"
+  ],
+  "Cenas de abertura, plano aberto lado a lado, câmera individual e intervalo.": [
+    "Opening, side-by-side wide shot, solo cameras, and break scenes.",
+    "Apertura, plano abierto lado a lado, cámaras solas y pausa.",
+    "Ouverture, plan large côte à côte, caméras solo et pause.",
+    "Intro, Zweieransicht, Solokameras und Pause."
+  ],
+  "Jornal / Noticiário": [
+    "News / Broadcast",
+    "Noticiero / Jornal",
+    "Journal TV",
+    "Nachrichten / News"
+  ],
+  "Âncora, bancada com repórter, tela dividida e GCs de manchete.": [
+    "Anchor, reporter split screen, and headline lower thirds.",
+    "Presentador, pantalla dividida con reportero y titulares.",
+    "Présentateur, écran partagé avec reporter et bandeaux.",
+    "Moderator, Split-Screen mit Reporter und Schlagzeilen."
+  ],
+  "Igreja / Culto": [
+    "Church / Service",
+    "Iglesia / Culto",
+    "Église / Culte",
+    "Kirche / Gottesdienst"
+  ],
+  "Câmera principal, púlpito + projeção de letra, banda e aviso final.": [
+    "Main camera, pulpit + lyrics projection, band, and closing.",
+    "Cámara principal, púlpito + letra, banda y cierre.",
+    "Caméra principale, pupitre + paroles, groupe et clôture.",
+    "Hauptkamera, Kanzel + Liedtext, Band und Abschluss."
+  ],
+  "Live Solo / Game": [
+    "Solo Live / Gaming",
+    "Directo Solo / Game",
+    "Live Solo / Gaming",
+    "Solo-Live / Gaming"
+  ],
+  "Tela do jogo com câmera em canto (PiP), conversa em tela cheia e já volto.": [
+    "Game screen + webcam PiP, full-screen chat, and BRB.",
+    "Juego + cámara PiP, charla en pantalla completa y ya vuelvo.",
+    "Jeu + webcam PiP, discussion plein écran et pause.",
+    "Spiel + Webcam-PiP, Vollbild-Chat und Gleich zurück."
+  ],
+  "Esporte + VAR": [
+    "Sports + VAR",
+    "Deportes + VAR",
+    "Sport + VAR",
+    "Sport + VAR"
+  ],
+  "Câmera principal, cabine de narração, câmera tática e replay.": [
+    "Main camera, commentary booth, tactical cam, and replay.",
+    "Cámara principal, cabina, cámara táctica y repetición.",
+    "Caméra principale, cabine, caméra tactique et ralenti.",
+    "Hauptkamera, Kommentar, Taktikkamera und Replay."
+  ],
+  "Entrevista Vertical 9:16": [
+    "Vertical Interview 9:16",
+    "Entrevista Vertical 9:16",
+    "Interview Verticale 9:16",
+    "Vertikal-Interview 9:16"
+  ],
+  "Ideal para Reels, TikTok e YouTube Shorts com apresentador e convidado.": [
+    "Ideal for Reels, TikTok, and YouTube Shorts with host and guest.",
+    "Ideal para Reels, TikTok y YouTube Shorts con presentador e invitado.",
+    "Idéal pour Reels, TikTok et YouTube Shorts avec hôte et invité.",
+    "Ideal für Reels, TikTok und YouTube Shorts mit Host und Gast."
+  ],
+  "FPS (60s)": [
+    "FPS (60s)",
+    "FPS (60s)",
+    "FPS (60s)",
+    "FPS (60s)"
+  ],
+  "Bitrate (60s)": [
+    "Bitrate (60s)",
+    "Bitrate (60s)",
+    "Débit (60s)",
+    "Bitrate (60s)"
+  ],
+  "PROBLEMA": [
+    "ISSUE",
+    "PROBLEMA",
+    "PROBLÈME",
+    "PROBLEM"
+  ],
+  "● DIRETOR FALANDO": [
+    "● DIRECTOR SPEAKING",
+    "● DIRECTOR HABLANDO",
+    "● RÉALISATEUR PARLE",
+    "● REGIE SPRICHT"
+  ],
+  "Diretor falando…": [
+    "Director speaking…",
+    "Director hablando…",
+    "Réalisateur parle…",
+    "Regie spricht…"
+  ],
+  "Microfone desconectado.": [
+    "Microphone disconnected.",
+    "Micrófono desconectado.",
+    "Microphone déconnecté.",
+    "Mikrofon getrennt."
+  ],
+  "ANTES DE ENTRAR": [
+    "BEFORE JOINING",
+    "ANTES DE ENTRAR",
+    "AVANT D’ENTRER",
+    "VOR DEM BEITRITT"
+  ],
+  "Como você quer aparecer?": [
+    "How would you like to appear?",
+    "¿Cómo quieres aparecer?",
+    "Comment voulez-vous apparaître ?",
+    "Wie möchtest du erscheinen?"
+  ],
+  "Entrar no intercom": [
+    "Join intercom",
+    "Entrar al intercom",
+    "Rejoindre l’intercom",
+    "Intercom beitreten"
+  ],
+  "FALANDO…": [
+    "SPEAKING…",
+    "HABLANDO…",
+    "EN PAROLE…",
+    "SPRICHT…"
+  ],
+  "Aguarde alguns segundos antes de chamar novamente.": [
+    "Wait a few seconds before calling again.",
+    "Espera unos segundos antes de volver a llamar.",
+    "Attendez quelques secondes avant de rappeler.",
+    "Bitte kurz warten, bevor du erneut rufst."
+  ],
+  "Aviso enviado ao diretor!": [
+    "Director notified!",
+    "¡Aviso enviado al director!",
+    "Réalisateur averti !",
+    "Regie benachrichtigt!"
+  ],
+  "🎧 Ouvir minha voz (teste)": [
+    "🎧 Hear my voice (test)",
+    "🎧 Escuchar mi voz (prueba)",
+    "🎧 Écouter ma voix (test)",
+    "🎧 Eigene Stimme hören (Test)"
+  ],
+  "⏹ Parar teste de voz": [
+    "⏹ Stop voice test",
+    "⏹ Detener prueba de voz",
+    "⏹ Arrêter le test vocal",
+    "⏹ Stimmtest stoppen"
+  ],
+  "✨ Nivelar": [
+    "✨ Level",
+    "✨ Nivelar",
+    "✨ Nivel",
+    "✨ Pegeln"
+  ],
+  "Nivelar voz (1 clique): corta graves (85 Hz) + presença + compressor suave + limitador −1 dBFS": [
+    "Level voice (1 click): high-pass (85 Hz) + presence + soft compressor + −1 dBFS limiter",
+    "Nivelar voz (1 clic): filtro graves (85 Hz) + presencia + compresor + limitador −1 dBFS",
+    "Égaliser voix (1 clic) : passe-haut (85 Hz) + présence + compresseur + limiteur −1 dBFS",
+    "Stimme pegeln (1 Klick): Hochpass (85 Hz) + Präsenz + Kompressor + −1 dBFS Limiter"
+  ],
+  "VÍDEO DO PÚBLICO": [
+    "VIEWER VIDEO",
+    "VIDEO DEL PÚBLICO",
+    "VIDÉO DU PUBLIC",
+    "ZUSCHAUER-VIDEO"
+  ],
+  "FIGURINHA DO PÚBLICO": [
+    "VIEWER STICKER",
+    "STICKER DEL PÚBLICO",
+    "STICKER DU PUBLIC",
+    "ZUSCHAUER-STICKER"
+  ],
+  "IMAGEM DO PÚBLICO": [
+    "VIEWER IMAGE",
+    "IMAGEN DEL PÚBLICO",
+    "IMAGE DU PUBLIC",
+    "ZUSCHAUER-BILD"
+  ],
+  "Carregando vídeo…": [
+    "Loading video…",
+    "Cargando video…",
+    "Chargement vidéo…",
+    "Video wird geladen…"
+  ],
+  "Carregando imagem…": [
+    "Loading image…",
+    "Cargando imagen…",
+    "Chargement image…",
+    "Bild wird geladen…"
+  ],
+  "VÍDEO NO AR": [
+    "VIDEO ON AIR",
+    "VIDEO AL AIRE",
+    "VIDÉO À L’ANTENNE",
+    "VIDEO LIVE"
+  ],
+  "A forma mais rápida é colar a chave de transmissão. Ela fica salva só neste aparelho. Conectar a conta é opcional.": [
+    "The fastest way is to paste the stream key. It stays saved only on this device. Connecting an account is optional.",
+    "La forma más rápida es pegar la clave de transmisión. Se guarda solo en este dispositivo. Conectar la cuenta es opcional.",
+    "Le plus rapide est de coller la clé de flux. Elle reste sur cet appareil. Connecter le compte est optionnel.",
+    "Am schnellsten ist das Einfügen des Stream-Schlüssels. Er bleibt nur auf diesem Gerät gespeichert."
+  ],
+  "Deixe como está para manter a chave salva": [
+    "Leave as-is to keep the saved key",
+    "Déjalo así para mantener la clave guardada",
+    "Laissez tel quel pour conserver la clé",
+    "So lassen, um den Schlüssel zu behalten"
+  ],
+  "Cole aqui a chave da live": [
+    "Paste your stream key here",
+    "Pega aquí la clave del directo",
+    "Collez ici la clé de diffusion",
+    "Stream-Schlüssel hier einfügen"
+  ],
+  "Prefere entrar com a conta? (opcional)": [
+    "Prefer to sign in with your account? (optional)",
+    "¿Prefieres iniciar sesión con tu cuenta? (opcional)",
+    "Préférez-vous connecter votre compte ? (optionnel)",
+    "Lieber mit Konto anmelden? (optional)"
+  ],
+  "Você autoriza no site da plataforma; o CastDeck não vê sua senha.": [
+    "You authorize on the platform site; CastDeck never sees your password.",
+    "Autorizas en el sitio de la plataforma; CastDeck no ve tu contraseña.",
+    "Vous autorisez sur le site de la plateforme ; CastDeck ne voit pas votre mot de passe.",
+    "Du autorisierst auf der Plattform; CastDeck sieht dein Passwort nie."
+  ],
+  "Plugins rodam em processo separado; ações sensíveis ficam no log de auditoria.": [
+    "Plugins run in a separate process; sensitive actions are recorded in the audit log.",
+    "Los plugins corren en un proceso separado; las acciones sensibles quedan en el registro de auditoría.",
+    "Les plugins tournent dans un processus séparé ; les actions sensibles sont journalisées.",
+    "Plugins laufen in einem eigenen Prozess; sensible Aktionen werden protokolliert."
+  ],
+  "instalado": [
+    "installed",
+    "instalado",
+    "installé",
+    "installiert"
+  ],
+  "Stinger de transição": [
+    "Transition stinger",
+    "Stinger de transición",
+    "Stinger de transition",
+    "Übergangs-Stinger"
+  ],
+  "Ativo nas transições": [
+    "Active on transitions",
+    "Activo en las transiciones",
+    "Actif sur les transitions",
+    "Bei Übergängen aktiv"
+  ],
+  "Envie um vídeo WebM/MOV com transparência ou PNG/GIF animado. O áudio do vídeo entra direto no mixer (PGM e gravação).": [
+    "Upload a WebM/MOV video with transparency or an animated PNG/GIF. Video audio routes straight into the mixer (PGM and recording).",
+    "Sube un video WebM/MOV con transparencia o un PNG/GIF animado. El audio del video entra directo al mezclador (PGM y grabación).",
+    "Importez une vidéo WebM/MOV avec transparence ou un PNG/GIF animé. L’audio vidéo passe directement dans le mixeur (PGM et enregistrement).",
+    "Lade ein WebM/MOV-Video mit Transparenz oder ein animiertes PNG/GIF hoch. Der Videoton geht direkt in den Mixer (PGM und Aufnahme)."
+  ],
+  "Nenhum arquivo selecionado": [
+    "No file selected",
+    "Ningún archivo seleccionado",
+    "Aucun fichier sélectionné",
+    "Keine Datei ausgewählt"
+  ],
+  "Escolher arquivo…": [
+    "Choose file…",
+    "Elegir archivo…",
+    "Choisir un fichier…",
+    "Datei wählen…"
+  ],
+  "Ponto de corte (ms)": [
+    "Cut point (ms)",
+    "Punto de corte (ms)",
+    "Point de coupe (ms)",
+    "Schnittpunkt (ms)"
+  ],
+  "Duração total (ms)": [
+    "Total duration (ms)",
+    "Duración total (ms)",
+    "Durée totale (ms)",
+    "Gesamtdauer (ms)"
+  ],
+  "Volume (%)": [
+    "Volume (%)",
+    "Volumen (%)",
+    "Volume (%)",
+    "Lautstärke (%)"
+  ],
+  "Remover stinger": [
+    "Remove stinger",
+    "Quitar stinger",
+    "Supprimer le stinger",
+    "Stinger entfernen"
+  ],
+  "Testar no ar": [
+    "Test on air",
+    "Probar al aire",
+    "Tester à l’antenne",
+    "On-Air testen"
+  ],
+  "Arquivo muito grande (máx. 50 MB).": [
+    "File too large (max 50 MB).",
+    "Archivo demasiado grande (máx. 50 MB).",
+    "Fichier trop volumineux (max 50 Mo).",
+    "Datei zu groß (max. 50 MB)."
+  ],
+  "Stinger enviado! Clique em Salvar para aplicar.": [
+    "Stinger uploaded! Click Save to apply.",
+    "¡Stinger subido! Haz clic en Guardar para aplicar.",
+    "Stinger envoyé ! Cliquez sur Enregistrer pour appliquer.",
+    "Stinger hochgeladen! Zum Anwenden auf Speichern klicken."
+  ],
+  "Falha ao enviar stinger:": [
+    "Failed to upload stinger:",
+    "Error al subir stinger:",
+    "Échec de l’envoi du stinger :",
+    "Stinger-Upload fehlgeschlagen:"
+  ],
+  "Stinger removido.": [
+    "Stinger removed.",
+    "Stinger eliminado.",
+    "Stinger supprimé.",
+    "Stinger entfernt."
+  ],
+  "Stinger salvo!": [
+    "Stinger saved!",
+    "¡Stinger guardado!",
+    "Stinger enregistré !",
+    "Stinger gespeichert!"
+  ],
+  "Expandir cenas (F1–F6)": [
+    "Expand scenes (F1–F6)",
+    "Expandir escenas (F1–F6)",
+    "Déplier les scènes (F1–F6)",
+    "Szenen ausklappen (F1–F6)"
+  ],
+  "Recolher cenas (F1–F6)": [
+    "Collapse scenes (F1–F6)",
+    "Contraer escenas (F1–F6)",
+    "Replier les scènes (F1–F6)",
+    "Szenen einklappen (F1–F6)"
+  ],
+  "Clique: transição · Shift+clique: corte seco": [
+    "Click: transition · Shift+click: hard cut",
+    "Clic: transición · Mayús+clic: corte directo",
+    "Clic : transition · Maj+clic : coupe directe",
+    "Klick: Übergang · Umschalt+Klick: harter Schnitt"
+  ],
+  "Tipo de transição": [
+    "Transition type",
+    "Tipo de transición",
+    "Type de transition",
+    "Übergangstyp"
+  ],
+  "Opções da transição": [
+    "Transition options",
+    "Opciones de transición",
+    "Options de transition",
+    "Übergangsoptionen"
+  ],
+  "Empurrar (Swipe)": [
+    "Swipe",
+    "Barrido (Swipe)",
+    "Balayage (Swipe)",
+    "Wischen (Swipe)"
+  ],
+  "Deslizar juntas (Slide)": [
+    "Slide",
+    "Deslizar (Slide)",
+    "Glisser (Slide)",
+    "Schieben (Slide)"
+  ],
+  "Máscara Luma": [
+    "Luma Wipe",
+    "Cortinilla Luma",
+    "Volet Luma",
+    "Luma-Wipe"
+  ],
+  "Fade para cor": [
+    "Fade to Color",
+    "Fundido a color",
+    "Fondu vers couleur",
+    "Zu Farbe ausblenden"
+  ],
+  "Stinger": [
+    "Stinger",
+    "Stinger",
+    "Stinger",
+    "Stinger"
+  ],
+  "Swipe": [
+    "Swipe",
+    "Swipe",
+    "Swipe",
+    "Swipe"
+  ],
+  "Slide": [
+    "Slide",
+    "Slide",
+    "Slide",
+    "Slide"
+  ],
+  "Luma": [
+    "Luma",
+    "Luma",
+    "Luma",
+    "Luma"
+  ],
+  "Direção": [
+    "Direction",
+    "Dirección",
+    "Direction",
+    "Richtung"
+  ],
+  "Cima": [
+    "Up",
+    "Arriba",
+    "Haut",
+    "Oben"
+  ],
+  "Máscara": [
+    "Mask",
+    "Máscara",
+    "Masque",
+    "Maske"
+  ],
+  "Inverter máscara": [
+    "Invert mask",
+    "Invertir máscara",
+    "Inverser le masque",
+    "Maske invertieren"
+  ],
+  "Modo do ponto de corte": [
+    "Transition point type",
+    "Tipo de punto de corte",
+    "Type de point de coupe",
+    "Übergangspunkt-Typ"
+  ],
+  "Tempo (ms)": [
+    "Time (ms)",
+    "Tiempo (ms)",
+    "Temps (ms)",
+    "Zeit (ms)"
+  ],
+  "Número do frame": [
+    "Frame number",
+    "Número de fotograma",
+    "Numéro d’image",
+    "Frame-Nummer"
+  ],
+  "FPS do vídeo": [
+    "Video FPS",
+    "FPS del vídeo",
+    "FPS de la vidéo",
+    "Video-FPS"
+  ],
+  "Áudio da transição": [
+    "Audio fade style",
+    "Estilo de audio",
+    "Style de fondu audio",
+    "Audio-Überblendung"
+  ],
+  "Fade out → Fade in": [
+    "Fade out → Fade in",
+    "Fundido salida → entrada",
+    "Fondu sortie → entrée",
+    "Ausblenden → Einblenden"
+  ],
+  "Crossfade": [
+    "Crossfade",
+    "Fundido cruzado",
+    "Fondu enchaîné",
+    "Überblenden"
+  ],
+  "Track Matte": [
+    "Track Matte",
+    "Track Matte",
+    "Track Matte",
+    "Track Matte"
+  ],
+  "Arquivo separado": [
+    "Separate file",
+    "Archivo separado",
+    "Fichier séparé",
+    "Separate Datei"
+  ],
+  "Escolher máscara…": [
+    "Choose matte…",
+    "Elegir máscara…",
+    "Choisir le masque…",
+    "Matte wählen…"
+  ],
+  "Nenhuma máscara": [
+    "No matte selected",
+    "Sin máscara",
+    "Aucun masque",
+    "Kein Matte"
+  ],
+  "Máscara enviada!": [
+    "Matte uploaded!",
+    "¡Máscara enviada!",
+    "Masque envoyé !",
+    "Matte hochgeladen!"
+  ],
+  "Stinger do Replay": [
+    "Replay Stinger",
+    "Stinger de Replay",
+    "Stinger de Replay",
+    "Replay-Stinger"
+  ],
+  "Stinger do Replay enviado!": [
+    "Replay stinger uploaded!",
+    "¡Stinger de Replay enviado!",
+    "Stinger de Replay envoyé !",
+    "Replay-Stinger hochgeladen!"
+  ],
+  "Mesmo do estúdio": [
+    "Same as studio",
+    "Igual que el estudio",
+    "Identique au studio",
+    "Wie Studio"
+  ],
+  "Painéis padrão": [
+    "Built-in panels",
+    "Paneles integrados",
+    "Panneaux intégrés",
+    "Integrierte Blenden"
+  ],
+  "Na entrada": [
+    "On enter",
+    "Al entrar",
+    "À l’entrée",
+    "Beim Eingang"
+  ],
+  "Na saída": [
+    "On exit",
+    "Al salir",
+    "À la sortie",
+    "Beim Ausgang"
+  ],
+  "Duração padrão (ms)": [
+    "Default duration (ms)",
+    "Duración predeterminada (ms)",
+    "Durée par défaut (ms)",
+    "Standarddauer (ms)"
+  ],
+  "Vídeo do stinger não está pronto; aplicando transição alternativa.": [
+    "Stinger video is not ready; using fallback transition.",
+    "El vídeo del stinger no está listo; usando transición alternativa.",
+    "La vidéo du stinger n’est pas prête ; transition de secours utilisée.",
+    "Stinger-Video nicht bereit; Ausweichübergang wird verwendet."
+  ],
+  "Envie um vídeo WebM/MOV com transparência, MP4 + Track Matte ou PNG/GIF animado. O áudio do stinger entra direto no mixer.": [
+    "Upload a WebM/MOV with alpha, MP4 + Track Matte, or animated PNG/GIF. Stinger audio goes directly into the mixer.",
+    "Sube un WebM/MOV con transparencia, MP4 + Track Matte o PNG/GIF animado. El audio del stinger entra directo al mezclador.",
+    "Envoyez un WebM/MOV avec alpha, MP4 + Track Matte ou PNG/GIF animé. L’audio entre directement dans le mixeur.",
+    "WebM/MOV mit Alpha, MP4 + Track Matte oder animiertes PNG/GIF hochladen. Audio geht direkt in den Mixer."
+  ],
+  "Cross-dissolve padrão. Escolha Swipe, Slide, Luma, Cor ou Stinger para opções extras.": [
+    "Default cross-dissolve. Pick Swipe, Slide, Luma, Color or Stinger for extra options.",
+    "Fundido cruzado estándar. Elige Swipe, Slide, Luma, Color o Stinger para más opciones.",
+    "Fondu enchaîné standard. Choisissez Swipe, Slide, Luma, Couleur ou Stinger pour plus d’options.",
+    "Standard-Überblendung. Wähle Swipe, Slide, Luma, Farbe oder Stinger für weitere Optionen."
+  ],
+  "Círculo": [
+    "Circle",
+    "Círculo",
+    "Cercle",
+    "Kreis"
+  ],
+  "Íris": [
+    "Iris",
+    "Iris",
+    "Iris",
+    "Iris"
+  ],
+  "Barras H": [
+    "Horizontal Bars",
+    "Barras H",
+    "Barres H",
+    "Balken H"
+  ],
+  "Barras V": [
+    "Vertical Bars",
+    "Barras V",
+    "Barres V",
+    "Balken V"
+  ],
+  "Diagonal": [
+    "Diagonal",
+    "Diagonal",
+    "Diagonale",
+    "Diagonal"
+  ],
+  "Veneziana": [
+    "Blinds",
+    "Persiana",
+    "Stores",
+    "Jalousie"
+  ],
+  "Luma Círculo": [
+    "Luma Circle",
+    "Luma Círculo",
+    "Luma Cercle",
+    "Luma Kreis"
+  ],
+  "Luma Relógio": [
+    "Luma Clock",
+    "Luma Reloj",
+    "Luma Horloge",
+    "Luma Uhr"
+  ],
+  "Swipe ←": [
+    "Swipe ←",
+    "Swipe ←",
+    "Swipe ←",
+    "Swipe ←"
+  ],
+  "Swipe →": [
+    "Swipe →",
+    "Swipe →",
+    "Swipe →",
+    "Swipe →"
+  ],
+  "Slide ←": [
+    "Slide ←",
+    "Slide ←",
+    "Slide ←",
+    "Slide ←"
   ]
 }

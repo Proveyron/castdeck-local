@@ -291,7 +291,7 @@ export function createAutoVoice({ S, comp, mixer, switcher, $, toast, setSolo, o
     const g = active ? 10 ** (DUCK_DB[duckLvl] / 20) : 1;
     const at = mixer.ctx.currentTime;
     for (const src of mixer.sources.values()) {
-      if (src.muted || !isDuckChannel(S, src)) continue;
+      if ((active && src.muted) || !isDuckChannel(S, src)) continue;
       src.pre?.gain?.cancelScheduledValues(at);
       src.pre.gain.setTargetAtTime(g, at, active ? 0.06 : 0.45); // ataque rápido, volta suave
     }
@@ -351,16 +351,21 @@ export function createAutoVoice({ S, comp, mixer, switcher, $, toast, setSolo, o
         cv.height = MV_H;
         motion.set(s.id, (m = { cv, ctx: cv.getContext('2d', { willReadFrequently: true }), prev: null, score: 0 }));
       }
-      m.ctx.drawImage(s.el, 0, 0, MV_W, MV_H);
-      const d = m.ctx.getImageData(0, 0, MV_W, MV_H).data;
-      const g = new Uint8Array(MV_W * MV_H);
-      let diff = 0;
-      for (let i = 0, j = 0; j < g.length; i += 4, j++) {
-        g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
-        if (m.prev) diff += Math.abs(g[j] - m.prev[j]);
+      try {
+        m.ctx.drawImage(s.el, 0, 0, MV_W, MV_H);
+        const d = m.ctx.getImageData(0, 0, MV_W, MV_H).data;
+        const g = new Uint8Array(MV_W * MV_H);
+        let diff = 0;
+        for (let i = 0, j = 0; j < g.length; i += 4, j++) {
+          g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+          if (m.prev) diff += Math.abs(g[j] - m.prev[j]);
+        }
+        if (m.prev) m.score = m.score * 0.6 + (diff / g.length) * 0.4;
+        m.prev = g;
+      } catch {
+        motion.delete(s.id);
+        continue;
       }
-      if (m.prev) m.score = m.score * 0.6 + (diff / g.length) * 0.4;
-      m.prev = g;
     }
     for (const id of motion.keys()) if (!S.sources.has(id)) motion.delete(id);
   }

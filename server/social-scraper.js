@@ -260,10 +260,10 @@ function killTree(p) {
   try {
     if (IS_WIN && p.pid) spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 });
     else {
-      if (p.pid) try { spawnSync('pkill', ['-KILL', '-P', String(p.pid)], { stdio: 'ignore', timeout: 3000 }); } catch {}
+      if (p.pid) try { spawnSync('pkill', ['-KILL', '-P', String(p.pid)], { stdio: 'ignore', timeout: 3000 }); } catch { }
       p.kill('SIGKILL');
     }
-  } catch {}
+  } catch { }
 }
 
 export function extractYoutubeVideoId(input = '') {
@@ -581,7 +581,7 @@ class TwitchChatClient extends EventEmitter {
       for (const line of lines) {
         if (!line) continue;
         if (line.startsWith('PING')) {
-          try { ws.send('PONG :tmi.twitch.tv'); } catch {}
+          try { ws.send('PONG :tmi.twitch.tv'); } catch { }
           continue;
         }
         if (line.includes(' PRIVMSG ')) {
@@ -634,7 +634,7 @@ class TwitchChatClient extends EventEmitter {
     replacements.sort((a, b) => b.start - a.start);
     let res = text;
     for (const rep of replacements) {
-      const emoteName = res.slice(rep.start, rep.end + 1);
+      const emoteName = res.slice(rep.start, rep.end + 1).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const imgHtml = `<img class="emoji twitch-emote" src="https://static-cdn.jtvnw.net/emoticons/v2/${rep.emoteId}/default/dark/1.0" alt="${emoteName}" referrerpolicy="no-referrer">`;
       res = res.slice(0, rep.start) + imgHtml + res.slice(rep.end + 1);
     }
@@ -701,7 +701,7 @@ class TwitchChatClient extends EventEmitter {
     this.closed = true;
     clearTimeout(this.timer);
     if (this.ws) {
-      try { this.ws.close(); } catch {}
+      try { this.ws.close(); } catch { }
       this.ws = null;
     }
     this.status = 'idle';
@@ -726,6 +726,7 @@ export class SocialHub extends EventEmitter {
     this.queue = [];
     this.history = [];
     this.autoSequence = false;
+    this.autoSuperChat = true;
     this.autoDur = 8;
   }
 
@@ -738,7 +739,7 @@ export class SocialHub extends EventEmitter {
 
   handleClient(ws) {
     this.clients.add(ws);
-    ws.on('error', () => {});
+    ws.on('error', () => { });
     ws.on('close', () => this.clients.delete(ws));
     ws.on('message', (raw) => {
       try {
@@ -751,6 +752,7 @@ export class SocialHub extends EventEmitter {
             queue: this.queue,
             history: this.history,
             autoSequence: this.autoSequence,
+            autoSuperChat: this.autoSuperChat,
             autoDur: this.autoDur,
           }));
         } else if (msg.type === 'feature') {
@@ -781,7 +783,7 @@ export class SocialHub extends EventEmitter {
         } else if (msg.type === 'clear-all') {
           this.clearAllMessages();
         }
-      } catch {}
+      } catch { }
     });
 
     // Envia estado inicial ao conectar
@@ -792,6 +794,7 @@ export class SocialHub extends EventEmitter {
       queue: this.queue,
       history: this.history,
       autoSequence: this.autoSequence,
+      autoSuperChat: this.autoSuperChat,
       autoDur: this.autoDur,
     }));
   }
@@ -800,7 +803,7 @@ export class SocialHub extends EventEmitter {
     const data = JSON.stringify(msg);
     for (const ws of this.clients) {
       if (ws.readyState === WebSocket.OPEN) {
-        try { ws.send(data); } catch {}
+        try { ws.send(data); } catch { }
       }
     }
   }
@@ -830,13 +833,15 @@ export class SocialHub extends EventEmitter {
     this.broadcast({ type: 'queue-update', queue: [] });
   }
 
-  setAutoConfig({ autoSequence, autoDur }) {
+  setAutoConfig({ autoSequence, autoDur, autoSuperChat }) {
     if (typeof autoSequence === 'boolean') this.autoSequence = autoSequence;
     if (typeof autoDur === 'number') this.autoDur = Math.max(2, Math.min(60, autoDur));
+    if (typeof autoSuperChat === 'boolean') this.autoSuperChat = autoSuperChat;
     this.broadcast({
       type: 'auto-config',
       autoSequence: this.autoSequence,
       autoDur: this.autoDur,
+      autoSuperChat: this.autoSuperChat,
     });
   }
 
@@ -957,7 +962,7 @@ export class SocialHub extends EventEmitter {
         clearInterval(source._retryTimer);
         source._retryTimer = null;
         await this.openDomSource(source);
-      } catch {}
+      } catch { }
     }, 60000);
     this.broadcast({ type: 'sources', sources: this.listSources() });
   }
@@ -1054,7 +1059,7 @@ export class SocialHub extends EventEmitter {
         reject(tail ? new Error(`${e.message} — ${tail}`) : e);
       };
       const t = setTimeout(() => fail(new Error('O navegador não respondeu ao iniciar o chat.')), 12000);
-      proc.stderr.on('error', () => {});
+      proc.stderr.on('error', () => { });
       proc.stderr.on('data', (chunk) => {
         if (done) return;
         buf = (buf + chunk.toString()).slice(-4000);
@@ -1104,7 +1109,7 @@ export class SocialHub extends EventEmitter {
             this.recordMessage(data);
             this.emit('message', data);
             this.broadcast({ type: 'chat', message: data, sourceCount: source?.count });
-          } catch {}
+          } catch { }
         } else if (msg.method === 'Runtime.bindingCalled' && msg.params?.name === '__castdeck_social_status') {
           try {
             const info = JSON.parse(msg.params.payload);
@@ -1128,9 +1133,9 @@ export class SocialHub extends EventEmitter {
                 this.broadcast({ type: 'sources', sources: this.listSources() });
               }
             }
-          } catch {}
+          } catch { }
         }
-      } catch {}
+      } catch { }
     });
     ws.on('close', () => {
       if (this.ws === ws) this.ws = null;
@@ -1282,15 +1287,15 @@ export class SocialHub extends EventEmitter {
 
     if (s.type === 'youtube') {
       if (s.targetId && this.ws && this.ws.readyState === WebSocket.OPEN) {
-        try { await this.sendCdp('Target.closeTarget', { targetId: s.targetId }); } catch {}
+        try { await this.sendCdp('Target.closeTarget', { targetId: s.targetId }); } catch { }
       }
-      // Se não sobrou nenhum YouTube, fecha o navegador para liberar memória
-      const hasYt = Array.from(this.sources.values()).some((x) => x.type === 'youtube');
-      if (!hasYt) this.closeBrowser();
+      // Se não sobrou nenhum chat por navegador (YouTube/Kick/TikTok), fecha o navegador para liberar memória
+      const stillBrowser = Array.from(this.sources.values()).some((x) => x.type === 'youtube' || x.type === 'kick' || x.type === 'tiktok');
+      if (!stillBrowser) this.closeBrowser();
     } else if (s.type === 'kick' || s.type === 'tiktok') {
       // chat por link: fecha a aba da plataforma e o navegador se não houver mais ninguém usando
       if (s.targetId && this.ws && this.ws.readyState === WebSocket.OPEN) {
-        try { await this.sendCdp('Target.closeTarget', { targetId: s.targetId }); } catch {}
+        try { await this.sendCdp('Target.closeTarget', { targetId: s.targetId }); } catch { }
       }
       const stillBrowser = Array.from(this.sources.values()).some((x) => x.type === 'youtube' || x.type === 'kick' || x.type === 'tiktok');
       if (!stillBrowser) this.closeBrowser();
@@ -1324,7 +1329,7 @@ export class SocialHub extends EventEmitter {
 
   closeBrowser() {
     if (this.ws) {
-      try { this.ws.close(); } catch {}
+      try { this.ws.close(); } catch { }
       this.ws = null;
     }
     if (this.proc) {
@@ -1336,7 +1341,7 @@ export class SocialHub extends EventEmitter {
       const dir = this.profileDir;
       this.profileDir = null;
       setTimeout(() => {
-        try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch {}
+        try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { }
       }, 1500);
     }
   }

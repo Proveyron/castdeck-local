@@ -526,21 +526,17 @@ export function createMultiRecorder({ S, $, $$, esc, toast, modal, api, studioId
     const list = candidates();
     if (!list.length) return toast('Nenhuma fonte de vídeo disponível para a multigravação.', 'err');
     opening = true;
-    modal(`<div class="mr-panel">${buildSelectionHtml(list, { inPanel: false })}</div>`, {
+    const p = modal(`<div class="mr-panel">${buildSelectionHtml(list, { inPanel: false })}</div>`, {
       onMount(m, close) {
         bindSelectionForm(m, list, (selected, opts) => {
           close();
-          opening = false;
           if (selected.length) start(selected, opts);
         });
       },
     });
-    // modal fecha por fora/Esc sem passar pelo botão: libera a trava
-    setTimeout(() => { opening = false; }, 100);
+    p?.finally?.(() => { opening = false; });
   }
 
-  // libera a trava mesmo se o modal for fechado por Esc/backdrop
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') opening = false; });
   window.addEventListener('beforeunload', shutdown);
 
   return {

@@ -1,4 +1,4 @@
-﻿# CÃ³digo-fonte correspondente (AGPL-3.0-or-later)
+# CÃ³digo-fonte correspondente (AGPL-3.0-or-later)
 
 O CastDeck Ã© software livre sob a **GNU Affero General Public License, versÃ£o 3 ou posterior**
 (`AGPL-3.0-or-later`). Quem recebe um binÃ¡rio tem direito ao **cÃ³digo-fonte correspondente**

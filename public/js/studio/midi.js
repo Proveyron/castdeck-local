@@ -641,7 +641,7 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
       b.onclick = async () => {
         if (!access && !(await enable())) return;
         if (wiz) { wiz = null; renderAutoPanel(); }
-        learnActionId = learnActionId === b.dataset.ml ? null : b.dataset.ml;
+        setLearnId(learnActionId === b.dataset.ml ? null : b.dataset.ml);
         renderModalList();
       };
     });
@@ -668,7 +668,10 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
   function open() {
     selectedCat = 'all';
     wiz = null;
-    modal(`<div class="cd-midi-modal sc-hotkeys-editor">
+    inlineLearnCb = null;
+    inlineWiz = null;
+    setLearnId(null);
+    const p = modal(`<div class="cd-midi-modal sc-hotkeys-editor">
       <div class="cd-midi-head">
         <div>
           <h3>${esc(t('Controle MIDI'))}</h3>
@@ -729,13 +732,13 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
         };
         if (supported() && !access) enable({ silent: true }).then(() => { updateModalStatus(); renderAutoPanel(); renderModalList(); });
         else { updateModalStatus(); renderAutoPanel(); renderModalList(); }
-        return () => {
-          clearTimeout(ledTimer);
-          learnActionId = null;
-          wiz = null;
-          activeModal = null;
-        };
       },
+    });
+    p?.finally?.(() => {
+      clearTimeout(ledTimer);
+      setLearnId(null);
+      wiz = null;
+      activeModal = null;
     });
   }
 

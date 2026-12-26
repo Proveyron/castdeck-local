@@ -89,11 +89,11 @@ export class Connections {
 
   async disconnect(provider) {
     const p = PROVIDERS[provider];
+    const conn = this.secrets.getConnection(provider);
+    const client = this.secrets.getClient(provider) || {};
     const had = this.secrets.removeConnection(provider);
     // algumas plataformas têm endpoint de revogação
     if (provider === 'twitch') {
-      const conn = this.secrets.getConnection(provider);
-      const client = this.secrets.getClient(provider) || {};
       if (conn?.access_token && client.clientId) {
         try {
           await fetch('https://id.twitch.tv/oauth2/revoke', {

@@ -595,44 +595,62 @@ function playIfbChunk(b64, sr = 16000) {
   } catch {}
 }
 
+let tbGen = 0;
+let tbPending = false;
+let tbSrc = null;
+
 async function startTalkback() {
-  if (CLEAN_MODE || tbTalking || !rxInfo?.allowTalkback) return;
+  if (CLEAN_MODE || tbTalking || tbPending || !rxInfo?.allowTalkback) return;
+  const gen = ++tbGen;
+  tbPending = true;
   try {
-    tbStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { deviceId: prefs.tbMicId ? { exact: prefs.tbMicId } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    if (gen !== tbGen) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    tbStream = stream;
     const AC = window.AudioContext || window.webkitAudioContext;
     tbCtx = new AC({ sampleRate: 16000 });
-    const src = tbCtx.createMediaStreamSource(tbStream);
+    tbSrc = tbCtx.createMediaStreamSource(tbStream);
     tbProc = tbCtx.createScriptProcessor(1024, 1, 1);
     tbTalking = true;
+    tbPending = false;
     sig?.send({ type: 'rx-ifb-talk', on: true });
     $('#rx-btn-ptt')?.classList.add('active');
     tbProc.onaudioprocess = (ev) => {
-      if (!tbTalking) return;
+      if (!tbTalking || gen !== tbGen) return;
       const ch = ev.inputBuffer.getChannelData(0);
       let sum = 0;
       for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
       tbLevel = Math.sqrt(sum / ch.length) * 4.2;
       sig?.send({ type: 'rx-ifb-audio', data: pcmToBase64(ch), sr: tbCtx?.sampleRate || 16000 });
     };
-    src.connect(tbProc);
+    tbSrc.connect(tbProc);
     tbProc.connect(tbCtx.destination);
     refreshAudioDevices();
-  } catch { stopTalkback(); }
+  } catch {
+    if (gen === tbGen) stopTalkback();
+  }
 }
 
 function stopTalkback() {
-  if (!tbTalking && !tbStream) return;
+  tbGen++;
+  const wasActive = tbTalking || tbPending || !!tbStream;
+  tbPending = false;
+  if (!wasActive) return;
   tbTalking = false; tbLevel = 0;
   sig?.send({ type: 'rx-ifb-talk', on: false });
   $('#rx-btn-ptt')?.classList.remove('active');
   const tbEl = $('#rx-tb-vu');
   if (tbEl) tbEl.style.transform = 'scaleX(0)';
+  try { tbSrc?.disconnect(); } catch {}
   try { tbProc?.disconnect(); } catch {}
   try { tbCtx?.close(); } catch {}
   try { tbStream?.getTracks().forEach((t) => t.stop()); } catch {}
-  tbProc = null; tbCtx = null; tbStream = null;
+  tbSrc = null; tbProc = null; tbCtx = null; tbStream = null;
 }
 
 // ===================== DEIXAS / CUES =====================
@@ -1527,7 +1545,8 @@ function bindUi() {
   document.addEventListener('pointerdown', () => { if (!audioUnlocked) unlockAudio(); }, { passive: true });
   document.addEventListener('keydown', (e) => {
     if (!audioUnlocked) unlockAudio();
-    if (e.target.matches('input, select, textarea')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.matches('input, select, textarea') || e.target.isContentEditable) return;
     const k = e.key.toLowerCase();
     if (k === 'f') $('#rx-btn-fs')?.click();
     else if (k === 's') $('#rx-tool-safe')?.click();

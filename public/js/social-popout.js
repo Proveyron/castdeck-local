@@ -58,9 +58,11 @@ function setDensity(d) {
 
 function syncAutoControls() {
   const chk = $('#pop-auto-seq');
+  const scChk = $('#pop-auto-sc');
   const sel = $('#pop-auto-dur');
   const wrap = $('#pop-auto-dur-wrap');
   if (chk) chk.checked = !!autoSequence;
+  if (scChk) scChk.checked = !!autoSuperChat;
   if (sel && autoDur) sel.value = String(autoDur);
   if (wrap) wrap.style.display = autoSequence ? 'flex' : 'none';
 }
@@ -112,6 +114,7 @@ function connect() {
           const gotHistory = hydrateHistory(data.history);
           if (typeof data.autoSequence === 'boolean') autoSequence = data.autoSequence;
           if (typeof data.autoDur === 'number') autoDur = data.autoDur;
+          if (typeof data.autoSuperChat === 'boolean') autoSuperChat = data.autoSuperChat;
           syncAutoControls();
           updateFeatured(data.featured);
           updateFilterCounts();
@@ -129,6 +132,7 @@ function connect() {
         } else if (data.type === 'auto-config') {
           if (typeof data.autoSequence === 'boolean') autoSequence = data.autoSequence;
           if (typeof data.autoDur === 'number') autoDur = data.autoDur;
+          if (typeof data.autoSuperChat === 'boolean') autoSuperChat = data.autoSuperChat;
           syncAutoControls();
         } else if (data.type === 'clear-source') {
           deleteMessagesForSource(data.sourceId, data.sourceType);
@@ -326,6 +330,9 @@ function matchesFilter(m) {
   if (filterTab === 'donations' && !m.donation) return false;
   if (filterTab === 'youtube' && m.type !== 'youtube') return false;
   if (filterTab === 'twitch' && m.type !== 'twitch') return false;
+  if (filterTab === 'kick' && m.type !== 'kick') return false;
+  if (filterTab === 'tiktok' && m.type !== 'tiktok') return false;
+  if (filterTab === 'ssn' && m.type !== 'ssn') return false;
   const q = searchQuery.toLowerCase().trim();
   if (q) {
     const hitName = m.name?.toLowerCase().includes(q);
@@ -451,7 +458,11 @@ function renderList() {
   if (!filtered.length) {
     const q = searchQuery.trim();
     if (filterTab === 'queue') {
-      feed.innerHTML += '<div class="empty" style="padding:40px 20px;text-align:center;color:var(--text-1)">Nenhuma mensagem na fila. Clique em "+ Fila" nos cards para adicionar mensagens à sequência.</div>';
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.style.cssText = 'padding:40px 20px;text-align:center;color:var(--text-1)';
+      empty.textContent = 'Nenhuma mensagem na fila. Clique em "+ Fila" nos cards para adicionar mensagens à sequência.';
+      feed.appendChild(empty);
     } else if (q) {
       const box = document.createElement('div');
       box.className = 'soc-empty-smart';
@@ -475,7 +486,11 @@ function renderList() {
       };
       feed.appendChild(box);
     } else {
-      feed.innerHTML += '<div class="empty" style="padding:40px 20px;text-align:center;color:var(--text-1)">Nenhuma mensagem para este filtro.</div>';
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.style.cssText = 'padding:40px 20px;text-align:center;color:var(--text-1)';
+      empty.textContent = 'Nenhuma mensagem para este filtro.';
+      feed.appendChild(empty);
     }
     return;
   }
@@ -498,18 +513,27 @@ function updateFilterCounts() {
   const donCount = msgs.filter((m) => !!m.donation).length;
   const ytCount = msgs.filter((m) => m.type === 'youtube').length;
   const twCount = msgs.filter((m) => m.type === 'twitch').length;
+  const kkCount = msgs.filter((m) => m.type === 'kick').length;
+  const ttCount = msgs.filter((m) => m.type === 'tiktok').length;
+  const ssnCount = msgs.filter((m) => m.type === 'ssn').length;
 
   const btnAll = $('[data-tab="all"]');
   const btnQ = $('[data-tab="queue"]');
   const btnDon = $('[data-tab="donations"]');
   const btnYt = $('[data-tab="youtube"]');
   const btnTw = $('[data-tab="twitch"]');
+  const btnKk = $('[data-tab="kick"]');
+  const btnTt = $('[data-tab="tiktok"]');
+  const btnSsn = $('[data-tab="ssn"]');
 
   if (btnAll) btnAll.textContent = `Todas (${total})`;
   if (btnQ) btnQ.textContent = `📋 Fila (${qCount})`;
   if (btnDon) btnDon.textContent = `⭐ Super Chats (${donCount})`;
   if (btnYt) btnYt.textContent = `🔴 YouTube (${ytCount})`;
   if (btnTw) btnTw.textContent = `🟣 Twitch (${twCount})`;
+  if (btnKk) btnKk.textContent = `🟢 Kick (${kkCount})`;
+  if (btnTt) btnTt.textContent = `⚫ TikTok (${ttCount})`;
+  if (btnSsn) btnSsn.textContent = `🥷 Social Ninja (${ssnCount})`;
 }
 
 // Detecção de scroll para pausar rolagem
@@ -581,9 +605,12 @@ $('#pop-slow').onchange = (e) => {
   slowMode = parseInt(e.target.value, 10);
 };
 
-// Auto Super Chat
+// Auto Super Chat (sincronizado com o estúdio)
 $('#pop-auto-sc').onchange = (e) => {
   autoSuperChat = e.target.checked;
+  if (ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'auto-config', autoSequence, autoDur, autoSuperChat }));
+  }
 };
 
 // Auto Sequência (Carrossel no PGM)
@@ -683,10 +710,17 @@ if (pinBtn) {
         $('#btn-return-pip')?.addEventListener('click', () => pipWin?.close());
       } catch (err) {
         console.warn('PiP não disponível ou cancelado:', err);
-        updatePinUi(!pinBtn.classList.contains('active'));
+        pipWin = null;
+        updatePinUi(false);
+        const lbl = $('#pop-pin-lbl');
+        if (lbl) lbl.textContent = 'Fixar indisponível';
+        setTimeout(() => { if (!pipWin && lbl) lbl.textContent = 'Fixar no topo'; }, 2200);
       }
     } else {
-      updatePinUi(!pinBtn.classList.contains('active'));
+      updatePinUi(false);
+      const lbl = $('#pop-pin-lbl');
+      if (lbl) lbl.textContent = 'PiP não suportado';
+      setTimeout(() => { if (!pipWin && lbl) lbl.textContent = 'Fixar no topo'; }, 2200);
     }
   };
 }

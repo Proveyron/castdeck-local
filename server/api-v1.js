@@ -34,8 +34,9 @@ export function criarApiV1({ store, hub, plugins, appVersion, dataDir, log = con
     const ip = req.socket.remoteAddress || '';
     const loop = /^(::1|::ffff:127\.|127\.)/.test(ip);
     const h = req.headers;
+    const hostOk = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(String(h.host || ''));
     const atravessaProxy = !!(h['cf-connecting-ip'] || h['cf-ray'] || h['x-forwarded-for'] || h['x-forwarded-host']);
-    return loop && !atravessaProxy;
+    return loop && hostOk && !atravessaProxy;
   };
 
   // Localhost sem chave só vale para processos locais ou para a própria página do app.
@@ -61,9 +62,11 @@ export function criarApiV1({ store, hub, plugins, appVersion, dataDir, log = con
     return (cab && igual(cab)) || (alt && igual(alt));
   };
 
-  // CORS: ferramentas de browser (painéis, PWA local) e CORS liberado apenas com chave
+  // CORS: não libera `*` para chamadas sem chave (evita DNS rebinding / abuso de páginas externas)
   r.use((req, res, next) => {
-    res.set('Access-Control-Allow-Origin', '*');
+    const hasKey = !!(req.headers.authorization || req.headers['x-castdeck-key']);
+    if (hasKey) res.set('Access-Control-Allow-Origin', '*');
+    else if (req.headers.origin && origemSegura(req)) res.set('Access-Control-Allow-Origin', req.headers.origin);
     res.set('Access-Control-Allow-Headers', 'content-type, authorization, x-castdeck-key');
     res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
     res.set('Vary', 'Origin');

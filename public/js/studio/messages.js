@@ -226,13 +226,21 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     let stopped = false;
     let timer = null;
     let decoder = null;
+    // Define stop ANTES dos awaits para que fechar/parar durante o download nunca vaze decoder ou timer.
+    mp.stop = () => {
+      stopped = true;
+      clearTimeout(timer);
+      try { decoder?.close(); } catch {}
+    };
     (async () => {
       try {
         const res = await fetch(m.src, { cache: 'no-store' });
-        if (!res.ok) throw new Error('fetch');
+        if (!res.ok || stopped) return;
         const buf = await res.arrayBuffer();
+        if (stopped) return;
         decoder = new ImageDecoder({ data: buf, type: m.mediaMime || 'image/webp' });
         await decoder.tracks.ready;
+        if (stopped) { try { decoder.close(); } catch {} return; }
         const track = decoder.tracks.selectedTrack;
         const count = Math.max(1, track?.frameCount || 1);
         mp.animated = count > 1;
@@ -246,27 +254,23 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
               canvas.width = image.displayWidth;
               canvas.height = image.displayHeight;
             }
-            canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
-            canvas.getContext('2d').drawImage(image, 0, 0);
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(image, 0, 0);
             mp.ready = true;
             mp.w = canvas.width;
             mp.h = canvas.height;
             const delay = Math.max(40, Math.min(1500, (Number(image.duration) || 100000) / 1000));
             try { image.close(); } catch {}
             index = (index + 1) % count;
-            timer = setTimeout(drawFrame, delay);
+            if (!stopped) timer = setTimeout(drawFrame, delay);
           } catch {
-            fallback();
+            if (!stopped) fallback();
           }
-        };
-        mp.stop = () => {
-          stopped = true;
-          clearTimeout(timer);
-          try { decoder?.close(); } catch {}
         };
         await drawFrame();
       } catch {
-        fallback();
+        if (!stopped) fallback();
       }
     })();
     return mp;
@@ -305,6 +309,12 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
       mp.dur = Number.isFinite(video.duration) ? video.duration : 0;
     }, { once: true });
     video.addEventListener('canplay', () => { mp.ready = true; });
+    video.addEventListener('error', () => {
+      mp.ready = false;
+      try { stop?.(); } catch {}
+      console.warn('[messages] erro ao reproduzir vídeo da mensagem:', m.id, video.error?.message || video.error?.code || '');
+      onEnded?.();
+    });
     video.addEventListener('ended', () => {
       try { stop?.(); } catch {}
       onEnded?.();
@@ -432,12 +442,15 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     airQr = true;
     onAir();
     paintHead();
+    emit();
   }
   function hideQr() {
     comp.wg.hide('msgqr');
     airQr = false;
+    externalQr = null;
     onAir();
     paintHead();
+    emit();
   }
 
   // QR externo (WhatsApp): o público lê e cai direto na conversa do número conectado.
@@ -449,6 +462,7 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     airQr = true;
     onAir();
     paintHead();
+    emit();
   }
 
   function setOpen(on) {
@@ -535,7 +549,7 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     if (i >= 0) list.splice(i, 1);
     if (m.src) URL.revokeObjectURL(m.src);
     if (repaint) {
-      for (const el of $$(`.msg-item[data-id="${m.id}"]`)) el.remove();
+      for (const el of $$(`.msg-item[data-id="${CSS.escape(String(m.id))}"]`)) el.remove();
       if (!list.some(matches)) paintList();
       paintCount();
     }
@@ -545,7 +559,7 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
   function refreshItem(id) {
     const m = list.find((x) => x.id === id);
     if (!m) return;
-    for (const old of $$(`.msg-item[data-id="${id}"]`)) old.replaceWith(itemEl(m));
+    for (const old of $$(`.msg-item[data-id="${CSS.escape(String(id))}"]`)) old.replaceWith(itemEl(m));
   }
 
   function paintCount() {
@@ -639,11 +653,13 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     };
     $('#mb-qr', p).onclick = () => (airQr ? hideQr() : showQr());
     $('#mb-link', p).onclick = openLink;
-    $('#mb-pos', p).onchange = (e) => {
+    const mbPos = $('#mb-pos', p);
+    if (mbPos) mbPos.onchange = (e) => {
       cfg().pos = e.target.value;
       saveStudio();
       const m = list.find((x) => x.id === airMsg);
-      if (m) comp.wg.show('msg', 'msg', comp.wg.items.get('msg')?.get || (() => null), cfg().pos);
+      const getMsg = comp?.wg?.items?.get?.('msg')?.get;
+      if (m && typeof getMsg === 'function') comp.wg.show('msg', 'msg', getMsg, cfg().pos);
     };
     const paintQrPgm = () => {
       const cv = $('#mb-qr-pgm', p);
@@ -799,5 +815,5 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     return n;
   }
 
-  return { render, clearAir, markRead, external, showExternal, toggleExternal, showExternalQr, hideQr, clearSource, items, makeItem, subscribe, qrLayout, setQrLayout, get unread() { return unread; }, get airId() { return airMsg; } };
+  return { render, clearAir, markRead, external, showExternal, toggleExternal, showExternalQr, hideQr, clearSource, items, makeItem, subscribe, qrLayout, setQrLayout, get unread() { return unread; }, get airId() { return airMsg; }, get airQr() { return airQr; }, get externalQrActive() { return airQr && !!externalQr; } };
 }

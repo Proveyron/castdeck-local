@@ -7,7 +7,8 @@ const esc = 'auto:g:1';
 const c1 = 'auto:g:2';
 const c2 = 'auto:g:3';
 const calm = PACING.calm;
-const base = { escapeId: esc, current: esc, currentScore: 0, now: 20000, lastCut: 0, hold: calm.hold, minScore: calm.minScore, margin: calm.margin };
+// autoDirectorTarget recebe `hold` em ms; PACING guarda em segundos.
+const base = { escapeId: esc, current: esc, currentScore: 0, now: 20000, lastCut: 0, hold: calm.hold * 1000, minScore: calm.minScore, margin: calm.margin };
 
 ok('sem áudio volta para a fuga', autoDirectorTarget({ ...base, audioActive: false, candidates: [{ id: c1, score: 1 }] }) === esc);
 ok('sem candidatos fica na fuga', autoDirectorTarget({ ...base, candidates: [] }) === esc);
@@ -21,6 +22,7 @@ ok('troca depois do tempo mínimo se o novo for claramente melhor', autoDirector
 ok('close não é trocado por candidato só um pouco melhor', autoDirectorTarget({ ...base, current: c1, currentScore: 0.4, lastCut: 0, candidates: [{ id: c2, score: 0.43 }] }) === c1);
 ok('atividade fraca não corta', autoDirectorTarget({ ...base, candidates: [{ id: c1, score: 0.02 }] }) === esc);
 ok('PACING calmo é o mais lento', calm.hold > PACING.balanced.hold && PACING.balanced.hold > PACING.lively.hold);
+ok('PACING em segundos (compatível com custom e * 1000)', calm.hold <= 20 && PACING.balanced.hold <= 10 && PACING.lively.hold <= 10 && PACING.custom.hold <= 20, JSON.stringify({ calm: calm.hold, balanced: PACING.balanced.hold, lively: PACING.lively.hold }));
 ok('calmo limita menos cortes por minuto', calm.maxCuts <= PACING.lively.maxCuts);
 const custom = normalizePacing({ cutRate: 'custom', custom: { hold: 99, confirm: 0.1, margin: 9, maxCuts: 99, variance: 999 } });
 ok('custom tem limites seguros', custom.hold === 20 && custom.confirm === 0.3 && custom.margin === 2.5 && custom.maxCuts === 20 && custom.variance === 0.8, JSON.stringify(custom));

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 // Intercom independente: página audio-only para câmera/reportagem.
 import { $, esc, toast } from './ui.js';
-import { Signaling, Peer } from './rtc.js';
+import { Signaling, Peer, loadIce } from './rtc.js';
 import { getMic, loadPrefs, savePrefs, listDevices } from './media.js';
 
 const studioId = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
@@ -107,8 +107,10 @@ async function keepAwake() {
   }
 }
 
+let mediaSessionReady = false;
 function setupMediaSession() {
-  if (!('mediaSession' in navigator)) return;
+  if (mediaSessionReady || !('mediaSession' in navigator)) return;
+  mediaSessionReady = true;
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: 'Intercom — CastDeck',
@@ -123,7 +125,10 @@ function setupMediaSession() {
   } catch {}
 }
 
+let mobileUnlocked = false;
 function unlockMobileAudio() {
+  if (mobileUnlocked && C.keepAlive && !C.keepAlive.paused && C.wake) return;
+  mobileUnlocked = true;
   startKeepAlive();
   keepAwake();
   setupMediaSession();
@@ -183,25 +188,30 @@ function pttDown() {
   micOn().then(() => paint());
 }
 
+function bindMicEnded(track) {
+  if (!track) return;
+  track.onended = () => {
+    C.mic = null;
+    C.ptt = false;
+    C.micOn = false;
+    pushState();
+    paint();
+    toast('Microfone desconectado.', 'warn');
+  };
+}
+
 async function micOn() {
   if (!C.mic) {
     try {
       const stream = await getMic(loadPrefs().micId || '');
       C.mic = stream.getAudioTracks()[0];
+      C.stream = C.mic ? new MediaStream([C.mic]) : null;
       if (C.mic && !C.devicesRefreshed) {
         C.devicesRefreshed = true;
         initAudioDevices();
       }
-      if (C.peer) C.peer.pc.addTrack(C.mic, new MediaStream([C.mic]));
-      else C.stream = new MediaStream([C.mic]);
-      C.mic.onended = () => {
-        C.mic = null;
-        C.ptt = false;
-        C.micOn = false;
-        pushState();
-        paint();
-        toast('Microfone desconectado.', 'warn');
-      };
+      if (C.peer && C.mic) C.peer.pc.addTrack(C.mic, C.stream);
+      bindMicEnded(C.mic);
     } catch (e) {
       C.ptt = false;
       C.micOn = false;
@@ -250,6 +260,22 @@ function ensurePeer(hostId) {
     if (e.detail === 'connected') status('Conectado ao diretor', 'ok');
     else if (e.detail === 'failed' || e.detail === 'disconnected') status('Reconectando…', 'wait');
   });
+  peer.addEventListener('stuck', () => {
+    if (C.peer !== peer) return;
+    status('Reconectando…', 'wait');
+    if (sig) {
+      sig.nextDelay = 1200;
+      try { sig.ws?.close(); } catch {}
+    }
+  });
+}
+
+function resetDirectorTalkUi() {
+  const kicker = document.querySelector('.icp-kicker');
+  if (kicker) {
+    kicker.textContent = 'DIRETOR';
+    kicker.classList.remove('is-talking');
+  }
 }
 
 function connect() {
@@ -263,6 +289,7 @@ function connect() {
   sig.on('host-offline', () => {
     C.peer?.close();
     C.peer = null;
+    resetDirectorTalkUi();
     status('Diretor saiu. Aguardando…', 'wait');
   });
   sig.on('signal', (m) => {
@@ -280,7 +307,7 @@ function connect() {
         kicker.classList.toggle('is-talking', talk);
       }
       if (talk) status('Diretor falando…', 'ok');
-      else if (C.peer?.pc?.connectionState === 'connected') status('Conectado ao diretor', 'ok');
+      else if (C.peer?.pc?.connectionState === 'connected' || ['connected', 'completed'].includes(C.peer?.pc?.iceConnectionState)) status('Conectado ao diretor', 'ok');
     }
     else if (m.action === 'tally') {
       const t = $('#icp-tally');
@@ -330,6 +357,8 @@ async function switchMicDevice(deviceId) {
     }
     const old = C.mic;
     C.mic = track;
+    C.stream = new MediaStream([track]);
+    bindMicEnded(track);
     old?.stop();
     toast('Microfone do intercom trocado.', 'ok');
   } catch (e) {
@@ -461,6 +490,7 @@ async function boot() {
   if (!location.protocol.startsWith('https') && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
     return fatal('Conexão sem segurança', 'O microfone só é liberado em HTTPS. Use o link da rede local com o aviso de certificado ou o link de Internet.');
   }
+  const iceReady = loadIce().catch(() => {});
   try {
     const meta = await (await fetch(`/api/public/studios/${encodeURIComponent(studioId)}`)).json();
     if (!meta?.name) return fatal('Estúdio não encontrado', 'O estúdio pode ter sido fechado.');
@@ -468,6 +498,21 @@ async function boot() {
   } catch {
     return fatal('Estúdio indisponível', 'Não foi possível falar com o servidor do CastDeck.');
   }
+  await iceReady;
 }
+
+window.addEventListener('pagehide', () => {
+  try { C.mic?.stop(); } catch {}
+  try { C.peer?.close(); } catch {}
+  try { sig?.close(); } catch {}
+  if (C.audio) { try { C.audio.pause(); C.audio.srcObject = null; } catch {} }
+  if (C.keepAlive) {
+    const u = C.keepAlive.src;
+    try { C.keepAlive.pause(); C.keepAlive.remove(); } catch {}
+    if (u?.startsWith('blob:')) try { URL.revokeObjectURL(u); } catch {}
+    C.keepAlive = null;
+  }
+  try { C.wake?.release?.(); } catch {}
+});
 
 boot();

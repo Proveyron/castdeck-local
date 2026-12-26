@@ -652,6 +652,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
       const [desc, emoji] = wxInfo(cur.weather_code);
       const icon = weatherIconKey(cur.weather_code, cur.is_day !== 0);
       const daily = j.daily || {};
+      const fmtNum = (v, suffix) => (v != null && Number.isFinite(Number(v)) ? Math.round(Number(v)) + suffix : '--');
       const days = (daily.time || []).slice(0, 3).map((dt, i) => {
         const [d2, emoji2] = wxInfo(daily.weather_code?.[i]);
         const i2 = weatherIconKey(daily.weather_code?.[i], true);
@@ -661,8 +662,8 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
           icon: i2,
           emoji: emoji2,
           desc: tr(d2),
-          max: Math.round(daily.temperature_2m_max?.[i]) + '°',
-          min: Math.round(daily.temperature_2m_min?.[i]) + '°',
+          max: fmtNum(daily.temperature_2m_max?.[i], '°'),
+          min: fmtNum(daily.temperature_2m_min?.[i], '°'),
           rain: Math.max(0, Number(daily.precipitation_sum?.[i]) || 0).toFixed(1) + ' mm',
           prob: Math.round(Number(daily.precipitation_probability_max?.[i]) || 0),
         };
@@ -670,16 +671,16 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
       const unit = cfg.units === 'fahrenheit' ? '°F' : '°C';
       wxData = {
         city: geo.label || cfg.city,
-        temp: Math.round(cur.temperature_2m) + unit,
+        temp: fmtNum(cur.temperature_2m, unit),
         desc: tr(desc),
         icon,
         emoji,
         extra: '💧 ' + Math.round(cur.relative_humidity_2m ?? 0) + '% · 💨 ' + Math.round(cur.wind_speed_10m ?? 0) + (cfg.units === 'fahrenheit' ? ' mph' : ' km/h'),
-        min: Math.round(daily.temperature_2m_min?.[0]) + '°',
-        max: Math.round(daily.temperature_2m_max?.[0]) + '°',
+        min: fmtNum(daily.temperature_2m_min?.[0], '°'),
+        max: fmtNum(daily.temperature_2m_max?.[0], '°'),
         rain: Math.max(0, Number(daily.precipitation_sum?.[0]) || 0).toFixed(1) + ' mm',
         prob: Math.round(Number(daily.precipitation_probability_max?.[0]) || 0),
-        feels: Math.round(cur.apparent_temperature ?? cur.temperature_2m) + unit,
+        feels: fmtNum(cur.apparent_temperature ?? cur.temperature_2m, unit),
         isDay: cur.is_day !== 0,
         updatedAt: Date.now(),
         days,

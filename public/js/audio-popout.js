@@ -64,6 +64,8 @@ function init() {
     addAudioInput: (id) => studio.addAudioInput?.(id),
     capturePcAudio: () => studio.capturePcAudio?.(),
     removeAudioSource: (id) => studio.removeAudioSource?.(id),
+    getMediaAudioAuto: () => studio.getMediaAudioAuto?.(),
+    setMediaAudioAuto: (on) => studio.setMediaAudioAuto?.(on),
     container: '#pop-audio',
     isPopout: true,
   });

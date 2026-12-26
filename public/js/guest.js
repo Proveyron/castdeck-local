@@ -303,8 +303,9 @@ function build() {
     callDirBtn.onclick = () => {
       const now = Date.now();
       if (now < callDirCooldown) return toast('Aguarde alguns segundos antes de chamar novamente.');
+      if (sig?.ws?.readyState !== 1) return toast('Sem conexão com o estúdio agora.', 'warn');
       callDirCooldown = now + 10_000;
-      try { sig?.send({ type: 'chat', text: '🔔 [Chamando o diretor]' }); } catch { }
+      try { sig.send({ type: 'chat', text: '🔔 [Chamando o diretor]' }); } catch { }
       callDirBtn.classList.add('on');
       setTimeout(() => callDirBtn.classList.remove('on'), 4000);
       toast('Aviso enviado ao diretor!', 'ok');
@@ -629,26 +630,39 @@ async function openDevices() {
     </div>`);
   document.body.append(el);
   let selfLoop = null;
+  const hearBtn = $('#dev-hear-self', el);
   const stopSelfLoop = () => {
     if (!selfLoop) return;
-    try { selfLoop.src.disconnect(); selfLoop.ctx.close(); } catch { }
+    try { selfLoop.src.disconnect(); selfLoop.ctx.close?.().catch(() => { }); } catch { }
     selfLoop = null;
+    if (hearBtn) {
+      hearBtn.textContent = '🎧 Ouvir minha voz (teste)';
+      hearBtn.classList.remove('primary');
+    }
   };
-  const close = () => { stopSelfLoop(); el.remove(); };
+  const onEsc = (e) => { if (e.key === 'Escape') close(); };
+  const close = () => {
+    stopSelfLoop();
+    document.removeEventListener('keydown', onEsc);
+    window.removeEventListener('pagehide', stopSelfLoop);
+    el.remove();
+  };
+  document.addEventListener('keydown', onEsc);
+  window.addEventListener('pagehide', stopSelfLoop);
   $('#dev-close', el).onclick = close;
   el.addEventListener('pointerdown', (e) => e.target === el && close());
-  const hearBtn = $('#dev-hear-self', el);
   if (hearBtn) {
-    hearBtn.onclick = () => {
+    hearBtn.onclick = async () => {
       if (selfLoop) {
         stopSelfLoop();
-        hearBtn.textContent = '🎧 Ouvir minha voz (teste)';
-        hearBtn.classList.remove('primary');
         return;
       }
       if (!G.mic || !G.mic.getAudioTracks().length) return toast('Microfone ainda não está ativo.', 'warn');
+      if (!G.micOn) toast('Atenção: seu microfone está mudo no momento.', 'info');
       try {
-        const ctx = new AudioContext();
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AC();
+        if (ctx.state !== 'running') await ctx.resume();
         const src = ctx.createMediaStreamSource(G.mic);
         src.connect(ctx.destination);
         selfLoop = { ctx, src };

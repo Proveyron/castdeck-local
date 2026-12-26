@@ -15,6 +15,16 @@ import { icons } from '../ui.js';
 const SCENE = '__scene__';
 const KEY = 'castdeck.switcher';
 const MS_OPTS = [300, 500, 1000];
+const TRANS_TYPES = [
+  ['mix', 'Mix'],
+  ['swipe', 'Swipe'],
+  ['slide', 'Slide'],
+  ['luma', 'Luma'],
+  ['color', 'Cor'],
+  ['stinger', 'Stinger'],
+];
+const TRANS_TYPE_IDS = new Set(TRANS_TYPES.map(([id]) => id));
+const DEFAULT_TRANS_OPTS = { dir: 'left', color: '#000000', mask: 'circle', softness: 0.12, invert: false };
 const BUS_KINDS = new Set(['camera', 'screen', 'media', 'image', 'uvc']);
 
 export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTally, onAir, onPreview, toggleStage, addCamera, onMode, onDockChange, openFx, fxActive, toggleCohost, isCohost, getScenePreview, getProgramSceneName, getProgramScenePreview, hasPreviewDirty, onTakeScene, onRevertScene, isRebound }) {
@@ -24,19 +34,22 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
   } catch { }
   S.switcher = !!pref.on;
   S.transMs = MS_OPTS.includes(pref.ms) ? pref.ms : 500;
+  S.transType = TRANS_TYPE_IDS.has(pref.type) ? pref.type : 'mix';
+  S.transOpts = { ...DEFAULT_TRANS_OPTS, ...(pref.opts && typeof pref.opts === 'object' ? pref.opts : {}) };
   S.take = null;
   S.pvw = null;
   S.pvwMode = 'scene'; // começa em Cenas ('scene' = cena de produção na prévia | 'source' = fonte única em tela cheia)
   S.ftb = false;
   let preview = null;
   let fadeWas = false; // para reabilitar CUT/AUTO quando a transição termina
+  let stingerBusy = false;
   let swapSnap = null; // estado anterior à última troca da T-bar para desfazer com precisão
   const tallySent = new Map(); // guestId -> 'pgm' | 'pvw' | ''
   // T-bar: rest = ponta onde a alavanca está parada (0 = em cima, 1 = embaixo). Cada transição leva para a outra ponta.
   const tb = { rest: 1, pos: 1, drag: false, started: false, anim: false, from: 1, to: 0 };
   const save = () => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ on: S.switcher, ms: S.transMs }));
+      localStorage.setItem(KEY, JSON.stringify({ on: S.switcher, ms: S.transMs, type: S.transType, opts: S.transOpts }));
     } catch { }
   };
   const t = (s) => window.CDi18n?.t(s) ?? s;
@@ -127,6 +140,14 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
         <div class="sw-tbar-track"><div class="sw-tbar-fill" id="sw-tbar-fill"></div><div class="sw-tbar-handle" id="sw-tbar-handle"></div></div>
       </div>
       <div class="sw-ms" id="sw-ms" role="group" aria-label="Duração do AUTO">${MS_OPTS.map((ms) => `<button data-ms="${ms}">${ms < 1000 ? String(ms / 1000).replace('.', ',') : '1'}s</button>`).join('')}</div>
+      <div class="sw-trans">
+        <select id="sw-trans-type" aria-label="${esc(t('Tipo de transição'))}" title="${esc(t('Tipo de transição'))}">
+          ${TRANS_TYPES.map(([id, lbl]) => `<option value="${id}" ${S.transType === id ? 'selected' : ''}>${esc(t(lbl))}</option>`).join('')}
+        </select>
+        <button type="button" id="sw-trans-opts" class="sw-trans-opts" title="${esc(t('Opções da transição'))}" aria-label="${esc(t('Opções da transição'))}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
       <button class="sw-ftb" id="sw-ftb" title="Fade to black: escurece o programa inteiro (gráficos inclusive). Clique de novo para voltar">FTB</button>
       <button class="sw-dtv" id="sw-dtv" type="button" hidden title="Diretor automático das Câmeras Automáticas ativo — clique para desligar tudo">● DTV AUTO</button>`;
     // A lista de fontes é o backstage agrupado. Não existe uma segunda barra de miniaturas.
@@ -158,7 +179,7 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
     $('#sw-scene').onclick = (e) => { setPreview(null); if (e?.detail) e.currentTarget.blur(); };
     $('#sw-scene').ondblclick = (e) => { cutTo(null); if (e?.detail) e.currentTarget.blur(); };
     $('#sw-cut').onclick = (e) => { take('cut'); if (e.detail) e.currentTarget.blur(); };
-    $('#sw-auto').onclick = (e) => { take('mix'); if (e.detail) e.currentTarget.blur(); };
+    $('#sw-auto').onclick = (e) => { take(); if (e.detail) e.currentTarget.blur(); };
     $('#sw-ftb').onclick = (e) => { setBlack(!S.ftb); if (e?.detail) e.currentTarget.blur(); };
     $('#sw-ms').onclick = (e) => {
       const b = e.target.closest('[data-ms]');
@@ -168,6 +189,82 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
       refresh();
       if (e.detail) b.blur();
     };
+    const transSel = $('#sw-trans-type');
+    if (transSel) {
+      transSel.onchange = () => {
+        S.transType = TRANS_TYPE_IDS.has(transSel.value) ? transSel.value : 'mix';
+        save();
+        refresh();
+        transSel.blur();
+      };
+    }
+    const transOptsBtn = $('#sw-trans-opts');
+    if (transOptsBtn) {
+      let popEl = null;
+      const closePop = () => {
+        if (popEl) { popEl.remove(); popEl = null; }
+        document.removeEventListener('pointerdown', onOut, true);
+      };
+      const onOut = (ev) => {
+        if (popEl && !popEl.contains(ev.target) && ev.target !== transOptsBtn && !transOptsBtn.contains(ev.target)) closePop();
+      };
+      transOptsBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        if (S.transType === 'stinger') {
+          window.__castdeck?.stinger?.openModal?.({ section: 'scene' });
+          return;
+        }
+        if (popEl) { closePop(); return; }
+        const o = S.transOpts || DEFAULT_TRANS_OPTS;
+        const r = transOptsBtn.getBoundingClientRect();
+        popEl = document.createElement('div');
+        popEl.className = 'sw-trans-pop';
+        popEl.style.left = Math.max(8, Math.min(window.innerWidth - 252, r.left - 108)) + 'px';
+        popEl.style.top = Math.max(8, Math.min(window.innerHeight - 240, r.top - 12)) + 'px';
+        const isDir = S.transType === 'swipe' || S.transType === 'slide';
+        const isLuma = S.transType === 'luma';
+        const isCol = S.transType === 'color';
+        popEl.innerHTML = `
+          <div style="font-weight:700;font-size:12px">${esc(t('Opções da transição'))}</div>
+          ${isDir ? `<label class="field"><span>${esc(t('Direção'))}</span><select class="input sm" data-o="dir">
+            <option value="left" ${o.dir === 'left' ? 'selected' : ''}>${esc(t('Esquerda'))}</option>
+            <option value="right" ${o.dir === 'right' ? 'selected' : ''}>${esc(t('Direita'))}</option>
+            <option value="up" ${o.dir === 'up' ? 'selected' : ''}>${esc(t('Cima'))}</option>
+            <option value="down" ${o.dir === 'down' ? 'selected' : ''}>${esc(t('Baixo'))}</option>
+          </select></label>` : ''}
+          ${isCol ? `<label class="field"><span>${esc(t('Cor'))}</span><input class="input sm" type="color" data-o="color" value="${esc(o.color || '#000000')}"></label>` : ''}
+          ${isLuma ? `
+            <label class="field"><span>${esc(t('Máscara'))}</span><select class="input sm" data-o="mask">
+              <option value="circle" ${o.mask === 'circle' ? 'selected' : ''}>${esc(t('Círculo'))}</option>
+              <option value="iris" ${o.mask === 'iris' ? 'selected' : ''}>${esc(t('Íris'))}</option>
+              <option value="bars-h" ${o.mask === 'bars-h' ? 'selected' : ''}>${esc(t('Barras H'))}</option>
+              <option value="bars-v" ${o.mask === 'bars-v' ? 'selected' : ''}>${esc(t('Barras V'))}</option>
+              <option value="diagonal" ${o.mask === 'diagonal' ? 'selected' : ''}>${esc(t('Diagonal'))}</option>
+              <option value="blinds" ${o.mask === 'blinds' ? 'selected' : ''}>${esc(t('Veneziana'))}</option>
+              <option value="clock" ${o.mask === 'clock' ? 'selected' : ''}>${esc(t('Relógio'))}</option>
+            </select></label>
+            <label class="field"><span>${esc(t('Suavidade'))}</span><input type="range" data-o="softness" min="0.01" max="0.5" step="0.01" value="${Number(o.softness ?? 0.12)}"></label>
+            <label class="check" style="gap:6px;font-size:12px"><input type="checkbox" data-o="invert" ${o.invert ? 'checked' : ''}><span>${esc(t('Inverter máscara'))}</span></label>
+          ` : ''}
+          ${!isDir && !isCol && !isLuma ? `<div class="hint" style="font-size:11px">${esc(t('Cross-dissolve padrão. Escolha Swipe, Slide, Luma, Cor ou Stinger para opções extras.'))}</div>` : ''}
+          <button type="button" class="btn sm" data-o="open-stg">${esc(t('Stinger de transição'))}…</button>
+        `;
+        popEl.addEventListener('input', (e2) => {
+          const k = e2.target.dataset?.o;
+          if (!k || k === 'open-stg') return;
+          if (k === 'invert') S.transOpts.invert = !!e2.target.checked;
+          else if (k === 'softness') S.transOpts.softness = Math.max(0.01, Math.min(0.5, Number(e2.target.value) || 0.12));
+          else S.transOpts[k] = e2.target.value;
+          save();
+        });
+        popEl.querySelector('[data-o="open-stg"]').onclick = () => {
+          closePop();
+          window.__castdeck?.stinger?.openModal?.({ section: 'scene' });
+        };
+        document.body.appendChild(popEl);
+        document.addEventListener('pointerdown', onOut, true);
+      };
+    }
     bindTbar();
 
     window.addEventListener('keydown', onKey);
@@ -204,7 +301,7 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
       if (isRebound?.('pgm.auto')) return;
       e.preventDefault();
       e.stopPropagation();
-      take('mix');
+      take();
     }
   }
 
@@ -304,7 +401,7 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
   // Nenhuma troca nova enquanto qualquer transição (AUTO ou T-bar) estiver em andamento.
   // No modo OBS (cena na prévia), permite cortar se há fonte única no ar OU outra cena na prévia.
   const canTake = () => {
-    if (!S.switcher || comp.fade) return false;
+    if (!S.switcher || comp.fade || stingerBusy) return false;
     if (S.pvwMode === 'scene' && onTakeScene) {
       const pvwSc = getScenePreview?.();
       if (!pvwSc) return S.take !== null || comp.take != null;
@@ -316,7 +413,7 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
   };
 
   // prévia vai ao ar e o que estava no ar volta para a prévia
-  function swap(kind, ms = 0) {
+  function swap(kind, ms = 0, transOpts = null) {
     const prevTake = S.take;
     const prevPvw = S.pvw;
     const prevPvwMode = S.pvwMode;
@@ -332,7 +429,7 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
     };
 
     if (S.pvwMode === 'scene' && onTakeScene) {
-      const ok = onTakeScene(kind, ms, { prevTake });
+      const ok = onTakeScene(kind, ms, { prevTake, opts: transOpts });
       if (ok === false) { swapSnap = null; return; }
       S.take = null;
       comp.take = null;
@@ -354,7 +451,7 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
 
     const next = S.pvw;
     const prev = S.take;
-    comp.transition(kind, ms);
+    comp.transition(kind, ms, transOpts);
     S.take = next;
     comp.take = next;
     if (prev !== null) {
@@ -374,33 +471,61 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
     syncTally();
   }
 
-  // corte/dissolve pelos botões ou teclado
-  function take(kind = 'cut') {
+  // corte/transição pelos botões ou teclado
+  function take(kind, override = null) {
     if (S.pvwMode === 'source' && S.pvw && !S.sources.has(S.pvw)) {
       S.pvw = null;
       S.pvwMode = 'scene';
     }
     if (!canTake()) return;
-    const mix = kind === 'mix';
-    swap(mix ? 'mix' : 'cut', mix ? S.transMs : 0);
-    if (mix) {
-      // a T-bar acompanha o AUTO até a outra ponta, como numa mesa física motorizada
+    const effKind = kind || S.transType || 'mix';
+    const isCut = effKind === 'cut';
+    const effMs = isCut ? 0 : (Number(override?.ms) > 0 ? Number(override.ms) : S.transMs);
+    const effOpts = override && 'opts' in override ? override.opts : (S.transOpts || null);
+
+    if (effKind === 'stinger') {
+      const stg = window.__castdeck?.stinger;
+      const stgCfg = stg?.getCfg?.();
+      if (stgCfg?.url && stgCfg.enabled !== false && stg?.trigger) {
+        stingerBusy = true;
+        refresh();
+        const done = () => {
+          stingerBusy = false;
+          swap('cut', 0, null);
+          tb.anim = false;
+          tb.pos = tb.rest;
+          refresh();
+        };
+        const h = stg.trigger(done);
+        if (h === false) {
+          stingerBusy = false;
+          refresh();
+        }
+        return;
+      }
+      // Fallback sem arquivo de stinger: faz mix normal
+      swap('mix', effMs, effOpts);
+    } else {
+      swap(effKind, effMs, effOpts);
+    }
+
+    if (!isCut) {
       tb.from = tb.rest;
       tb.to = 1 - tb.rest;
       tb.rest = tb.to;
       tb.anim = true;
     } else {
-      // CORTE seco: nunca deixa animação residual da T-bar rodar junto
       tb.anim = false;
       tb.pos = tb.rest;
     }
-    const btn = $(mix ? '#sw-auto' : '#sw-cut');
+    const btn = $(isCut ? '#sw-cut' : '#sw-auto');
     btn?.classList.remove('flash');
     void btn?.offsetWidth;
     btn?.classList.add('flash');
   }
 
   function cutTo(id) {
+    if (!S.switcher || comp?.fade) return;
     if (id && !S.sources.has(id)) return;
     if (id === null) {
       setPreviewScene(getScenePreview?.());
@@ -542,6 +667,8 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
     const pn = $('#sw-pgm-name');
     if (pn) pn.textContent = label(S.take, false);
     for (const b of document.querySelectorAll('#sw-ms [data-ms]')) b.classList.toggle('active', +b.dataset.ms === S.transMs);
+    const ts = $('#sw-trans-type');
+    if (ts && ts.value !== S.transType) ts.value = S.transType || 'mix';
     const ready = canTake();
     const cut = $('#sw-cut');
     const auto = $('#sw-auto');

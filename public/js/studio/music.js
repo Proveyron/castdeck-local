@@ -81,16 +81,26 @@ function isPadMedia(file) {
   return isAudio(file) || isPadVideo(file);
 }
 
+const _idbCache = new Map();
 function openIdb(name, store) {
-  return new Promise((resolve, reject) => {
+  const k = `${name}::${store}`;
+  if (_idbCache.has(k)) return _idbCache.get(k);
+  const p = new Promise((resolve, reject) => {
     const req = indexedDB.open(name, 1);
     req.onupgradeneeded = () => {
       const d = req.result;
       if (!d.objectStoreNames.contains(store)) d.createObjectStore(store);
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => { try { db.close(); } catch {} _idbCache.delete(k); };
+      db.onclose = () => _idbCache.delete(k);
+      resolve(db);
+    };
+    req.onerror = () => { _idbCache.delete(k); reject(req.error); };
   });
+  _idbCache.set(k, p);
+  return p;
 }
 
 async function idbAll(name, store) {
@@ -789,15 +799,23 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
   function probe(t) {
     const a = new Audio();
     a.preload = 'metadata';
+    let done = false;
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      a.onloadedmetadata = null;
+      a.onerror = null;
+      try { a.removeAttribute('src'); a.load(); } catch {}
+    };
+    const timer = setTimeout(cleanup, 8000);
     a.src = t.url;
     a.onloadedmetadata = () => {
       t.duration = Number.isFinite(a.duration) ? a.duration : 0;
-      try { a.removeAttribute('src'); } catch {}
+      cleanup();
       paint();
     };
-    a.onerror = () => {
-      try { a.removeAttribute('src'); } catch {}
-    };
+    a.onerror = cleanup;
   }
 
   async function remove(id) {
@@ -1374,14 +1392,31 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
       }
       return;
     }
+    let cancelled = false;
+    activePadPlays.set(playId, {
+      playId,
+      sampleId: sample.id,
+      name: sample.name,
+      startedAt: performance.now(),
+      duration: sample.duration || 0,
+      position: () => 0,
+      seek: () => {},
+      paused: false,
+      pause: () => {},
+      resume: () => {},
+      stop: () => { cancelled = true; },
+    });
     try {
       await mixer?.resume?.();
+      if (cancelled || !activePadPlays.has(playId)) return;
       const busInfo = ensurePadBus();
       if (busInfo?.ctx?.state === 'suspended') {
         await busInfo.ctx.resume().catch(() => {});
       }
+      if (cancelled || !activePadPlays.has(playId)) return;
       if (busInfo?.ctx && busInfo?.dest) {
         const buffer = await loadPadBuffer(sample, busInfo.ctx);
+        if (cancelled || !activePadPlays.has(playId)) return;
         const ctx = busInfo.ctx;
         const dur = buffer.duration || 0;
         // Fonte reiniciável: o seek para este caminho (WebAudio) recria o nó no ponto pedido.

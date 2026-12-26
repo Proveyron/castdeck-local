@@ -851,7 +851,7 @@ export class DskHost {
     const p = this.proc;
     try {
       // Browser.close encerra também os processos filhos (GPU/renderer); o kill é a garantia
-      if (!now && this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ id: ++this.seq, method: 'Browser.close' }));
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ id: ++this.seq, method: 'Browser.close' }));
     } catch {}
     try {
       this.ws?.close();
@@ -935,7 +935,7 @@ export class DskHost {
     if (ws.readyState !== WebSocket.OPEN) return;
     if (ws.bufferedAmount > 6 * 1024 * 1024) return; // estúdio atrasado: pula o quadro em vez de acumular
     const k = Buffer.from(s.key, 'utf8');
-    ws.send(Buffer.concat([Buffer.from([k.length]), k, s.last]), { binary: true });
+    try { ws.send(Buffer.concat([Buffer.from([k.length]), k, s.last]), { binary: true }); } catch {}
   }
 
   broadcastFrame(s) {
@@ -944,18 +944,26 @@ export class DskHost {
 
   // áudio: [0][u8 tamanho][chave][PCM 48 kHz estéreo int16]. O 1º byte 0 distingue do quadro (tamanho da chave ≥ 1)
   broadcastAudio(s, b64) {
-    if (!this.clients.size || typeof b64 !== 'string') return;
+    if (!this.clients.size || typeof b64 !== 'string' || b64.length > 90000) return;
     const pcm = Buffer.from(b64, 'base64');
-    if (!pcm.length) return;
+    if (!pcm.length || pcm.length > 65536) return;
     s.audioAt = Date.now();
     const k = Buffer.from(s.key, 'utf8');
     const msg = Buffer.concat([Buffer.from([0, k.length]), k, pcm]);
-    for (const ws of this.clients) if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 2 * 1024 * 1024) ws.send(msg, { binary: true });
+    for (const ws of this.clients) {
+      if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 2 * 1024 * 1024) {
+        try { ws.send(msg, { binary: true }); } catch {}
+      }
+    }
   }
 
   broadcastText(obj, only) {
     const txt = JSON.stringify(obj);
-    for (const ws of only ? [only] : this.clients) if (ws.readyState === WebSocket.OPEN) ws.send(txt);
+    for (const ws of only ? [only] : this.clients) {
+      if (ws.readyState === WebSocket.OPEN) {
+        try { ws.send(txt); } catch {}
+      }
+    }
   }
 
   broadcastStatus(s, only) {

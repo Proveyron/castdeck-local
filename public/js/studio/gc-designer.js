@@ -2446,11 +2446,11 @@ export function createGcDesigner({ S, comp, modal, esc, icons, toast, saveStudio
                 : (action === 'color' || action === 'bg') ? `<input class="input gz-rule-color" data-rk="act" type="color" value="${normalizeHex(act) || '#ffffff'}">`
                 : action === 'opacity' ? `<input class="input" data-rk="act" type="number" min="0" max="1" step="0.1" value="${Number(act) || 1}">` : '';
               const target = base.layers.find((l) => l.id === r.layer) || cur.find((l) => l.id === r.layer);
-              return `<div class="gz-rule" data-rule="${r.id}">
+              return `<div class="gz-rule" data-rule="${escAttr(r.id)}">
                 <div class="gz-rule-head"><span>SE</span><button type="button" class="btn ghost sm" data-rdup title="Duplicar regra">⧉</button><button type="button" class="btn ghost sm" data-rdel title="Excluir regra">✕</button></div>
                 <div class="row" style="gap:4px"><select class="input" data-rk="field">${fields.map((k) => `<option value="${escAttr(k)}" ${r.field === k ? 'selected' : ''}>${esc(fieldLabel(k))}</option>`).join('')}</select><select class="input" data-rk="op">${Object.entries(opLabels).map(([k, label]) => `<option value="${k}" ${op === k ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
                 ${condInput ? `<div class="row" style="gap:4px">${condInput}</div>` : ''}
-                <div class="row" style="gap:4px"><select class="input" data-rk="action">${Object.entries(actionLabels).map(([k, label]) => `<option value="${k}" ${action === k ? 'selected' : ''}>${label}</option>`).join('')}</select><select class="input" data-rk="layer">${base.layers.map((l) => `<option value="${l.id}" ${r.layer === l.id ? 'selected' : ''}>${esc(layerName(l))}</option>`).join('')}</select></div>
+                <div class="row" style="gap:4px"><select class="input" data-rk="action">${Object.entries(actionLabels).map(([k, label]) => `<option value="${k}" ${action === k ? 'selected' : ''}>${label}</option>`).join('')}</select><select class="input" data-rk="layer">${base.layers.map((l) => `<option value="${escAttr(l.id)}" ${r.layer === l.id ? 'selected' : ''}>${esc(layerName(l))}</option>`).join('')}</select></div>
                 ${actInput ? `<div class="row" style="gap:4px">${actInput}</div>` : ''}
                 <small class="gz-rule-sum">${esc(target ? `Se ${fieldLabel(r.field)} ${opLabels[op] || op}${needsValue(op) ? ` “${cond}”` : ''} → ${actionLabels[action] || action} em ${layerName(target)}` : 'Escolha uma camada de destino.')}</small>
               </div>`;
@@ -3113,6 +3113,18 @@ export function createGcDesigner({ S, comp, modal, esc, icons, toast, saveStudio
     let localVert = previewVertical;
     let localLiveBg = false;
     const simpleState = { title: '', subtitle: '', style: 'bar', pos: 'bl', dur: 10, color: null };
+    // Snapshot para não vazar alterações no estado compartilhado caso o operador cancele
+    const origSelId = selId;
+    const origLastTpl = S.brand.lastGcTemplate;
+    const origData = { ...data };
+    const origGtPages = new Map();
+    const origGtVals = new Map();
+    const snapGt = (tpl) => {
+      if (!isGt(tpl) || origGtVals.has(tpl.id)) return;
+      origGtPages.set(tpl.id, tpl.gtPage);
+      origGtVals.set(tpl.id, { ...gtValues(tpl) });
+    };
+    snapGt(sel());
 
     const tplListHtml = S.gcTemplates.map((t) => `
       <button type="button" class="gc-studio-item ${mode === 'tpl' && t.id === selId ? 'on' : ''}" data-gcs-tpl="${escAttr(t.id)}" data-name="${escAttr((t.name + ' ' + (t.category || '')).toLowerCase())}">
@@ -3365,8 +3377,7 @@ export function createGcDesigner({ S, comp, modal, esc, icons, toast, saveStudio
           qa('[data-gcs-tpl]').forEach((b) => b.addEventListener('click', () => {
             mode = 'tpl';
             selId = b.dataset.gcsTpl;
-            S.brand.lastGcTemplate = selId;
-            saveStudio();
+            snapGt(sel());
             renderForm();
           }));
 
@@ -3404,7 +3415,23 @@ export function createGcDesigner({ S, comp, modal, esc, icons, toast, saveStudio
         },
       },
     );
-    if (!res) return null;
+    if (!res) {
+      selId = origSelId;
+      S.brand.lastGcTemplate = origLastTpl;
+      for (const k of Object.keys(data)) if (!(k in origData)) delete data[k];
+      Object.assign(data, origData);
+      for (const [id, vals] of origGtVals.entries()) {
+        const t = S.gcTemplates.find((x) => x.id === id);
+        if (!t) continue;
+        if (origGtPages.get(id) === undefined) delete t.gtPage;
+        else t.gtPage = origGtPages.get(id);
+        const curVals = gtValues(t);
+        for (const k of Object.keys(curVals)) if (!(k in vals)) delete curVals[k];
+        Object.assign(curVals, vals);
+      }
+      return null;
+    }
+    if (res.mode === 'tpl') S.brand.lastGcTemplate = selId;
     if (res.action === 'temp') {
       if (onShowTemp) onShowTemp(res.item);
       else {

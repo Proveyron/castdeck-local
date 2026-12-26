@@ -181,23 +181,32 @@ export function createIngest(ctx) {
   }
 
   // acompanha o servidor: liga/desliga a imagem conforme o drone transmite (ou a conversão troca de caminho)
+  let ticking = false;
   async function tick() {
     if (!conns.size && !modalEl) return stopPoll();
-    await refresh();
-    for (const [key, c] of conns) {
-      const si = srcInfo(key);
-      if (!si) {
-        // entrada excluída (em outra janela ou no Painel): sai dos bastidores
-        removeSource(sid(key));
-        continue;
+    if (ticking) return;
+    ticking = true;
+    try {
+      await refresh();
+      // Não remove fontes vivas se uma única chamada a /api/ingest falhar transitoriamente
+      if (!info) return;
+      for (const [key, c] of conns) {
+        const si = srcInfo(key);
+        if (!si) {
+          // entrada excluída (em outra janela ou no Painel): sai dos bastidores
+          removeSource(sid(key));
+          continue;
+        }
+        const s = S.sources.get(sid(key));
+        if (s && !s.custom && (s.label !== si.name || s.ingestKind !== (si.kind || 'rtmp'))) {
+          addVideoSource(sid(key), undefined, { label: si.name, ingestNdi: si.kind === 'ndi', ingestKind: si.kind || 'rtmp' });
+        }
+        if (!si.play) {
+          if (c.pc) dropConn(key);
+        } else if (!c.pc || c.play !== si.play) connect(key);
       }
-      const s = S.sources.get(sid(key));
-      if (s && !s.custom && (s.label !== si.name || s.ingestKind !== (si.kind || 'rtmp'))) {
-        addVideoSource(sid(key), undefined, { label: si.name, ingestNdi: si.kind === 'ndi', ingestKind: si.kind || 'rtmp' });
-      }
-      if (!si.play) {
-        if (c.pc) dropConn(key);
-      } else if (!c.pc || c.play !== si.play) connect(key);
+    } finally {
+      ticking = false;
     }
     if (modalEl?.isConnected) renderList();
     else modalEl = null;
@@ -405,6 +414,7 @@ export function createIngest(ctx) {
     const qb = e.target.closest('[data-qr]');
     if (qb) {
       qrMode = qb.dataset.qr;
+      try { localStorage.setItem('castdeck.ingest.qr', qrMode); } catch {}
       return renderList(true);
     }
     const cp = e.target.closest('[data-copy]');
@@ -422,7 +432,11 @@ export function createIngest(ctx) {
         if (conns.has(key)) S.sources.has(sid(key)) ? removeSource(sid(key)) : sourceRemoved(sid(key));
         else addToStudio(key);
       }
-      else if (act === 'rename') {
+      else if (act === 'bind') {
+        await api(`/ingest/sources/${encodeURIComponent(key)}/studio`, { method: 'POST', body: { studioId } });
+        toast?.('Entrada vinculada ao estúdio.', 'ok');
+        try { getIfb?.()?.refresh?.(); } catch {}
+      } else if (act === 'rename') {
         const name = await askName('Renomear entrada', s.name);
         if (!name) return;
         await api(`/ingest/sources/${key}`, { method: 'PUT', body: { name } });

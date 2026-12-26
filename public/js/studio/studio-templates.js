@@ -20,8 +20,8 @@ export const STUDIO_TEMPLATES = [
       { name: 'Intervalo', layout: 'solo' },
     ],
     banners: [
-      { title: 'Bem-vindos ao Podcast', subtitle: 'Inscreva-se e mande sua pergunta no chat', style: 'modern' },
-      { title: 'Nome do Convidado', subtitle: 'Especialista / Participação especial', style: 'modern' },
+      { title: 'Bem-vindos ao Podcast', subtitle: 'Inscreva-se e mande sua pergunta no chat', style: 'bar' },
+      { title: 'Nome do Convidado', subtitle: 'Especialista / Participação especial', style: 'bar' },
     ],
   },
   {
@@ -33,14 +33,14 @@ export const STUDIO_TEMPLATES = [
     scenes: [
       { name: 'Escaleta / Abertura', layout: 'solo' },
       { name: 'Âncora', layout: 'solo' },
-      { name: 'Âncora + Repórter', layout: 'side' },
+      { name: 'Âncora + Repórter', layout: 'split' },
       { name: 'Tela cheia / VT', layout: 'solo' },
       { name: 'Plantão', layout: 'solo' },
     ],
     banners: [
-      { title: 'URGENTE', subtitle: 'Acompanhe os detalhes ao vivo', style: 'modern' },
-      { title: 'Âncora Principal', subtitle: 'Estúdio ao vivo', style: 'modern' },
-      { title: 'Repórter de Rua', subtitle: 'Direto do local', style: 'modern' },
+      { title: 'URGENTE', subtitle: 'Acompanhe os detalhes ao vivo', style: 'bar' },
+      { title: 'Âncora Principal', subtitle: 'Estúdio ao vivo', style: 'bar' },
+      { title: 'Repórter de Rua', subtitle: 'Direto do local', style: 'bar' },
     ],
   },
   {
@@ -57,8 +57,8 @@ export const STUDIO_TEMPLATES = [
       { name: 'Encerramento', layout: 'solo' },
     ],
     banners: [
-      { title: 'Culto Ao Vivo', subtitle: 'Seja bem-vindo! Compartilhe esta transmissão', style: 'modern' },
-      { title: 'Avisos da Semana', subtitle: 'Confira nossa programação', style: 'modern' },
+      { title: 'Culto Ao Vivo', subtitle: 'Seja bem-vindo! Compartilhe esta transmissão', style: 'bar' },
+      { title: 'Avisos da Semana', subtitle: 'Confira nossa programação', style: 'bar' },
     ],
   },
   {
@@ -74,7 +74,7 @@ export const STUDIO_TEMPLATES = [
       { name: 'Já volto', layout: 'solo' },
     ],
     banners: [
-      { title: 'LIVE ON!', subtitle: 'Deixe o like e participe no chat', style: 'modern' },
+      { title: 'LIVE ON!', subtitle: 'Deixe o like e participe no chat', style: 'bar' },
     ],
   },
   {
@@ -91,7 +91,7 @@ export const STUDIO_TEMPLATES = [
       { name: 'Intervalo / Placar', layout: 'solo' },
     ],
     banners: [
-      { title: 'AO VIVO', subtitle: 'Cobertura completa da partida', style: 'modern' },
+      { title: 'AO VIVO', subtitle: 'Cobertura completa da partida', style: 'bar' },
     ],
   },
   {
@@ -108,7 +108,7 @@ export const STUDIO_TEMPLATES = [
       { name: 'Close convidado', layout: 'solo' },
     ],
     banners: [
-      { title: 'Ao Vivo no Vertical', subtitle: 'Comente aqui embaixo!', style: 'modern' },
+      { title: 'Ao Vivo no Vertical', subtitle: 'Comente aqui embaixo!', style: 'bar' },
     ],
   },
 ];
@@ -163,7 +163,8 @@ export function openTemplatesModal({ S, $, esc, toast, modal, confirmDialog, sav
               title: T(b.title),
               subtitle: T(b.subtitle),
               color: tpl.color,
-              style: b.style || 'modern',
+              style: b.style || 'bar',
+              pos: 'bl',
               showLogo: true,
             });
           }

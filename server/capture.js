@@ -727,36 +727,48 @@ export class CaptureServer {
           if (trimmed) this.logger.warn?.('[capture native "' + session.device + '"] ' + trimmed.slice(0, 350));
           const ap = /audio-port (\d+)/.exec(s);
           if (ap && !audioLinked) {
-            audioLinked = true;
-            const sock = net.connect(Number(ap[1]), '127.0.0.1');
-            session.audioSock = sock;
-            let abuf = Buffer.alloc(0);
-            sock.on('data', (chunk) => {
-              if (session.stopped || session.ff !== child) return;
-              abuf = abuf.length ? Buffer.concat([abuf, chunk]) : chunk;
-              while (abuf.length >= 4) {
-                const n = abuf.readUInt32LE(0);
-                if (abuf.length < 4 + n) break;
-                const pcm = abuf.subarray(4, 4 + n);
-                abuf = abuf.subarray(4 + n);
-                const hdr = Buffer.allocUnsafe(8);
-                hdr.write('CDAU', 0, 'ascii');
-                hdr.writeUInt32LE(pcm.length, 4);
-                const frame = Buffer.concat([hdr, pcm]);
-                for (const ws of session.clients) {
-                  if (ws.readyState !== 1 || ws.bufferedAmount > 4 * 1024 * 1024) continue;
-                  try { ws.send(frame, { binary: true }); } catch {}
+            const port = Number(ap[1]);
+            if (port >= 1 && port <= 65535) {
+              audioLinked = true;
+              const sock = net.connect(port, '127.0.0.1');
+              session.audioSock = sock;
+              let abuf = Buffer.alloc(0);
+              sock.on('data', (chunk) => {
+                if (session.stopped || session.ff !== child) return;
+                abuf = abuf.length ? Buffer.concat([abuf, chunk]) : chunk;
+                while (abuf.length >= 4) {
+                  const n = abuf.readUInt32LE(0);
+                  if (n > 1024 * 1024) { abuf = Buffer.alloc(0); break; }
+                  if (abuf.length < 4 + n) break;
+                  const pcm = abuf.subarray(4, 4 + n);
+                  abuf = abuf.subarray(4 + n);
+                  const hdr = Buffer.allocUnsafe(8);
+                  hdr.write('CDAU', 0, 'ascii');
+                  hdr.writeUInt32LE(pcm.length, 4);
+                  const frame = Buffer.concat([hdr, pcm]);
+                  for (const ws of session.clients) {
+                    if (ws.readyState !== 1 || ws.bufferedAmount > 4 * 1024 * 1024) continue;
+                    try { ws.send(frame, { binary: true }); } catch {}
+                  }
                 }
-              }
-            });
-            sock.on('error', () => {});
+              });
+              sock.on('error', () => {});
+            }
           }
         });
         child.on('error', (e) => { if (session.ff === child) broadcastError(e.message); });
         child.on('exit', (code) => {
           if (session.stopped || session.ff !== child) return;
           session.ff = null;
-          if (!session.frames) broadcastError('Captura nativa DeckLink falhou (código ' + code + ')');
+          session.stopped = true;
+          try { session.audioSock?.destroy(); } catch {}
+          session.audioSock = null;
+          clearTimeout(session.idleTimer);
+          clearTimeout(session.closeTimer);
+          clearTimeout(session.retryTimer);
+          if (this.sessions.get(session.key) === session) this.sessions.delete(session.key);
+          broadcastError(session.frames ? 'Captura nativa DeckLink encerrada (código ' + code + ')' : 'Captura nativa DeckLink falhou (código ' + code + ')');
+          for (const ws of session.clients) { try { ws.close(); } catch {} }
         });
         return;
       }

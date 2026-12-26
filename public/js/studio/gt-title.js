@@ -19,7 +19,28 @@ function findEocd(b) {
 async function inflateRaw(bytes) {
   if (typeof DecompressionStream !== 'function') throw new Error('Este navegador não suporta descompactar GTZIP.');
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  // Leitura com limite incremental (proteção contra zip bomb / OOM antes de materializar tudo na RAM)
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ENTRY) {
+        await reader.cancel().catch(() => {});
+        throw new Error('Asset grande demais no GTZIP.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+  return out;
 }
 
 async function unzip(buffer) {
@@ -35,7 +56,7 @@ async function unzip(buffer) {
   const entries = new Map();
   let p = cdOff;
   for (let i = 0; i < count; i++) {
-    if (u32(b, p) !== 0x02014b50) throw new Error('Diretório central do ZIP inválido.');
+    if (p + 46 > b.length || u32(b, p) !== 0x02014b50) throw new Error('Diretório central do ZIP inválido.');
     const method = u16(b, p + 10);
     const compSize = u32(b, p + 20);
     const rawSize = u32(b, p + 24);
@@ -43,6 +64,7 @@ async function unzip(buffer) {
     const extraLen = u16(b, p + 30);
     const commentLen = u16(b, p + 32);
     const localOff = u32(b, p + 42);
+    if (p + 46 + nameLen + extraLen + commentLen > b.length) throw new Error('ZIP corrompido.');
     const name = new TextDecoder('utf-8').decode(b.subarray(p + 46, p + 46 + nameLen)).replace(/\\/g, '/');
     p += 46 + nameLen + extraLen + commentLen;
     if (!name || name.endsWith('/')) continue;
@@ -52,6 +74,7 @@ async function unzip(buffer) {
     const ln = u16(b, localOff + 26);
     const le = u16(b, localOff + 28);
     const start = localOff + 30 + ln + le;
+    if (start + compSize > b.length) throw new Error(`Entrada ZIP truncada: ${name}`);
     const comp = b.subarray(start, start + compSize);
     const data = method === 0 ? new Uint8Array(comp) : await inflateRaw(comp);
     if (data.length > MAX_ENTRY) throw new Error(`Asset grande demais: ${name}`);
@@ -75,7 +98,11 @@ function parseXml(text) {
   return doc;
 }
 
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const num = (v, d = 0) => {
+  if (v == null || (typeof v === 'string' && !v.trim())) return d;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : d;
+};
 const attr = (el, k, d = '') => (el?.getAttribute?.(k) ?? d);
 const parseDims = (s) => String(s || '').split(',').map((x) => num(x));
 const parseLoc = (s) => String(s || '').split(',').map((x) => num(x));
@@ -443,6 +470,7 @@ export function gtImage(src) {
   if (!src) return null;
   let im = gtImage.cache.get(src);
   if (!im) {
+    if (gtImage.cache.size >= 60) gtImage.cache.delete(gtImage.cache.keys().next().value);
     im = new Image();
     im.decoding = 'async';
     im.src = src;
@@ -453,7 +481,7 @@ export function gtImage(src) {
 gtImage.cache = new Map();
 
 export function drawGt(ctx, doc, values = {}, opts = {}) {
-  if (!doc?.layers?.length) return;
+  if (!doc?.layers?.length || !(doc.width > 0 && doc.height > 0)) return;
   const W = opts.W || ctx.canvas.width;
   const H = opts.H || ctx.canvas.height;
   const vertical = !!opts.vertical;
@@ -491,28 +519,38 @@ export function drawGt(ctx, doc, values = {}, opts = {}) {
         ctx.translate(-(x + obj.w / 2), -(y + obj.h / 2));
       }
       if (obj.type === 'rectangle' || obj.type === 'ellipse') {
-        const fill = paintBrush(ctx, obj.fill, x, y, obj.w, obj.h);
-        if (fill) {
-          ctx.fillStyle = fill;
+        const buildShape = () => {
           ctx.beginPath();
           if (obj.type === 'ellipse') ctx.ellipse(x + obj.w / 2, y + obj.h / 2, Math.abs(obj.w / 2), Math.abs(obj.h / 2), 0, 0, Math.PI * 2);
           else ctx.rect(x, y, obj.w, obj.h);
+        };
+        const applyClip = () => {
           if (st.clip < 1) {
-            ctx.save();
             ctx.beginPath();
             if (st.dir === 'Right') ctx.rect(x, y, obj.w * st.clip, obj.h);
             else if (st.dir === 'Left') ctx.rect(x + obj.w * (1 - st.clip), y, obj.w * st.clip, obj.h);
             else ctx.rect(x, y, obj.w, obj.h * st.clip);
             ctx.clip();
-            ctx.fill();
-            ctx.restore();
-          } else ctx.fill();
+          }
+        };
+        const fill = paintBrush(ctx, obj.fill, x, y, obj.w, obj.h);
+        if (fill) {
+          ctx.save();
+          applyClip();
+          buildShape();
+          ctx.fillStyle = fill;
+          ctx.fill();
+          ctx.restore();
         }
         const stroke = paintBrush(ctx, obj.stroke, x, y, obj.w, obj.h);
         if (stroke) {
+          ctx.save();
+          applyClip();
+          buildShape();
           ctx.strokeStyle = stroke;
           ctx.lineWidth = 1;
           ctx.stroke();
+          ctx.restore();
         }
       } else if (obj.type === 'image') {
         const src = valFor(obj);

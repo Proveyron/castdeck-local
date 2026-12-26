@@ -1,6 +1,6 @@
 // Controle remoto (celular): mesa de corte completa sem enviar câmera/microfone. Fala com o estúdio pelo papel
 // 'remote' da sinalização; o host valida e executa cada comando (ver server/signaling.js e studio/remote.js).
-import { Signaling, Peer } from './rtc.js';
+import { Signaling, Peer, loadIce } from './rtc.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1011,7 +1011,9 @@ sig.on('close', () => {
 
 if (!room || !key) fatal('Link inválido. Leia o QR do painel Diretor do estúdio.');
 else {
-  sig.connect({ type: 'join', room, role: 'remote', key, name: 'Controle' });
+  loadIce().catch(() => {}).finally(() => {
+    sig.connect({ type: 'join', room, role: 'remote', key, name: 'Controle' });
+  });
   connectTimer = setTimeout(() => {
     if (st) return;
     fatal('Não foi possível conectar ao estúdio. Confirme que o celular está na mesma rede Wi-Fi, desligue os dados móveis e permita o CastDeck no firewall do Windows. Se estiver fora de casa, peça ao host para usar o link pela Internet.');

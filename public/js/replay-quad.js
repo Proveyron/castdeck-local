@@ -107,7 +107,7 @@ export function createQuadIso({ getStudio, camSources, getSpeed, toast, onTime, 
       }
       if (tries >= 12) { clearInterval(retryTimer); retryTimer = null; }
     }, 1500);
-    toast?.('ISO 4 CAM: gravando 4 ângulos em RAM (30 s cada, ~1,5 Mbps)');
+    toast?.('ISO 4 CAM: gravando 4 ângulos em RAM (20 s cada, ~1,2 Mbps)');
     clearTimeout(loadTimer);
     // 1º chunk de 1 s por ângulo: espera os quatro terem Cluster antes de congelar. Se algum sinal
     // ainda estava subindo, tenta recongelar mais 2 vezes (sem atropelar quem já está tocando).
@@ -176,8 +176,10 @@ export function createQuadIso({ getStudio, camSources, getSpeed, toast, onTime, 
         if (!clip?.url) continue;
         const offset = Math.max(0, (target - clip.startWall) / 1000);
         if (offset >= (clip.duration || 0) - 0.15) {
-          // Sem histórico suficiente para o instante pedido: MELHOR não mostrar o ângulo do que
-          // mostrá-lo em outro instante e fingir que está sincronizado (VAR com 3 ângulos corretos).
+          // Sem histórico suficiente para o instante pedido: revoga o blob descartado para não vazar RAM
+          if (canRevoke() && clip.url?.startsWith('blob:')) {
+            try { URL.revokeObjectURL(clip.url); } catch {}
+          }
           clamped++;
           continue;
         }
@@ -439,6 +441,35 @@ export function createQuadIso({ getStudio, camSources, getSpeed, toast, onTime, 
     return { slot, clip: it.clip, currentTime: Math.max(0, it.offset + time), offset: it.offset, time };
   }
 
+  function getAlignedClip(slot) {
+    const s = getSlot(slot);
+    if (!s?.clip?.url) return null;
+    const rawSrc = typeof camSources === 'function' ? camSources(slot) : camSources?.[slot];
+    const sourceId = typeof rawSrc === 'object' ? (rawSrc?.id || `cam${slot}`) : (rawSrc || `cam${slot}`);
+    const label = (typeof rawSrc === 'object' && rawSrc?.label) || `CAM ${slot}`;
+    return {
+      slot,
+      clip: s.clip,
+      url: s.clip.url,
+      offset: s.offset,
+      currentTime: s.currentTime,
+      windowDuration: duration,
+      duration: s.clip.duration || duration,
+      startWall: s.clip.startWall ?? null,
+      sourceId,
+      label,
+    };
+  }
+
+  function getAllAlignedClips() {
+    const out = [];
+    for (const slot of SLOTS) {
+      const a = getAlignedClip(slot);
+      if (a) out.push(a);
+    }
+    return out;
+  }
+
   function getState() {
     return { enabled, activeSlot, duration, time, playing, clips: items.size };
   }
@@ -484,6 +515,8 @@ export function createQuadIso({ getStudio, camSources, getSpeed, toast, onTime, 
     setActive,
     getActive,
     getSlot,
+    getAlignedClip,
+    getAllAlignedClips,
     getState,
     getDiagnostics,
     isActive,

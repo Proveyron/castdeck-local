@@ -297,7 +297,7 @@ export function createPadMidi({ onTrigger, toast, shouldTrigger = () => true, ge
       count++;
     }
     auto = null;
-    learnId = null;
+    setLearn(null);
     save();
     toast?.(`${count} ${t('áudio(s) preenchidos em CH 1 (Nota 36+).')}`, 'ok');
     return count;

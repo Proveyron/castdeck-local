@@ -789,10 +789,7 @@ export function createReceivers({
       if (!r?.token) return;
       const url = linkForToken(r.token);
       if (modal) {
-        modal({
-          title: `QR — ${r.name}`,
-          body: `<div class="rx-qr-modal"><div class="rx-qr-box">${qrSvg(url, 220)}</div><code>${esc(url)}</code></div>`,
-        });
+        modal(`<h3>QR — ${esc(r.name)}</h3><div class="rx-qr-modal"><div class="rx-qr-box">${qrSvg(url, 220)}</div><code>${esc(url)}</code></div><div class="modal-actions"><button class="btn" data-close>Fechar</button></div>`);
       } else {
         copyText(url);
       }

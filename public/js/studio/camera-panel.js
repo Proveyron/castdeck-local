@@ -303,7 +303,8 @@ export function createCameraPanel({ S, getSig, modal, getDevices, getInterface, 
   async function applyLocal(s, patch) {
     const t = trackOf(s);
     if (!t) return;
-    if (patch.reset) {
+    const wasReset = !!patch.reset;
+    if (wasReset) {
       const caps = capsOf(s);
       patch = {};
       if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) patch.focusMode = 'continuous';
@@ -316,8 +317,10 @@ export function createCameraPanel({ S, getSig, modal, getDevices, getInterface, 
     } else {
       localCtl.set(s.id, { ...(localCtl.get(s.id) || {}), ...patch });
     }
-    try { await t.applyConstraints({ advanced: [patch] }); } catch (e) { toast('A câmera não aceitou esse ajuste: ' + (e.message || e.name), 'err'); }
-    if (patch.reset) setTimeout(() => refresh(true), 120);
+    if (Object.keys(patch).length) {
+      try { await t.applyConstraints({ advanced: [patch] }); } catch (e) { toast('A câmera não aceitou esse ajuste: ' + (e.message || e.name), 'err'); }
+    }
+    if (wasReset) setTimeout(() => refresh(true), 120);
   }
   function applyRemote(s, patch) {
     const g = S.guests.get(s.ownerId);

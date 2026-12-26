@@ -282,14 +282,35 @@ export class WhatsAppService {
       // na memória do servidor nem entra no disco sem limite.
       if ((!declaredSize || declaredSize <= limit) && this.downloadMedia) {
         try {
-          const buf = await this.downloadMedia(m, 'buffer', {}, { logger: LOG, reuploadRequest: this.sock?.updateMediaMessage });
-          if (buf?.length && buf.length <= limit) {
+          // Usa stream com contagem incremental para impedir OOM se fileLength vier omitido ou forjado.
+          const stream = await this.downloadMedia(m, 'stream', {}, { logger: LOG, reuploadRequest: this.sock?.updateMediaMessage });
+          const chunks = [];
+          let total = 0;
+          let exceeded = false;
+          if (Buffer.isBuffer(stream)) {
+            if (stream.length <= limit) chunks.push(stream);
+            else exceeded = true;
+            total = stream.length;
+          } else if (stream && typeof stream[Symbol.asyncIterator] === 'function') {
+            for await (const chunk of stream) {
+              const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+              total += b.length;
+              if (total > limit) {
+                exceeded = true;
+                try { stream.destroy?.(); } catch {}
+                break;
+              }
+              chunks.push(b);
+            }
+          }
+          const buf = !exceeded && chunks.length ? Buffer.concat(chunks, total) : null;
+          if (buf?.length) {
             const sniffed = sniffVisualMime(buf);
             if (sniffed && (content.kind === 'sticker' || content.kind === 'image' || content.kind === 'video')) mediaMime = sniffed;
             mediaFile = `${crypto.randomUUID()}.${extForMedia(content.kind, mediaMime)}`;
             await fs.writeFile(path.join(this.mediaDir, mediaFile), buf);
-          } else if (buf?.length) {
-            LOG.debug?.(`${content.kind} ignorado: ${buf.length} bytes > ${limit}`);
+          } else if (exceeded) {
+            LOG.debug?.(`${content.kind} ignorado: > ${limit} bytes`);
           }
         } catch (e) {
           LOG.debug?.(`${content.kind} download: ` + (e?.message || e));
@@ -364,12 +385,12 @@ export class WhatsAppService {
         markOnlineOnConnect: false,
         syncFullHistory: false,
       });
-      this.sock = sock;
-      this.DisconnectReason = DisconnectReason;
-      if (this.sockToken !== token) {
+      if (this.sockToken !== token || this.userClosed) {
         try { await sock.end?.(new Error('CastDeck: conexão antiga')); } catch {}
         return this.info();
       }
+      this.sock = sock;
+      this.DisconnectReason = DisconnectReason;
 
       const current = () => this.sockToken === token && this.sock === sock;
       sock.ev.on('creds.update', (creds) => {
@@ -439,7 +460,7 @@ export class WhatsAppService {
     } catch (e) {
       if (this.sockToken === token) {
         this.sock = null;
-        this.setStatus('error', 'Falha ao iniciar o bridge: ' + (e.message || e.name));
+        this.setStatus(this.userClosed ? 'off' : 'connecting', 'Falha ao iniciar o bridge: ' + (e.message || e.name));
         if (!this.userClosed) this.scheduleReconnect();
       }
       throw e;

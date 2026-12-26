@@ -9,11 +9,12 @@ const BASE = '/vendor/mediapipe';
 const STYLE = { close: 0.5, medium: 0.3, wide: 0.18 };
 // Movimento: One Euro adaptativo — parado fica firme, em movimento acompanha sem atrasar.
 // pos/zoom = [frequência mínima, ganho de velocidade]; measure = suavização do rosto; lead = antecipação.
+// PACING: hold e confirm em SEGUNDOS (autoDirector multiplica por 1000).
 export const PACING = {
-  calm: { hold: 8000, confirm: 1600, margin: 1.5, minScore: 0.05, maxCuts: 5, variance: 0.25 },
+  calm: { hold: 8, confirm: 1.6, margin: 1.5, minScore: 0.05, maxCuts: 5, variance: 0.25 },
   // padrão recomendado: tempo curto + variação alta, para um DTV vivo e não metronômico
-  balanced: { hold: 3000, confirm: 850, margin: 1.15, minScore: 0.045, maxCuts: 10, variance: 0.7 },
-  lively: { hold: 2200, confirm: 600, margin: 1.1, minScore: 0.035, maxCuts: 14, variance: 0.8 },
+  balanced: { hold: 3, confirm: 0.85, margin: 1.15, minScore: 0.045, maxCuts: 10, variance: 0.7 },
+  lively: { hold: 2.2, confirm: 0.6, margin: 1.1, minScore: 0.035, maxCuts: 14, variance: 0.8 },
   custom: { hold: 3, confirm: 1, margin: 1.15, minScore: 0.08, maxCuts: 10, variance: 0.7 },
 };
 const CUSTOM_DEF = { hold: 3, confirm: 1, margin: 1.15, maxCuts: 10, variance: 70 };
@@ -1149,7 +1150,7 @@ export function createAutoFrame({ S, comp, mixer, addVideoSource, setStage, save
     keyWin.addEventListener('keydown', onKey);
     mvMounts++;
     const draw = (now) => {
-      if (!alive || !container.isConnected) { alive = false; return; }
+      if (!alive || !container.isConnected) { stop(); return; }
       raf = requestAnimationFrame(draw);
       if (now - last < 80) return;
       last = now;
@@ -1235,7 +1236,10 @@ export function createAutoFrame({ S, comp, mixer, addVideoSource, setStage, save
     const before = def.framing?.[camI] ? { ...def.framing[camI] } : null;
     def.framing = def.framing || {};
     const start = before || { x: cam?.lastTx ?? 0.5, y: cam?.lastTy ?? 0.5, z: cam?.lastZ ?? 1.1, locked: !!cam?.locked };
-    doc.querySelectorAll('.af-float').forEach((el) => el.remove());
+    doc.querySelectorAll('.af-float').forEach((el) => {
+      if (typeof el._afCleanup === 'function') el._afCleanup();
+      else el.remove();
+    });
     const el = doc.createElement('div');
     el.className = 'af-float';
     el.innerHTML = `<div class="af-float-head"><b>Enquadramento · Auto ${camI}</b><span class="hint">arraste</span><button type="button" class="af-float-x" data-af-float-close>✕</button></div>
@@ -1268,9 +1272,11 @@ export function createAutoFrame({ S, comp, mixer, addVideoSource, setStage, save
       if (save) { saveStudio?.(); try { renderTiles?.(); } catch {} }
       else if (before) { def.framing[camI] = before; applyFramingCam(def, camI, before); }
       else { delete def.framing[camI]; applyFramingCam(def, camI, null); }
+      el._afCleanup = null;
       el.remove();
       doc.removeEventListener('keydown', onKey);
     };
+    el._afCleanup = () => { doc.removeEventListener('keydown', onKey); el.remove(); };
     const onKey = (e) => { if (e.key === 'Escape') close(false); };
     x.oninput = y.oninput = z.oninput = lock.onchange = apply;
     $('#mf-capture', el).onclick = () => {

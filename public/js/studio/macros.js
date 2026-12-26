@@ -25,7 +25,7 @@ const STEP_TYPES = [
   ['safe', 'Cena Segura'],
 ];
 
-export function createMacros({ S, $, esc, toast, modal, confirmDialog, saveStudio, getProductionScenes, toggleBanner, mixer, playPad, setSafeMode }) {
+export function createMacros({ S, $, esc, toast, modal, confirmDialog, saveStudio, getProductionScenes, toggleBanner, mixer, playPad, setSafeMode, setBgmVolume, setBgmMuted }) {
   let runningId = null;
   let abortCtrl = null;
 
@@ -59,8 +59,12 @@ export function createMacros({ S, $, esc, toast, modal, confirmDialog, saveStudi
   }
 
   const sleep = (ms, signal) => new Promise((resolve) => {
-    const id = setTimeout(resolve, Math.max(0, Math.min(60000, Number(ms) || 0)));
-    signal?.addEventListener('abort', () => { clearTimeout(id); resolve(); }, { once: true });
+    const onAbort = () => { clearTimeout(id); resolve(); };
+    const id = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, Math.max(0, Math.min(60000, Number(ms) || 0)));
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 
   async function run(idOrObj) {
@@ -96,12 +100,14 @@ export function createMacros({ S, $, esc, toast, modal, confirmDialog, saveStudi
         } else if (st.type === 'gc_off') {
           if (S.activeBanner) toggleBanner?.(S.activeBanner);
         } else if (st.type === 'pad') {
-          playPad?.(Number(st.index) || 0, st.label || '');
+          playPad?.(Number(st.index) || 0, st.label || '', st.target || '');
         } else if (st.type === 'bgm_vol') {
           const v = Math.max(0, Math.min(1, (Number(st.value) || 0) / 100));
-          mixer?.setVolume?.('music:ambient', v);
+          if (setBgmVolume) setBgmVolume(v);
+          else mixer?.setVolume?.('music:ambient', v);
         } else if (st.type === 'bgm_mute') {
-          mixer?.setMuted?.('music:ambient', !!st.value);
+          if (setBgmMuted) setBgmMuted(!!st.value);
+          else mixer?.setMuted?.('music:ambient', !!st.value);
         } else if (st.type === 'safe') {
           setSafeMode?.(!!st.value);
         }
@@ -109,7 +115,7 @@ export function createMacros({ S, $, esc, toast, modal, confirmDialog, saveStudi
         console.warn('[macro] erro no passo:', st, e);
       }
     }
-    if (runningId === mac.id) {
+    if (abortCtrl === ctrl) {
       runningId = null;
       abortCtrl = null;
     }

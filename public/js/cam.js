@@ -353,18 +353,36 @@ async function toggleTorch() {
   if (C.sheet === 'ctl') renderSheet();
 }
 
+const RELAY_MAX_BPS = 4_500_000; // coturn oficial limita a ~5 Mbps
+
 function applyBitrate() {
   // setParameters só vale depois da negociação: aplica agora e de novo um pouco depois
   // 60 fps precisa de mais bits para não borrar o movimento (mesma imagem, o dobro de quadros)
-  const go = () => {
+  // Quando a rota selecionada é relay (TURN), limita a 4,5 Mbps para evitar perda/travamento.
+  const go = async () => {
     const snd = C.peer?.pc.getSenders().find((x) => x.track?.kind === 'video');
-    if (snd) {
-      C.peer.setMaxBitrate(snd, Math.round(QUALITY[C.quality].bps * (C.fps === 60 ? 1.35 : 1)), {
-        // A rede pode limitar o fps, mas não deve trocar a resolução no meio da transmissão.
-        degradationPreference: 'maintain-resolution',
-        maxFramerate: C.fps,
-      });
+    if (!snd) return;
+    let bps = Math.round(QUALITY[C.quality].bps * (C.fps === 60 ? 1.35 : 1));
+    let isRelay = !!C.peer?.relay;
+    if (!isRelay && C.peer?.pc?.getStats) {
+      try {
+        const stats = await C.peer.pc.getStats();
+        for (const r of stats.values()) {
+          if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated) {
+            const loc = stats.get(r.localCandidateId);
+            const rem = stats.get(r.remoteCandidateId);
+            if (loc?.candidateType === 'relay' || rem?.candidateType === 'relay') isRelay = true;
+            break;
+          }
+        }
+      } catch {}
     }
+    if (isRelay) bps = Math.min(bps, RELAY_MAX_BPS);
+    C.peer.setMaxBitrate(snd, bps, {
+      // A rede pode limitar o fps, mas não deve trocar a resolução no meio da transmissão.
+      degradationPreference: 'maintain-resolution',
+      maxFramerate: C.fps,
+    });
   };
   go();
   setTimeout(go, 1500);
@@ -587,9 +605,17 @@ function connect() {
     else if (m.action === 'camera-info') {
       capsSnapshot();
       pushState();
+    } else if (m.action === 'ifb-talk') {
+      const el = $('#cam-ifb');
+      if (el) {
+        el.classList.toggle('is-talking', !!m.data?.on);
+        if (m.data?.on) el.setAttribute('title', 'Diretor falando');
+      }
     } else if (m.action === 'kick') {
       sig.close();
       C.peer?.close();
+      setTally({});
+      if (C.ifbAudio) { try { C.ifbAudio.pause(); C.ifbAudio.srcObject = null; } catch {} }
       C.stream.getTracks().forEach((t) => t.stop());
       fatal('Câmera removida', 'O host removeu esta câmera do estúdio.');
     } else if (m.action === 'reconnect') forceRejoin();
@@ -598,6 +624,8 @@ function connect() {
   sig.on('close', () => {
     C.peer?.close();
     C.peer = null;
+    setTally({});
+    if (C.ifbAudio) { try { C.ifbAudio.pause(); C.ifbAudio.srcObject = null; } catch {} }
     status('wait', 'Reconectando…');
   });
   sig.connect({ type: 'join', room: studioId, role: 'guest', name: C.name, state: stateMsg(), key: camKey() });

@@ -16,6 +16,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { WebSocketServer } from 'ws';
+import { killAllChildrenSync, trackChild } from './child-procs.js';
 import { Store } from './store.js';
 import { lanIps } from './net.js';
 import { getCertificate } from './certs.js';
@@ -64,10 +65,10 @@ import net from 'node:net';
 import os from 'node:os';
 
 async function main() {
-// Mantém o servidor vivo e registra a causa em vez de o app fechar silenciosamente
-// quando um pipeline de mídia (NDI/FFmpeg) lança uma exceção assíncrona.
-process.on('unhandledRejection', (e) => console.error('[unhandledRejection]', e?.stack || e));
-process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.stack || e));
+  // Mantém o servidor vivo e registra a causa em vez de o app fechar silenciosamente
+  // quando um pipeline de mídia (NDI/FFmpeg) lança uma exceção assíncrona.
+  process.on('unhandledRejection', (e) => console.error('[unhandledRejection]', e?.stack || e));
+  process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.stack || e));
 
 
   const packaged = !!process.pkg;
@@ -154,6 +155,8 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   const hub = new SignalingHub({
     studioExists: (id) => !!store.getStudio(id),
     outKey: (id) => store.studioOutKey(id),
+    remoteKey: (id) => store.studioRemoteKey(id),
+    intercomKey: (id) => store.studioIntercomKey(id),
     verifyReceiver: (args) => receivers.verifyJoin(args),
     onReceiverEvent: (event, payload) => {
       if (event === 'joined') receivers.onJoined(payload);
@@ -167,7 +170,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
     onState: (id, estado) => {
       try {
         apiV1?.publicar({ tipo: 'state', estudio: id, estado, em: new Date().toISOString() });
-      } catch {}
+      } catch { }
     },
     onChat: (msg) => {
       try {
@@ -176,11 +179,11 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
           texto: msg?.text || "",
           rede: "estudio",
           args: String(msg?.text || "").trim().split(/\s+/).slice(1),
-        }).catch(() => {});
-      } catch {}
+        }).catch(() => { });
+      } catch { }
       try {
         apiV1?.publicar({ tipo: 'chat', usuario: msg?.name || '', texto: msg?.text || '', rede: 'estudio', em: new Date().toISOString() });
-      } catch {}
+      } catch { }
     },
   });
   // entradas e saídas RTMP/SRT/WebRTC (MediaMTX embutido)
@@ -190,16 +193,16 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   const waCalls = new WhatsAppCalls({ root: ROOT, dataDir: DATA, log: console.log });
   // início/fim de live -> eventos de plugin
   broadcasts.on?.('started', (b) => {
-    plugins.emitirEvento('live', { acao: 'iniciou', studioId: b?.studioId || b?.studio?.id || '' }).catch(() => {});
+    plugins.emitirEvento('live', { acao: 'iniciou', studioId: b?.studioId || b?.studio?.id || '' }).catch(() => { });
     try {
       apiV1.publicar({ tipo: 'live', acao: 'iniciou', estudio: b?.studioId || b?.studio?.id || '', em: new Date().toISOString() });
-    } catch {}
+    } catch { }
   });
   broadcasts.on?.('ended', (b) => {
-    plugins.emitirEvento('live', { acao: 'encerrou', studioId: b?.studioId || b?.studio?.id || '' }).catch(() => {});
+    plugins.emitirEvento('live', { acao: 'encerrou', studioId: b?.studioId || b?.studio?.id || '' }).catch(() => { });
     try {
       apiV1.publicar({ tipo: 'live', acao: 'encerrou', estudio: b?.studioId || b?.studio?.id || '', em: new Date().toISOString() });
-    } catch {}
+    } catch { }
   });
 
   const multirec = new MultiRecorder({ recordingsDir: recDir, ffmpegPath: () => ffmpegInfo.path, encoders: () => ffmpegInfo.encoders, soc: () => ffmpegInfo.soc || null });
@@ -212,7 +215,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   const omtSource = new OmtSourceServer({ root: ROOT, ffmpegPath: ffmpegInfo.path, ingest, binDir: BIN });
   const omtTest = new OmtTestSender({ root: ROOT, binDir: BIN });
   const airplay = new AirPlayManager({ ingest, store, ffmpegInfo, root: ROOT, binDir: BIN });
-  const miracast = new MiracastManager({ ingest, store, ffmpegInfo, root: ROOT, binDir: BIN });
+  const miracast = new MiracastManager({ ingest, store, ffmpegInfo, root: ROOT, binDir: BIN, dataDir: DATA });
   const whatsapp = new WhatsAppService({ dataDir: DATA });
   await whatsapp.init();
   // Conexões OAuth (tudo local): cofre cifrado em data/secrets.enc + adaptadores das plataformas.
@@ -339,7 +342,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
     if (!store.getStudio(req.params.id)) return res.status(404).json({ error: 'Estúdio não encontrado.' });
     res.set('Cache-Control', 'no-store').json({ receivers: receivers.listForStudio(req.params.id) });
   });
-  app.post('/api/studios/:id/receivers', localOnly, (req, res) => {
+  app.post('/api/studios/:id/receivers', localOnly, apiOriginGuard, apiWriteLimit, (req, res) => {
     try {
       const created = receivers.create(req.params.id, req.body || {});
       res.status(201).json({ receiver: created });
@@ -347,7 +350,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       res.status(e.status || 400).json({ error: e.message || 'Falha ao criar receptor.' });
     }
   });
-  app.patch('/api/studios/:id/receivers/:rxId', localOnly, (req, res) => {
+  app.patch('/api/studios/:id/receivers/:rxId', localOnly, apiOriginGuard, apiWriteLimit, (req, res) => {
     try {
       const updated = receivers.update(req.params.id, req.params.rxId, req.body || {});
       if (updated.revoked) hub.disconnectReceiver(updated.id, 'revoked');
@@ -356,7 +359,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       res.status(e.status || 400).json({ error: e.message || 'Falha ao atualizar receptor.' });
     }
   });
-  app.post('/api/studios/:id/receivers/:rxId/revoke', localOnly, (req, res) => {
+  app.post('/api/studios/:id/receivers/:rxId/revoke', localOnly, apiOriginGuard, apiWriteLimit, (req, res) => {
     try {
       const revoked = req.body?.revoked !== false;
       const updated = receivers.revoke(req.params.id, req.params.rxId, revoked);
@@ -366,7 +369,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       res.status(e.status || 400).json({ error: e.message || 'Falha ao revogar receptor.' });
     }
   });
-  app.post('/api/studios/:id/receivers/:rxId/rotate-token', localOnly, (req, res) => {
+  app.post('/api/studios/:id/receivers/:rxId/rotate-token', localOnly, apiOriginGuard, apiWriteLimit, (req, res) => {
     try {
       hub.disconnectReceiver(req.params.rxId, 'token-rotated');
       const updated = receivers.rotateToken(req.params.id, req.params.rxId);
@@ -375,7 +378,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       res.status(e.status || 400).json({ error: e.message || 'Falha ao girar link.' });
     }
   });
-  app.delete('/api/studios/:id/receivers/:rxId', localOnly, (req, res) => {
+  app.delete('/api/studios/:id/receivers/:rxId', localOnly, apiOriginGuard, apiWriteLimit, (req, res) => {
     try {
       hub.disconnectReceiver(req.params.rxId, 'deleted');
       res.json(receivers.remove(req.params.id, req.params.rxId));
@@ -1054,7 +1057,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   plugins.on('audit', (e) => {
     try {
       apiV1.publicar({ tipo: 'plugin', ...e, em: new Date().toISOString() });
-    } catch {}
+    } catch { }
   });
 
   // ---------- API pública v1 (integrações locais e de rede) ----------
@@ -1070,7 +1073,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   socialScraper.on('message', (m) => {
     try {
       apiV1.publicar({ tipo: 'chat', usuario: m.chatname || m.name || '', texto: m.chatmessage || m.text || '', rede: m.type || m.source || '', em: new Date().toISOString() });
-    } catch {}
+    } catch { }
     plugins
       .emitirEvento('chat', {
         usuario: m.chatname || m.name || '',
@@ -1079,7 +1082,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
         doacao: m.donation || null,
         args: String(m.chatmessage || m.text || '').trim().split(/\s+/).slice(1),
       })
-      .catch(() => {});
+      .catch(() => { });
   });
 
   // ---------- Author (IA/agente): criar, validar e testar plugins sem a interface ----------
@@ -1104,9 +1107,9 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
         try {
           const m = JSON.parse(await fs.readFile(path.join(author.workspace, d, 'plugin.json'), 'utf8'));
           lista.push({ id: m.id, nome: m.name, versao: m.version, tier: m.tier });
-        } catch {}
+        } catch { }
       }
-    } catch {}
+    } catch { }
     res.json({ workspace: author.workspace, plugins: lista });
   });
   api.post('/plugins/author/scaffold', async (req, res) => {
@@ -1188,7 +1191,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
     let linhas = [];
     try {
       linhas = fsSync.readFileSync(path.join(DATA, 'plugins', 'audit.log'), 'utf8').trim().split('\n').slice(-120);
-    } catch {}
+    } catch { }
     res.json({ linhas });
   });
   // rota de teste (harness): injeta um evento como se viesse do chat/palco
@@ -1204,10 +1207,10 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   api.post('/plugins/event', (req, res) => {
     const { tipo, ...resto } = req.body || {};
     if (!['stage', 'scene', 'live', 'gravacao'].includes(tipo)) return res.status(400).json({ error: 'evento inválido' });
-    plugins.emitirEvento(tipo, resto).catch(() => {});
+    plugins.emitirEvento(tipo, resto).catch(() => { });
     try {
       apiV1.publicar({ tipo, ...resto, em: new Date().toISOString() });
-    } catch {}
+    } catch { }
     res.json({ ok: true });
   });
   api.post('/plugins/install', async (req, res) => {
@@ -1302,7 +1305,8 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       res.status(400).json({ error: e.message });
     }
   });
-  api.get('/plugins/:id/rules', (req, res) => {    try {
+  api.get('/plugins/:id/rules', (req, res) => {
+    try {
       res.json(plugins.regrasDe(req.params.id));
     } catch (e) {
       res.status(400).json({ error: e.message });
@@ -1346,7 +1350,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
     let salvo = {};
     try {
       salvo = JSON.parse(fsSync.readFileSync(path.join(DATA, 'plugins', id, 'settings.json'), 'utf8')) || {};
-    } catch {}
+    } catch { }
     const chaves = new Set((m.settings || []).map((s) => s.key));
     const settings = {};
     for (const s of m.settings || []) settings[s.key] = salvo[s.key] ?? s.default ?? (s.type === 'checkbox' ? false : '');
@@ -1382,14 +1386,47 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   api.get('/plugins/:id/log', (req, res) => {
     res.type('text/plain').send(plugins.lerLog(req.params.id));
   });
-  // painel do plugin (iframe): serve só arquivos de dentro da pasta do plugin
+  // painel do plugin (iframe): valida :id, decodeURIComponent e limite de diretório com path.sep
+  const PLUGIN_ID_RE = /^[a-z0-9]+(?:[.-][a-z0-9]+)+$/i;
   api.use('/plugins/:id/ui', (req, res) => {
-    const base = path.join(DATA, 'plugins', req.params.id);
-    const rel = decodeURIComponent(req.path).replace(/^\/+/, '');
-    if (!rel || rel.includes('..')) return res.status(400).end();
-    const alvo = path.join(base, rel);
-    if (!alvo.startsWith(base) || !fsSync.existsSync(alvo)) return res.status(404).end();
+    const pid = String(req.params.id || '');
+    if (!PLUGIN_ID_RE.test(pid)) return res.status(400).end();
+    let rel;
+    try {
+      rel = decodeURIComponent(req.path).replace(/^\/+/, '');
+    } catch {
+      return res.status(400).end();
+    }
+    if (!rel || rel.includes('..') || rel.includes('\0')) return res.status(400).end();
+    const base = path.resolve(DATA, 'plugins', pid);
+    const alvo = path.resolve(base, rel);
+    if (!alvo.startsWith(base + path.sep) || !fsSync.existsSync(alvo)) return res.status(404).end();
     res.sendFile(alvo);
+  });
+
+  // Stingers customizáveis entre cenas (WebM/MOV/MP4/PNG/GIF/WebP, máx. 50 MB)
+  const STINGERS_DIR = path.join(DATA, 'stingers');
+  const STINGER_RE = /^[a-z0-9._-]+\.(webm|mov|mp4|png|gif|webp)$/i;
+  app.get('/stingers/:name', (req, res) => {
+    const name = String(req.params.name || '');
+    if (!STINGER_RE.test(name)) return res.status(400).end();
+    const fp = path.resolve(STINGERS_DIR, name);
+    if (!fp.startsWith(path.resolve(STINGERS_DIR) + path.sep) || !fsSync.existsSync(fp)) return res.status(404).end();
+    res.sendFile(fp);
+  });
+  api.post('/stinger/upload', express.raw({ type: ['video/*', 'image/*', 'application/octet-stream'], limit: '50mb' }), async (req, res) => {
+    try {
+      if (!Buffer.isBuffer(req.body) || req.body.length < 32) return res.status(400).json({ error: 'Arquivo vazio ou inválido.' });
+      const rawName = decodeURIComponent(String(req.headers['x-file-name'] || 'stinger.webm'));
+      const extMatch = rawName.toLowerCase().match(/\.(webm|mov|mp4|png|gif|webp)$/);
+      const ext = extMatch ? extMatch[1] : 'webm';
+      const safeName = `stinger-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+      await fs.mkdir(STINGERS_DIR, { recursive: true });
+      await fs.writeFile(path.join(STINGERS_DIR, safeName), req.body);
+      res.json({ ok: true, url: `/stingers/${safeName}`, name: safeName });
+    } catch (e) {
+      res.status(500).json({ error: e.message || 'Falha ao salvar stinger.' });
+    }
   });
 
   api.post('/social/feature', (req, res) => {
@@ -1531,7 +1568,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   api.post('/replay/match/chunk', express.raw({ type: ['video/webm', 'application/octet-stream'], limit: '64mb' }), async (req, res) => {
     try {
       const result = await replayStore.appendMatchChunk(req.body);
-      res.json(result);
+      res.status(result?.ok === false ? 409 : 200).json(result);
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
@@ -1605,9 +1642,11 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   });
   api.delete('/replay/clips/:id', async (req, res) => {
     try {
-      res.json({ ok: await replayStore.deleteClip(req.params.id) });
+      const out = await replayStore.deleteClipDetailed(req.params.id);
+      const status = out.ok ? 200 : (out.busy ? 409 : 400);
+      res.status(status).json(out);
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ ok: false, error: err.message });
     }
   });
   // Perfis de jogo (pastas, listas e até 99 categorias por jogo)
@@ -1685,6 +1724,43 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       res.status(400).json({ error: err.message });
     }
   });
+  // Bancos de eventos (estilo vMix Replay List 1..8)
+  api.get('/replay/lists', async (req, res) => {
+    try {
+      const data = await replayStore.loadProfileData();
+      res.set('Cache-Control', 'no-store').json({ lists: data.lists, activeListId: data.activeListId });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+  });
+  api.post('/replay/lists', async (req, res) => {
+    try {
+      const out = await replayStore.createList(req.body?.name);
+      res.status(out.ok ? 200 : 400).json(out);
+    } catch (err) { res.status(400).json({ error: err.message }); }
+  });
+  api.put('/replay/lists/:id', async (req, res) => {
+    try {
+      const out = await replayStore.renameList(req.params.id, req.body?.name);
+      res.status(out.ok ? 200 : 400).json(out);
+    } catch (err) { res.status(400).json({ error: err.message }); }
+  });
+  api.delete('/replay/lists/:id', async (req, res) => {
+    try {
+      const out = await replayStore.deleteList(req.params.id);
+      res.status(out.ok ? 200 : 400).json(out);
+    } catch (err) { res.status(400).json({ error: err.message }); }
+  });
+  api.post('/replay/lists/:id/select', async (req, res) => {
+    try {
+      const out = await replayStore.selectList(req.params.id);
+      res.status(out.ok ? 200 : 404).json(out);
+    } catch (err) { res.status(400).json({ error: err.message }); }
+  });
+  api.post('/replay/match/:id/clip', async (req, res) => {
+    try {
+      const out = await replayStore.extractMatchClip(req.params.id, req.body || {});
+      res.status(out.ok ? 200 : 400).json(out);
+    } catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+  });
   api.post('/replay/dedupe', async (req, res) => {
     try {
       res.json(await replayStore.dedupeClips());
@@ -1696,8 +1772,8 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   // Renomear / categorizar lance na playlist (persistido no JSON do clipe)
   api.put('/replay/clips/:id', async (req, res) => {
     try {
-      const { title, categoryIds, speed, tag, listId, markIn, markOut } = req.body || {};
-      const meta = await replayStore.updateClip(req.params.id, { title, categoryIds, speed, tag, listId, markIn, markOut });
+      const { title, categoryIds, speed, tag, listId, markIn, markOut, notes, starred, angleSlot, camLabel } = req.body || {};
+      const meta = await replayStore.updateClip(req.params.id, { title, categoryIds, speed, tag, listId, markIn, markOut, notes, starred, angleSlot, camLabel });
       if (!meta) return res.status(404).json({ ok: false, error: 'Clipe não encontrado' });
       res.json({ ok: true, clip: meta });
     } catch (err) {
@@ -1705,9 +1781,9 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
     }
   });
   api.post('/social/auto', (req, res) => {
-    const { autoSequence, autoDur } = req.body || {};
-    socialScraper.setAutoConfig({ autoSequence, autoDur });
-    res.json({ ok: true, autoSequence: socialScraper.autoSequence, autoDur: socialScraper.autoDur });
+    const { autoSequence, autoDur, autoSuperChat } = req.body || {};
+    socialScraper.setAutoConfig({ autoSequence, autoDur, autoSuperChat });
+    res.json({ ok: true, autoSequence: socialScraper.autoSequence, autoDur: socialScraper.autoDur, autoSuperChat: socialScraper.autoSuperChat });
   });
 
   // Compatibilidade com atalhos do YouTube
@@ -1941,7 +2017,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
 
 
   // Chamadas WhatsApp: status e abertura do navegador dedicado.
-  api.get('/wa-call/status', (req, res) => res.set('Cache-Control','no-store').json(waCalls.info()));
+  api.get('/wa-call/status', (req, res) => res.set('Cache-Control', 'no-store').json(waCalls.info()));
   api.post('/wa-call/browser', (req, res) => {
     try { res.json(waCalls.openBrowser()); }
     catch (e) { res.status(e.status || 500).json({ error: e.message }); }
@@ -2509,7 +2585,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   }
   setTimeout(cleanMediaCache, 20000).unref?.();
 
-  app.post('/api/media/convert', localOnly, async (req, res) => {
+  app.post('/api/media/convert', localOnly, apiOriginGuard, apiWriteLimit, async (req, res) => {
     const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
     const src = path.join(MEDIA_CACHE, `${id}.src`);
     const out = path.join(MEDIA_CACHE, `${id}.mp4`);
@@ -2531,11 +2607,13 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       await pipeline(req, contador, createWriteStream(src));
       const runFf = (args) =>
         new Promise((resolve) => {
-          const p = spawn(ff, args, { windowsHide: true });
+          const p = trackChild(spawn(ff, args, { windowsHide: true }));
           let err = '';
-          p.stderr.on('data', (d) => (err += d));
-          p.on('error', (e) => resolve({ code: -1, err: e.message }));
-          p.on('close', (code) => resolve({ code, err }));
+          p.stderr.on('data', (d) => { if (err.length < 128 * 1024) err += d; });
+          const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch { } }, 15 * 60 * 1000);
+          timer.unref?.();
+          p.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, err: e.message }); });
+          p.on('close', (code) => { clearTimeout(timer); resolve({ code, err }); });
         });
       const probe = (await runFf(['-hide_banner', '-i', src])).err;
       const hasAudio = /Stream #\d+:\d+.*: Audio:/.test(probe);
@@ -2590,11 +2668,42 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
   const wssCapture = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024, perMessageDeflate: false });
   const wssMultiRec = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024, perMessageDeflate: false });
 
+  function isWsOriginAllowed(req) {
+    const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+    if (site === 'cross-site') return false;
+    const origin = req.headers.origin;
+    if (!origin) return true; // clientes nativos/CLI/OBS sem Origin
+    try {
+      return new URL(origin).host.toLowerCase() === String(req.headers.host || '').toLowerCase();
+    } catch {
+      return false;
+    }
+  }
+
   function attachUpgrade(server) {
     server.on('upgrade', (req, socket, head) => {
-      const { pathname } = new URL(req.url, 'http://x');
+      let u;
+      try {
+        u = new URL(req.url || '/', 'http://x');
+      } catch {
+        try { socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); } catch { }
+        socket.destroy();
+        return;
+      }
+      const { pathname } = u;
       const local = isLocalReq(req);
+      // Bloqueia CSWSH em qualquer endpoint WebSocket local (ou /ccws local).
+      if (local && pathname !== '/ws' && pathname !== '/ifb' && !isWsOriginAllowed(req)) {
+        try { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); } catch { }
+        socket.destroy();
+        return;
+      }
       if (pathname === '/ws') {
+        if (local && !isWsOriginAllowed(req)) {
+          try { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); } catch { }
+          socket.destroy();
+          return;
+        }
         const ip = (isLoopback(req.socket.remoteAddress) && req.headers['cf-connecting-ip']) || req.socket.remoteAddress || '';
         wssSignal.handleUpgrade(req, socket, head, (ws) => hub.handle(ws, { isLocal: local, ip: String(ip) }));
       } else if (pathname === '/ingest' && local) {
@@ -2604,7 +2713,6 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       } else if (pathname === '/cef' && local) {
         wssCef.handleUpgrade(req, socket, head, (ws) => cef.attach(ws));
       } else if (pathname === '/capture-ws' && local) {
-        const u = new URL(req.url, 'http://x');
         wssCapture.handleUpgrade(req, socket, head, (ws) =>
           capture.attach(ws, {
             device: u.searchParams.get('device') || '',
@@ -2615,24 +2723,20 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       } else if (pathname === '/social-stream' && local) {
         wssSocial.handleUpgrade(req, socket, head, (ws) => socialScraper.handleClient(ws));
       } else if (pathname === '/ifb-host' && local) {
-        const u = new URL(req.url, 'http://x');
         wssIfb.handleUpgrade(req, socket, head, (ws) => ifb.attachHost(ws, u.searchParams.get('studio') || '', u.searchParams.get('cam') || ''));
       } else if (pathname === '/wa-call' && local) {
-        const u = new URL(req.url, 'http://x');
         wssWaCall.handleUpgrade(req, socket, head, (ws) => waCalls.attach(ws, { role: u.searchParams.get('role') === 'extension' ? 'extension' : 'host' }));
       } else if (pathname === '/ifb') {
-        const u = new URL(req.url, 'http://x');
         wssIfb.handleUpgrade(req, socket, head, (ws) => ifb.attachDevice(ws, {
           studioId: u.searchParams.get('studio') || '',
           camKey: u.searchParams.get('cam') || '',
           key: u.searchParams.get('k') || '',
         }));
       } else if (pathname === '/ccws') {
-        const u = new URL(req.url, 'http://x');
         const id = String(u.searchParams.get('studio') || '');
         const s = store.getStudio(id);
         if (!s || (!local && String(u.searchParams.get('k') || '') !== String(store.studioCcKey(id)))) {
-          try { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); } catch {}
+          try { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); } catch { }
           socket.destroy();
           return;
         }
@@ -2640,7 +2744,6 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
       } else if (pathname === '/caption' && local) {
         wssCaption.handleUpgrade(req, socket, head, (ws) => caption.handleStudio(ws));
       } else if (pathname === '/multirec' && local) {
-        const u = new URL(req.url, 'http://x');
         wssMultiRec.handleUpgrade(req, socket, head, (ws) =>
           multirec.attach(ws, { session: u.searchParams.get('session'), key: u.searchParams.get('key') }),
         );
@@ -2784,6 +2887,7 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
     tunnel.stop();
     try { ndiOutput.stopAll(); } catch { }
     try { ndiSource.stopAll(); } catch { }
+    try { ndiTest.stop(); } catch { }
     try { omtSource.stopAll(); } catch { }
     try { omtTest.stop(); } catch { }
     try { airplay.stopAll(); } catch { }
@@ -2797,16 +2901,19 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
     try { socialScraper.stop(); } catch { }
     try { caption.stop(); } catch { }
     try { whatsapp.disconnect(); } catch { }
-    store.flush().finally(() => setTimeout(() => process.exit(0), 1500));
+    try { for (const rt of plugins.runtimes?.values?.() || []) rt?.parar?.(); } catch { }
+    store.flush().finally(() => setTimeout(() => { killAllChildrenSync(); process.exit(0); }, 1500));
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
   // Windows: fechar a janela do console (SIGHUP) ou Ctrl+Break
   process.on('SIGHUP', shutdown);
   process.on('SIGBREAK', shutdown);
-  // última linha de defesa: grava o que estiver pendente antes do processo terminar
+  // última linha de defesa: grava o que estiver pendente e encerra todos os FFmpegs filhos antes de sair
   process.on('exit', () => {
     store.flushSync();
+    try { for (const rt of plugins.runtimes?.values?.() || []) rt?.parar?.(); } catch { }
+    try { killAllChildrenSync(); } catch { }
     try { dsk.stop(); } catch { }
     try { capture.stopAll(); } catch { }
     try { socialScraper.stop(); } catch { }
@@ -2815,6 +2922,9 @@ process.on('uncaughtException', (e) => console.error('[uncaughtException]', e?.s
     try { miracast.stop(); } catch { }
     try { omtSource.stopAll(); } catch { }
     try { omtTest.stop(); } catch { }
+    try { ndiSource.stopAll(); } catch { }
+    try { ndiTest.stop(); } catch { }
+    try { ingest.stop(); } catch { }
   });
 }
 

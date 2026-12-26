@@ -245,7 +245,7 @@ export function createBrowserSources({ S, comp, mixer, api, addVideoSource, remo
     if (items.size >= max) throw new Error(max === 1 ? 'No 4K, use apenas 1 Browser por vez.' : 'Máximo de 2 Browsers simultâneos.');
     url = String(url || '').trim();
     if (!/^https?:\/\//i.test(url)) throw new Error('Use um endereço começando com http:// ou https://');
-    const bid = String(id || `${Date.now().toString(36)}${(seq++).toString(36)}`).replace(/[^\w.-]/g, '').slice(0, 32);
+    const bid = String(id || `${Date.now().toString(36)}${(seq++).toString(36)}`).replace(/^browser:/i, '').replace(/[^\w.-]/g, '').slice(0, 32);
     const key = keyOf(bid);
     if (items.has(key)) return items.get(key);
     const canvas = document.createElement('canvas');
@@ -423,21 +423,27 @@ export function createBrowserSources({ S, comp, mixer, api, addVideoSource, remo
 
   async function toggleAdblock(item, on) {
     const next = !!on;
-    if (item.backend === 'cef') {
-      await api('/cef/' + encodeURIComponent(item.key), {
-        method: 'PUT',
-        body: { url: item.url, width: item.canvas.width, height: item.canvas.height, fps: 60, lang: locale(), adblock: next },
-      });
-    } else {
-      const p = preset();
-      await api('/dsk/' + encodeURIComponent(item.key), {
-        method: 'PUT',
-        body: dskBody(item, item.url, item.canvas.width, item.canvas.height, p, false),
-      });
-    }
+    const prev = item.adblock;
     item.adblock = next;
-    persist();
-    toast(next ? 'Adblock ativado.' : 'Adblock desativado.', 'ok');
+    try {
+      if (item.backend === 'cef') {
+        await api('/cef/' + encodeURIComponent(item.key), {
+          method: 'PUT',
+          body: { url: item.url, width: item.canvas.width, height: item.canvas.height, fps: 60, lang: locale(), adblock: next },
+        });
+      } else {
+        const p = preset();
+        await api('/dsk/' + encodeURIComponent(item.key), {
+          method: 'PUT',
+          body: dskBody(item, item.url, item.canvas.width, item.canvas.height, p, false),
+        });
+      }
+      persist();
+      toast(next ? 'Adblock ativado.' : 'Adblock desativado.', 'ok');
+    } catch (e) {
+      item.adblock = prev;
+      throw e;
+    }
   }
 
   async function toggleTransparent(item, on) {

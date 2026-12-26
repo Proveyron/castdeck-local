@@ -1365,6 +1365,35 @@ export function createSports({ S, comp, $, $$, esc, toast, icons, modal, saveStu
     return [{ id: 'score', label: `🏆 Placar ${team('home').abbr} ${s.home.score} x ${s.away.score} ${team('away').abbr}`, on: scoreOn }];
   }
 
+  function getReplayMeta() {
+    const s = sp();
+    if (s.period === 'pre' && (s.home.score | 0) === 0 && (s.away.score | 0) === 0 && !running()) {
+      return null;
+    }
+    const h = team('home');
+    const a = team('away');
+    const shortPer = { pre: 'PRE', t1: '1ºT', ht: 'INT', t2: '2ºT', et1: 'PRO1', et2: 'PRO2', pen: 'PÊN', ft: 'FIM' }[s.period] || PER[s.period]?.label || '';
+    const trunc = (v, max = 24) => String(v || '').trim().slice(0, max);
+    const homeAbbr = trunc(h.abbr || abbrOf(h.name), 8);
+    const awayAbbr = trunc(a.abbr || abbrOf(a.name), 8);
+    const hs = Math.max(0, Math.round(Number(s.home.score) || 0));
+    const as = Math.max(0, Math.round(Number(s.away.score) || 0));
+    const clk = trunc(clockText(), 16);
+    const min = trunc(minuteLabel(), 12);
+    return {
+      h: homeAbbr,
+      a: awayAbbr,
+      hs,
+      as,
+      p: trunc(shortPer, 8),
+      clk,
+      min,
+      comp: trunc(s.comp || '', 24),
+      score: `${hs}–${as}`,
+      prefix: `${homeAbbr} ${hs}x${as} ${awayAbbr} ${min ? `${min}'` : clk}`.trim(),
+    };
+  }
+
   return {
     render,
     paintAir,
@@ -1376,5 +1405,6 @@ export function createSports({ S, comp, $, $$, esc, toast, icons, modal, saveStu
     toggleScore: () => airScore(!scoreOn),
     toggleClock: () => setRunning(!running()),
     clock: () => ({ text: clockText(), running: running(), timed: !!span() || sp().period === 'pre' }),
+    getReplayMeta,
   };
 }

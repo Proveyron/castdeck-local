@@ -3,8 +3,7 @@
  * DescriÃ§Ã£o: Reset, variÃ¡veis, botÃµes, formulÃ¡rios, modais e lobby
  * MÃ³dulo com escopo reduzido para facilitar leitura e ediÃ§Ã£o por IAs e desenvolvedores.
  */
-/* CastDeck Local â€“ design system */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap');
+/* CastDeck Local — design system (100% local, sem import externo de fontes) */
 
 :root {
   color-scheme: dark;

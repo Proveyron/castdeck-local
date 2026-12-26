@@ -113,7 +113,12 @@ function ensureBridgeController() {
     movePad: (fromId, targetId, opts) => sendCmd('movePad', fromId, targetId, opts),
     movePadBy: (id, delta, opts) => sendCmd('movePadBy', id, delta, opts),
     movePadToGroup: (sampleId, groupId) => sendCmd('movePadToGroup', sampleId, groupId),
-    addPadGroup: (g) => { sendCmd('addPadGroup', g); return g; },
+    addPadGroup: (g) => {
+      if (!g || !String(g.name || '').trim()) return null;
+      const item = g.id ? g : { ...g, id: 'grp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6) };
+      sendCmd('addPadGroup', item);
+      return item;
+    },
     updatePadGroup: (id, patch) => sendCmd('updatePadGroup', id, patch),
     removePadGroup: (id) => sendCmd('removePadGroup', id),
     movePadGroup: (fromId, targetId, opts) => sendCmd('movePadGroup', fromId, targetId, opts),
@@ -344,7 +349,7 @@ function renderCategories(snap) {
       <option value="">Grupos…</option>
       ${groups.map((g) => `<option value="${esc(g.id)}" ${active(g.id) ? 'selected' : ''}>${esc(g.icon ? g.icon + ' ' : '')}${esc(g.name)} (${counts.get(g.id) || 0})</option>`).join('')}
     </select>
-    <span class="pad-cat-sum">${snap.category === 'all' ? 'Todos os grupos' : snap.category === 'fav' ? 'Favoritos' : (groups.find((g) => g.id === snap.category)?.name || '')}</span>`;
+    <span class="pad-cat-sum">${esc(snap.category === 'all' ? 'Todos os grupos' : snap.category === 'fav' ? 'Favoritos' : (groups.find((g) => g.id === snap.category)?.name || ''))}</span>`;
   box.querySelectorAll('[data-cat]').forEach((b) => {
     b.onclick = () => ctrl?.setPadCategory(b.dataset.cat);
   });

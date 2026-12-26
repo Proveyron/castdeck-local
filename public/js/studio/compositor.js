@@ -330,6 +330,13 @@ export class Compositor {
     this.ftb = null; // { on, t0, ms } fade to black (FTB) da mesa de corte
     this.safe = false; // cena segura: cobre o programa com a marca (emergÃªncia, nÃ£o altera o take)
     this.replayWipe = null; // { t0, ms, kind } transiÃ§Ã£o de replay desenhada no PGM (nÃ£o sÃ³ no console)
+    this._stingerSlots = {
+      scene: { cfg: null, el: null, matteEl: null, ready: false, gen: 0, waitTimer: 0 },
+      replay: { cfg: null, el: null, matteEl: null, ready: false, gen: 0, waitTimer: 0 },
+      preview: { cfg: null, el: null, matteEl: null, ready: false, gen: 0, waitTimer: 0 },
+    };
+    this.activeStingers = { scene: null, replay: null, preview: null };
+    this._lumaMasks = new Map();
     this.varOverlay = null; // { on, lines, stamp } linhas/carimbo do VAR no PGM
     this.cc = null; // legenda ao vivo { show, text, partial, t, style } (objeto compartilhado com o estÃºdio)
     this.pip = null; // picture-in-picture (ex.: intÃ©rprete de Libras) { id, pos, size, aspect, border }
@@ -623,90 +630,508 @@ export class Compositor {
   // (setMix). Chame ANTES de trocar take/stage: a cena atual Ã© copiada para um segundo compositor que continua
   // Stinger customizável entre cenas (vídeo WebM/MOV com transparência ou PNG/GIF animado)
   // cfg: { url, cutMs, volume, kind: 'video'|'image', durationMs }
-  setCustomStinger(cfg) {
-    if (!cfg?.url) {
-      if (this._stingerEl?.pause) try { this._stingerEl.pause(); } catch {}
-      this._stingerCfg = null;
-      this._stingerEl = null;
-      this.customStinger = null;
-      return;
-    }
-    this._stingerCfg = {
+  get _stingerEl() { return this._stingerSlots?.scene?.el || null; }
+  set _stingerEl(v) { if (this._stingerSlots?.scene) this._stingerSlots.scene.el = v; }
+  get _stingerCfg() { return this._stingerSlots?.scene?.cfg || null; }
+  set _stingerCfg(v) { if (this._stingerSlots?.scene) this._stingerSlots.scene.cfg = v; }
+  get customStinger() { return this.activeStingers?.scene || null; }
+  set customStinger(v) { if (this.activeStingers) this.activeStingers.scene = v; }
+
+  _normStingerCfg(cfg) {
+    if (!cfg?.url) return null;
+    const matteIn = cfg.matte && typeof cfg.matte === 'object' ? cfg.matte : {};
+    const matteMode = ['none', 'side_by_side', 'stacked', 'separate'].includes(matteIn.mode) ? matteIn.mode : 'none';
+    const matteType = matteIn.type === 'luma' ? 'luma' : 'alpha';
+    const cutMode = cfg.cutMode === 'frame' ? 'frame' : 'time';
+    const fps = Math.max(1, Math.min(120, Number(cfg.fps) || Number(cfg.meta?.fps) || 30));
+    const cutFrame = Math.max(0, Math.round(Number(cfg.cutFrame) || 0));
+    const rawCutMs = cutMode === 'frame'
+      ? Math.round((cutFrame / fps) * 1000)
+      : (Number(cfg.cutMs) || 350);
+    const cutMs = Math.max(0, Math.min(8000, rawCutMs));
+    const durationMs = Math.max(cutMs + 100, Math.min(10000, Number(cfg.durationMs) || 900));
+    return {
       url: String(cfg.url),
-      cutMs: Math.max(50, Math.min(8000, Number(cfg.cutMs) || 350)),
-      durationMs: Math.max(150, Math.min(10000, Number(cfg.durationMs) || 900)),
-      volume: Math.max(0, Math.min(1, Number(cfg.volume ?? 0.8))),
+      name: String(cfg.name || ''),
       kind: cfg.kind === 'image' ? 'image' : 'video',
+      enabled: cfg.enabled !== false,
+      cutMode,
+      cutMs,
+      cutFrame,
+      fps,
+      durationMs,
+      volume: Math.max(0, Math.min(1, Number(cfg.volume ?? 0.8))),
+      audioFadeStyle: ['cut', 'fade_out_in', 'crossfade'].includes(cfg.audioFadeStyle) ? cfg.audioFadeStyle : 'fade_out_in',
+      matte: {
+        mode: matteMode,
+        type: matteType,
+        url: matteMode === 'separate' ? String(matteIn.url || '') : '',
+        name: matteMode === 'separate' ? String(matteIn.name || '') : '',
+        invert: !!matteIn.invert,
+      },
+      matteTransition: !!cfg.matteTransition,
+      meta: cfg.meta && typeof cfg.meta === 'object' ? { ...cfg.meta } : null,
     };
-    if (this._stingerCfg.kind === 'image') {
+  }
+
+  _disposeMediaEl(el) {
+    if (!el) return;
+    if (el.pause) {
+      try {
+        el.pause();
+        el.removeAttribute?.('src');
+        el.load?.();
+      } catch { }
+    }
+  }
+
+  _makeStingerEl(url, kind, { muted = false, volume = 0.8 } = {}) {
+    if (kind === 'image') {
       const img = new Image();
       img.crossOrigin = 'anonymous';
-      img.src = this._stingerCfg.url;
-      this._stingerEl = img;
-    } else {
-      const v = document.createElement('video');
-      v.crossOrigin = 'anonymous';
-      v.playsInline = true;
-      v.preload = 'auto';
-      v.src = this._stingerCfg.url;
-      v.volume = this._stingerCfg.volume;
-      this._stingerEl = v;
+      img.src = url;
+      return img;
     }
+    const v = document.createElement('video');
+    v.crossOrigin = 'anonymous';
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.muted = !!muted;
+    v.volume = Math.max(0, Math.min(1, volume));
+    v.src = url;
+    try { v.load?.(); } catch { }
+    return v;
   }
 
-  triggerCustomStinger(onCut, overrideCfg = null) {
-    const cfg = overrideCfg?.url ? overrideCfg : this._stingerCfg;
-    if (!cfg?.url) { onCut?.(); return false; }
-    if (overrideCfg?.url && overrideCfg.url !== this._stingerCfg?.url) this.setCustomStinger(overrideCfg);
-    const el = this._stingerEl;
-    const cutMs = Math.max(50, Number(cfg.cutMs) || 350);
-    const durMs = Math.max(cutMs + 100, Number(cfg.durationMs) || 900);
-    this.customStinger = { t0: performance.now(), cutMs, durMs, cutDone: false, onCut, el, kind: cfg.kind || 'video' };
-    if (el && el.tagName === 'VIDEO') {
-      try {
-        el.currentTime = 0;
-        el.volume = Math.max(0, Math.min(1, Number(cfg.volume ?? 0.8)));
-        el.play().catch(() => {});
-      } catch {}
-    }
-    return true;
+  _ensureSlot(slot = 'scene') {
+    const key = slot === 'replay' || slot === 'preview' ? slot : 'scene';
+    this._stingerSlots ||= {
+      scene: { cfg: null, el: null, matteEl: null, ready: false, gen: 0, waitTimer: 0 },
+      replay: { cfg: null, el: null, matteEl: null, ready: false, gen: 0, waitTimer: 0 },
+      preview: { cfg: null, el: null, matteEl: null, ready: false, gen: 0, waitTimer: 0 },
+    };
+    this.activeStingers ||= { scene: null, replay: null, preview: null };
+    return { key, slotObj: this._stingerSlots[key] };
   }
 
-  drawCustomStinger(now) {
-    const s = this.customStinger;
-    if (!s) return;
-    const elapsed = now - s.t0;
-    if (!s.cutDone && elapsed >= s.cutMs) {
-      s.cutDone = true;
-      try { s.onCut?.(); } catch {}
-    }
-    if (elapsed >= s.durMs) {
-      if (s.el?.tagName === 'VIDEO') try { s.el.pause(); } catch {}
-      this.customStinger = null;
+  setCustomStinger(cfg, slot = 'scene') {
+    const { key, slotObj } = this._ensureSlot(slot);
+    if (!cfg?.url) {
+      this.cancelStinger(key);
+      this._disposeMediaEl(slotObj.el);
+      this._disposeMediaEl(slotObj.matteEl);
+      slotObj.cfg = null;
+      slotObj.el = null;
+      slotObj.matteEl = null;
+      slotObj.ready = false;
       return;
     }
-    const el = s.el;
+    const nextCfg = this._normStingerCfg(cfg);
+    if (!nextCfg) return;
+    const reuseMain = slotObj.el && slotObj.cfg?.url === nextCfg.url && slotObj.cfg?.kind === nextCfg.kind;
+    if (reuseMain) {
+      if (slotObj.el.tagName === 'VIDEO') slotObj.el.volume = nextCfg.volume;
+    } else {
+      this._disposeMediaEl(slotObj.el);
+      const el = this._makeStingerEl(nextCfg.url, nextCfg.kind, { muted: false, volume: nextCfg.volume });
+      slotObj.ready = false;
+      const markReady = () => { slotObj.ready = true; };
+      if (el.tagName === 'VIDEO') {
+        el.addEventListener('canplay', markReady, { once: true });
+        el.addEventListener('loadeddata', markReady, { once: true });
+      } else {
+        el.addEventListener('load', markReady, { once: true });
+        if (el.complete && el.naturalWidth > 0) slotObj.ready = true;
+      }
+      slotObj.el = el;
+    }
+
+    const wantMatte = nextCfg.matte.mode === 'separate' && !!nextCfg.matte.url;
+    const matteKind = /\.(png|gif|webp)(\?|$)/i.test(nextCfg.matte.url) ? 'image' : 'video';
+    if (!wantMatte) {
+      this._disposeMediaEl(slotObj.matteEl);
+      slotObj.matteEl = null;
+    } else if (!slotObj.matteEl || slotObj._matteUrl !== nextCfg.matte.url || slotObj._matteKind !== matteKind) {
+      this._disposeMediaEl(slotObj.matteEl);
+      slotObj.matteEl = this._makeStingerEl(nextCfg.matte.url, matteKind, { muted: true, volume: 0 });
+      slotObj._matteUrl = nextCfg.matte.url;
+      slotObj._matteKind = matteKind;
+    }
+    slotObj.cfg = nextCfg;
+  }
+
+  cancelStinger(slot = 'scene') {
+    const { key, slotObj } = this._ensureSlot(slot);
+    slotObj.gen++;
+    if (slotObj.waitTimer) { clearTimeout(slotObj.waitTimer); slotObj.waitTimer = 0; }
+    const active = this.activeStingers[key];
+    if (active?.el?.tagName === 'VIDEO') try { active.el.pause(); } catch { }
+    if (active?.matteEl?.tagName === 'VIDEO') try { active.matteEl.pause(); } catch { }
+    this.activeStingers[key] = null;
+  }
+
+  triggerCustomStinger(onCut, overrideCfg = null, options = {}) {
+    const { key, slotObj } = this._ensureSlot(options.slot || 'scene');
+    // Política de duplo trigger: conclui o corte pendente antes de iniciar o próximo
+    const prev = this.activeStingers[key];
+    if (prev) {
+      if (!prev.cutDone) {
+        prev.cutDone = true;
+        try { prev.onCut?.(); } catch { }
+      }
+      if (prev.el?.tagName === 'VIDEO') try { prev.el.pause(); } catch { }
+      if (prev.matteEl?.tagName === 'VIDEO') try { prev.matteEl.pause(); } catch { }
+      this.activeStingers[key] = null;
+    }
+    if (slotObj.waitTimer) { clearTimeout(slotObj.waitTimer); slotObj.waitTimer = 0; }
+
+    const cfg = overrideCfg?.url ? this._normStingerCfg(overrideCfg) : slotObj.cfg;
+    if (!cfg?.url) { onCut?.(); return false; }
+    if (overrideCfg?.url) {
+      const changed = !slotObj.cfg
+        || slotObj.cfg.url !== cfg.url
+        || slotObj.cfg.kind !== cfg.kind
+        || slotObj.cfg.matte?.url !== cfg.matte?.url
+        || slotObj.cfg.matte?.mode !== cfg.matte?.mode;
+      if (changed) this.setCustomStinger(cfg, key);
+    }
+
+    const el = slotObj.el;
+    const matteEl = slotObj.matteEl;
+    const gen = ++slotObj.gen;
+    const isVideo = el && el.tagName === 'VIDEO';
+    const isReady = () => (isVideo ? el.readyState >= 2 : (el && el.complete && el.naturalWidth > 0));
+
+    const startPlayback = () => {
+      if (gen !== slotObj.gen) return;
+      const state = {
+        slot: key,
+        gen,
+        t0: performance.now(),
+        cutMs: cfg.cutMs,
+        durMs: cfg.durationMs,
+        cutDone: false,
+        onCut,
+        onEnd: options.onEnd || null,
+        el,
+        matteEl,
+        kind: cfg.kind,
+        matte: cfg.matte,
+        audioFadeStyle: cfg.audioFadeStyle,
+      };
+      this.activeStingers[key] = state;
+      options.onState?.('start', state);
+      if (isVideo) {
+        try {
+          el.currentTime = 0;
+          el.volume = cfg.volume;
+          el.play().catch(() => { });
+        } catch { }
+      }
+      if (matteEl && matteEl.tagName === 'VIDEO') {
+        try {
+          matteEl.muted = true;
+          matteEl.currentTime = 0;
+          matteEl.play().catch(() => { });
+        } catch { }
+      }
+    };
+
+    if (isVideo && !isReady()) {
+      let settled = false;
+      const onReady = () => {
+        if (settled) return;
+        settled = true;
+        if (slotObj.waitTimer) { clearTimeout(slotObj.waitTimer); slotObj.waitTimer = 0; }
+        el.removeEventListener('canplay', onReady);
+        el.removeEventListener('loadeddata', onReady);
+        startPlayback();
+      };
+      el.addEventListener('canplay', onReady, { once: true });
+      el.addEventListener('loadeddata', onReady, { once: true });
+      slotObj.waitTimer = setTimeout(() => {
+        if (settled || gen !== slotObj.gen) return;
+        settled = true;
+        slotObj.waitTimer = 0;
+        el.removeEventListener('canplay', onReady);
+        el.removeEventListener('loadeddata', onReady);
+        if (typeof options.onFallback === 'function') {
+          options.onFallback(onCut);
+        } else {
+          try { onCut?.(); } catch { }
+        }
+      }, 400);
+      return { cancel: () => this.cancelStinger(key) };
+    }
+
+    startPlayback();
+    return { cancel: () => this.cancelStinger(key) };
+  }
+
+  _drawStingerFrame(ctx, s, now, { readOnly = false } = {}) {
+    const el = s?.el;
     if (!el) return;
-    const ready = el.tagName === 'VIDEO' ? el.readyState >= 2 : (el.complete && el.naturalWidth > 0);
+    const W = this.W;
+    const H = this.H;
+    const isVideo = el.tagName === 'VIDEO';
+    const ready = isVideo ? el.readyState >= 2 : (el.complete && el.naturalWidth > 0);
+    const wallElapsed = now - s.t0;
+    const vidElapsed = (isVideo && !el.paused && ready && Number.isFinite(el.currentTime) && el.currentTime > 0)
+      ? el.currentTime * 1000
+      : null;
+    const elapsed = vidElapsed !== null ? vidElapsed : wallElapsed;
+
+    if (!readOnly) {
+      if (!s.cutDone && elapsed >= s.cutMs) {
+        if (ready || wallElapsed >= s.cutMs + 250) {
+          s.cutDone = true;
+          try { s.onCut?.(); } catch { }
+        }
+      }
+      if (elapsed >= s.durMs || wallElapsed >= s.durMs + 1500) {
+        if (!s.cutDone) {
+          s.cutDone = true;
+          try { s.onCut?.(); } catch { }
+        }
+        if (isVideo) try { el.pause(); } catch { }
+        if (s.matteEl?.tagName === 'VIDEO') try { s.matteEl.pause(); } catch { }
+        this.activeStingers[s.slot] = null;
+        try { s.onEnd?.(); } catch { }
+        return;
+      }
+      if (isVideo && s.matteEl?.tagName === 'VIDEO' && !s.matteEl.paused) {
+        try {
+          if (Math.abs((s.matteEl.currentTime || 0) - (el.currentTime || 0)) > 0.04) {
+            s.matteEl.currentTime = el.currentTime;
+          }
+        } catch { }
+      }
+    }
+
     if (!ready) return;
-    const ctx = this.ctx;
+    const sw = isVideo ? el.videoWidth : el.naturalWidth;
+    const sh = isVideo ? el.videoHeight : el.naturalHeight;
+    if (!(sw > 0 && sh > 0)) return;
+
+    const matte = s.matte || { mode: 'none' };
     ctx.save();
-    // imagem estática/PNG faz fade in→out ao redor do cutMs
     if (s.kind === 'image') {
-      const p = elapsed < s.cutMs ? elapsed / s.cutMs : 1 - (elapsed - s.cutMs) / Math.max(1, s.durMs - s.cutMs);
+      const p = elapsed < s.cutMs
+        ? elapsed / Math.max(1, s.cutMs)
+        : 1 - (elapsed - s.cutMs) / Math.max(1, s.durMs - s.cutMs);
       ctx.globalAlpha = Math.max(0, Math.min(1, p * 1.4));
     }
-    try { ctx.drawImage(el, 0, 0, this.W, this.H); } catch {}
+
+    if (matte.mode === 'none' || (matte.mode === 'separate' && !s.matteEl)) {
+      try { ctx.drawImage(el, 0, 0, W, H); } catch { }
+      ctx.restore();
+      return;
+    }
+
+    let fx = 0, fy = 0, fw = sw, fh = sh;
+    let mx = 0, my = 0, mw = sw, mh = sh;
+    let mEl = el;
+    if (matte.mode === 'side_by_side') {
+      fw = Math.floor(sw / 2); mx = fw; mw = sw - fw;
+    } else if (matte.mode === 'stacked') {
+      fh = Math.floor(sh / 2); my = fh; mh = sh - fh;
+    } else if (matte.mode === 'separate') {
+      mEl = s.matteEl;
+      const mIsVid = mEl.tagName === 'VIDEO';
+      const mReady = mIsVid ? mEl.readyState >= 2 : (mEl.complete && mEl.naturalWidth > 0);
+      if (!mReady) {
+        try { ctx.drawImage(el, 0, 0, W, H); } catch { }
+        ctx.restore();
+        return;
+      }
+      mw = mIsVid ? mEl.videoWidth : mEl.naturalWidth;
+      mh = mIsVid ? mEl.videoHeight : mEl.naturalHeight;
+    }
+
+    const tmp = this._stgTmp || (this._stgTmp = document.createElement('canvas'));
+    if (tmp.width !== W || tmp.height !== H) { tmp.width = W; tmp.height = H; }
+    const tctx = tmp.getContext('2d');
+    tctx.clearRect(0, 0, W, H);
+    tctx.globalCompositeOperation = 'source-over';
+    try { tctx.drawImage(el, fx, fy, fw, fh, 0, 0, W, H); } catch { }
+
+    if (matte.type === 'luma') {
+      const cap = this.lowPower ? 480 : 640;
+      const sc = Math.min(1, cap / Math.max(W, H));
+      const lw = Math.max(16, Math.round(W * sc));
+      const lh = Math.max(16, Math.round(H * sc));
+      if (!this._matteWork || this._matteWork.width !== lw || this._matteWork.height !== lh) {
+        this._matteWork = document.createElement('canvas');
+        this._matteWork.width = lw;
+        this._matteWork.height = lh;
+        this._matteCtx = this._matteWork.getContext('2d', { willReadFrequently: true });
+      }
+      const mctx = this._matteCtx;
+      mctx.clearRect(0, 0, lw, lh);
+      try { mctx.drawImage(mEl, mx, my, mw, mh, 0, 0, lw, lh); } catch { }
+      const img = mctx.getImageData(0, 0, lw, lh);
+      const d = img.data;
+      const inv = !!matte.invert;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0;
+        d[i + 3] = inv ? 255 - lum : lum;
+      }
+      mctx.putImageData(img, 0, 0);
+      tctx.globalCompositeOperation = 'destination-in';
+      tctx.drawImage(this._matteWork, 0, 0, W, H);
+    } else {
+      tctx.globalCompositeOperation = matte.invert ? 'destination-out' : 'destination-in';
+      try { tctx.drawImage(mEl, mx, my, mw, mh, 0, 0, W, H); } catch { }
+    }
+    tctx.globalCompositeOperation = 'source-over';
+    try { ctx.drawImage(tmp, 0, 0, W, H); } catch { }
     ctx.restore();
+  }
+
+  drawCustomStinger(now, slot = null) {
+    if (slot) {
+      const s = this.activeStingers?.[slot];
+      if (s) this._drawStingerFrame(this.ctx, s, now);
+      return;
+    }
+    for (const key of ['scene', 'replay', 'preview']) {
+      const s = this.activeStingers?.[key];
+      if (s) this._drawStingerFrame(this.ctx, s, now);
+    }
+  }
+
+  _getLumaMask(name, mw, mh) {
+    const key = name + ':' + mw + 'x' + mh;
+    const hit = this._lumaMasks.get(key);
+    if (hit) return hit;
+    const data = new Uint8Array(mw * mh);
+    for (let y = 0; y < mh; y++) {
+      const ny = (y / Math.max(1, mh - 1)) * 2 - 1;
+      for (let x = 0; x < mw; x++) {
+        const nx = (x / Math.max(1, mw - 1)) * 2 - 1;
+        let v = 0;
+        if (name === 'circle') v = Math.min(1, Math.hypot(nx, ny) / Math.SQRT2);
+        else if (name === 'iris') v = Math.min(1, Math.max(Math.abs(nx), Math.abs(ny)));
+        else if (name === 'bars-h') v = x / Math.max(1, mw - 1);
+        else if (name === 'bars-v') v = y / Math.max(1, mh - 1);
+        else if (name === 'diagonal') v = (x / Math.max(1, mw - 1) + y / Math.max(1, mh - 1)) * 0.5;
+        else if (name === 'blinds') v = ((x / Math.max(1, mw - 1)) * 8) % 1;
+        else if (name === 'clock') v = ((Math.atan2(ny, nx) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2);
+        else v = Math.min(1, Math.hypot(nx, ny) / Math.SQRT2);
+        data[y * mw + x] = Math.max(0, Math.min(255, Math.round(v * 255)));
+      }
+    }
+    this._lumaMasks.set(key, data);
+    if (this._lumaMasks.size > 16) this._lumaMasks.delete(this._lumaMasks.keys().next().value);
+    return data;
+  }
+
+  _drawTransition(f, e) {
+    const { ctx, W, H } = this;
+    const fv = f.from;
+    const kind = f.kind || 'mix';
+    const opts = f.opts || {};
+
+    if (kind === 'swipe') {
+      const bCv = this._transB || (this._transB = document.createElement('canvas'));
+      if (bCv.width !== W || bCv.height !== H) { bCv.width = W; bCv.height = H; }
+      bCv.getContext('2d').drawImage(this.canvas, 0, 0);
+      ctx.drawImage(fv._layer, 0, 0, W, H);
+      const dir = opts.dir || 'left';
+      const dx = dir === 'left' ? W * (1 - e) : dir === 'right' ? -W * (1 - e) : 0;
+      const dy = dir === 'up' ? H * (1 - e) : dir === 'down' ? -H * (1 - e) : 0;
+      ctx.drawImage(bCv, dx, dy, W, H);
+      return;
+    }
+
+    if (kind === 'slide') {
+      const bCv = this._transB || (this._transB = document.createElement('canvas'));
+      if (bCv.width !== W || bCv.height !== H) { bCv.width = W; bCv.height = H; }
+      bCv.getContext('2d').drawImage(this.canvas, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      const dir = opts.dir || 'left';
+      const bx = dir === 'left' ? W * (1 - e) : dir === 'right' ? -W * (1 - e) : 0;
+      const by = dir === 'up' ? H * (1 - e) : dir === 'down' ? -H * (1 - e) : 0;
+      const ax = dir === 'left' ? -W * e : dir === 'right' ? W * e : 0;
+      const ay = dir === 'up' ? -H * e : dir === 'down' ? H * e : 0;
+      ctx.drawImage(fv._layer, ax, ay, W, H);
+      ctx.drawImage(bCv, bx, by, W, H);
+      return;
+    }
+
+    if (kind === 'color') {
+      const col = /^#[0-9a-f]{3,8}$/i.test(String(opts.color || '')) ? opts.color : '#000000';
+      if (e < 0.5) {
+        ctx.drawImage(fv._layer, 0, 0, W, H);
+        ctx.globalAlpha = Math.max(0, Math.min(1, e * 2));
+      } else {
+        ctx.globalAlpha = Math.max(0, Math.min(1, (1 - e) * 2));
+      }
+      ctx.fillStyle = col;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+      return;
+    }
+
+    if (kind === 'luma') {
+      const sc = Math.min(1, (this.lowPower ? 480 : 640) / Math.max(W, H));
+      const mw = Math.max(16, Math.round(W * sc));
+      const mh = Math.max(16, Math.round(H * sc));
+      const mask = this._getLumaMask(opts.mask || 'circle', mw, mh);
+      if (!this._lumaWorkCv || this._lumaWorkCv.width !== mw || this._lumaWorkCv.height !== mh) {
+        this._lumaWorkCv = document.createElement('canvas');
+        this._lumaWorkCv.width = mw;
+        this._lumaWorkCv.height = mh;
+        this._lumaWorkCtx = this._lumaWorkCv.getContext('2d');
+        this._lumaImgData = this._lumaWorkCtx.createImageData(mw, mh);
+      }
+      const img = this._lumaImgData;
+      const d = img.data;
+      const soft = Math.max(0.01, Math.min(0.5, Number(opts.softness ?? 0.12)));
+      const inv = !!opts.invert;
+      const thr = e * (1 + soft);
+      for (let i = 0; i < mask.length; i++) {
+        const l = inv ? 1 - mask[i] / 255 : mask[i] / 255;
+        const a = Math.max(0, Math.min(1, (thr - l) / soft));
+        d[i * 4 + 3] = (a * 255) | 0;
+      }
+      this._lumaWorkCtx.putImageData(img, 0, 0);
+      const tmp = this._transTmp || (this._transTmp = document.createElement('canvas'));
+      if (tmp.width !== W || tmp.height !== H) { tmp.width = W; tmp.height = H; }
+      const tctx = tmp.getContext('2d');
+      tctx.clearRect(0, 0, W, H);
+      tctx.globalCompositeOperation = 'source-over';
+      tctx.drawImage(fv._layer, 0, 0, W, H);
+      tctx.globalCompositeOperation = 'destination-out';
+      tctx.drawImage(this._lumaWorkCv, 0, 0, W, H);
+      tctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(tmp, 0, 0, W, H);
+      return;
+    }
+
+    ctx.globalAlpha = 1 - e;
+    ctx.drawImage(fv._layer, 0, 0, W, H);
+    ctx.globalAlpha = 1;
   }
 
   // renderizando ao vivo durante a transiÃ§Ã£o (como no vMix: as duas fontes se movem, nada fica congelado).
   // Logo, overlay, banners e widgets sÃ£o desenhados depois, entÃ£o nÃ£o piscam (como as camadas DSK do vMix).
-  transition(kind = 'cut', ms = 500) {
+  transition(kind = 'cut', ms = 500, opts = null) {
     this.snap = true;
     this.cutSeq++;
-    if (kind === 'manual' || (kind === 'mix' && ms > 0)) {
-      this.fade = { from: this.fromView(), t0: performance.now(), ms: ms || 500, manual: kind === 'manual', p: 0 };
+    const allowed = ['cut', 'mix', 'manual', 'swipe', 'slide', 'luma', 'color'];
+    const k = allowed.includes(kind) ? kind : 'mix';
+    if (k === 'manual' || (k !== 'cut' && ms > 0)) {
+      this.fade = {
+        from: this.fromView(),
+        t0: performance.now(),
+        ms: ms || 500,
+        manual: k === 'manual',
+        linear: false,
+        p: 0,
+        kind: k === 'manual' ? 'mix' : k,
+        opts: opts && typeof opts === 'object' ? { ...opts } : null,
+      };
     } else this.fade = null;
   }
   // T-bar: posiÃ§Ã£o 0..1 do dissolve manual
@@ -739,6 +1164,7 @@ export class Compositor {
     fv.images = this.images;
     fv.socialImgs = this.socialImgs;
     fv.keepLayer = true;
+    fv._layerOnly = true;
     fv.layout = this.layout;
     fv.stage = [...this.stage];
     fv.solo = this.solo;
@@ -1160,7 +1586,7 @@ export class Compositor {
     const brand = this.brand;
     const color = hexToRgb(brand.color);
     const uH = this.uh(); // unidade de interface: em 9:16 usa a escala do 16:9
-    const tickerH = this.isNested ? 0 : (this.ticker ? Math.round(uH * 0.062) : 0);
+    const tickerH = this._layerOnly ? (this._reserveTickerH || 0) : (this.isNested ? 0 : (this.ticker ? Math.round(uH * 0.062) : 0));
 
     // fundo (cena aninhada usa fundo transparente para sobrepor outras fontes como no OBS;
     // se a cena tiver fundo próprio `sceneBg`, usa ele; senão usa o fundo padrão do estúdio)
@@ -1409,15 +1835,10 @@ export class Compositor {
         const fv = f.from;
         fv.brand = brand;
         fv.vfx = this.vfx;
-        fv.banner = this.banner;
-        fv.social = this.social;
-        fv.wg = this.wg;
-        fv.ticker = this.ticker ? { ...this.ticker } : null;
+        fv._reserveTickerH = tickerH;
         fv.render();
-        const e = f.manual || f.linear ? p : p * p * (3 - 2 * p); // AUTO suaviza inÃ­cio e fim; T-bar segue a mÃ£o
-        ctx.globalAlpha = 1 - e;
-        ctx.drawImage(fv._layer, 0, 0, W, H);
-        ctx.globalAlpha = 1;
+        const e = f.manual || f.linear ? p : p * p * (3 - 2 * p); // AUTO suaviza início e fim; T-bar segue a mão
+        this._drawTransition(f, e);
       }
     }
     if (this.keepLayer) {
@@ -1428,6 +1849,7 @@ export class Compositor {
       }
       L.getContext('2d').drawImage(this.canvas, 0, 0);
     }
+    if (this._layerOnly) return;
 
     // overlays de vÃ­deo disparados pelo Pad (WebM com alpha ou MP4): acima do palco/transiÃ§Ã£o, abaixo de artes da tela e GCs
     const padOvs = typeof this.getPadOverlays === 'function' ? this.getPadOverlays() : [];
@@ -1571,7 +1993,9 @@ export class Compositor {
 
     // Stinger de entrada/saÃ­da desenhado no prÃ³prio programa (antes era sÃ³ CSS no console)
     if (this.replayWipe) this.drawReplayWipe(now);
-    if (this.customStinger) this.drawCustomStinger(now);
+    if (this.activeStingers?.scene || this.activeStingers?.replay || this.activeStingers?.preview) {
+      this.drawCustomStinger(now);
+    }
 
     // PIP (intÃ©rprete de Libras): acima de cena/GC/DSK/widgets/replay, abaixo de Cena Segura/FTB
     if (this.pip) this.drawPip();
@@ -2360,8 +2784,8 @@ export class Compositor {
     ctx.fillStyle = 'rgba(255,255,255,.95)';
     ctx.font = `700 ${fs}px Inter, sans-serif`;
     let title = String(s.label || '').replace(/^[^\p{L}\p{N}]+/u, '');
-    while (ctx.measureText(title).width > a.w * 0.85 && title.length > 3) title = title.slice(0, -2) + 'â€¦';
-    ctx.fillText('â™ª ' + title, a.x + a.w / 2, a.y + a.h * 0.2);
+    while (ctx.measureText(title).width > a.w * 0.85 && title.length > 3) title = title.slice(0, -2) + '…';
+    ctx.fillText('♪ ' + title, a.x + a.w / 2, a.y + a.h * 0.2);
     if (el.duration > 0) {
       const px = a.x + a.w * 0.2, pw = a.w * 0.6, py = a.y + a.h * 0.88;
       ctx.fillStyle = 'rgba(255,255,255,.2)';
@@ -2407,7 +2831,7 @@ export class Compositor {
 
   drawReplayBug(now) {
     const ctx = this.ctx;
-    const text = 'REPLAY'; // sem velocidade: o selo identifica o replay, nÃ£o o rate
+    const text = String(this.replayBugText || 'REPLAY').slice(0, 32);
 
     ctx.save();
     const vertical = !!this.vertical;
@@ -2477,8 +2901,8 @@ export class Compositor {
   }
 
   // Stinger de replay no PGM: painÃ©is entram/saem cobrindo a tela, com o selo no centro.
-  triggerReplayWipe(kind = 'in') {
-    this.replayWipe = { t0: performance.now(), ms: 520, kind };
+  triggerReplayWipe(kind = 'in', ms = 520) {
+    this.replayWipe = { t0: performance.now(), ms: Math.max(120, Math.min(5000, Number(ms) || 520)), kind };
   }
 
   drawReplayWipe(now) {
@@ -2697,20 +3121,22 @@ function syncDerivedTransition(v, main, owner) {
   if (owner.cutSeq !== main.cutSeq) {
     owner.cutSeq = main.cutSeq;
     if (mf) {
-      v.transition(mf.manual ? 'manual' : 'mix', mf.ms || 1);
+      v.transition(mf.manual ? 'manual' : (mf.kind || 'mix'), mf.ms || 1, mf.opts || null);
     } else {
       v.endMix();
       v.snap = true;
     }
   }
   if (mf) {
-    if (!v.fade) v.transition(mf.manual ? 'manual' : 'mix', mf.ms || 1);
+    if (!v.fade) v.transition(mf.manual ? 'manual' : (mf.kind || 'mix'), mf.ms || 1, mf.opts || null);
     if (v.fade) {
       v.fade.t0 = mf.t0;
       v.fade.ms = mf.ms;
       v.fade.manual = !!mf.manual;
       v.fade.linear = !!mf.linear;
       v.fade.p = mf.p;
+      v.fade.kind = mf.kind || 'mix';
+      v.fade.opts = mf.opts || null;
     }
   } else if (v.fade) {
     v.endMix();
@@ -2765,7 +3191,7 @@ export class GuestView {
 // SaÃ­da vertical 9:16 (Instagram, TikTok, Reels, Shorts): segunda cena com layout prÃ³prio,
 // renderizada em paralelo ao programa horizontal, com as mesmas fontes, marca, GC e letreiro.
 export const VERTICAL_LAYOUTS = [
-  ['auto', 'AutomÃ¡tico'],
+  ['auto', 'Automático'],
   ['vfill', 'Tela cheia'],
   ['vstack', 'Empilhado'],
   ['vlead', 'Destaque'],
@@ -2813,8 +3239,8 @@ export class VerticalView {
     v.sceneSlots = m.freeScene ? (m.sceneSlots || []) : [];
     v.sceneIds = m.freeScene ? (m.sceneIds || []) : [];
     v.sceneKeys = m.freeScene ? (m.sceneKeys || []) : [];
-    v.sceneBg = m.sceneBg ? { ...m.sceneBg } : null;
-    v.noShadowIds = new Set(m.noShadowIds || []);
+    v.sceneBg = m.sceneBg || null;
+    v.noShadowIds = m.noShadowIds || null;
     v.getNestedScene = m.getNestedScene;
     v.ftb = m.ftb; // FTB vale para as duas saÃ­das (horizontal e vertical)
     v.safe = m.safe; // cena segura tambÃ©m cobre a saÃ­da vertical
@@ -2824,9 +3250,30 @@ export class VerticalView {
     v.pip = m.pip; // PIP (Libras) tambÃ©m na saÃ­da vertical, com o mesmo canto/config
     v.stage = m.stage;
     // vÃ­deos disparados no Pad tambÃ©m vÃ£o para o vertical (salvo itens marcados para nÃ£o ir)
-    v.getPadOverlays = typeof m.getPadOverlays === 'function' ? () => m.getPadOverlays().filter((o) => o && o.vertical !== false) : null;
-    v.ticker = m.ticker ? { ...m.ticker, offset: this.tickOffset } : null;
+    if (this._padMain !== m.getPadOverlays) {
+      this._padMain = m.getPadOverlays;
+      this._padVert = typeof m.getPadOverlays === 'function' ? () => m.getPadOverlays().filter((o) => o && o.vertical !== false) : null;
+    }
+    v.getPadOverlays = this._padVert;
+    if (m.ticker) {
+      this._tickerObj ||= {};
+      Object.assign(this._tickerObj, m.ticker);
+      this._tickerObj.offset = this.tickOffset;
+      v.ticker = this._tickerObj;
+    } else v.ticker = null;
     v.render();
+    const nowV = performance.now();
+    if (m.replayWipe) {
+      v.replayWipe = m.replayWipe;
+      v.drawReplayWipe(nowV);
+      v.replayWipe = null;
+    }
+    if (m.activeStingers) {
+      for (const sk of ['scene', 'replay', 'preview']) {
+        const s = m.activeStingers[sk];
+        if (s) v._drawStingerFrame(v.ctx, s, nowV, { readOnly: true });
+      }
+    }
     if (v.ticker) this.tickOffset = v.ticker.offset;
   }
 

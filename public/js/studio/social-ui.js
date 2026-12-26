@@ -107,8 +107,12 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
   const applyOpts = () => comp()?.setSocialOpts({ pos: st.pos, feedOn: st.feedOn, feedMax: st.feedMax, feedTtl: st.feedTtl, avatars: st.avatars });
 
   // ---------- exibição no PGM ----------
+  let featNextTimer = null;
+  const socialClientId = `studio-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
   function showFeatured(m, dur = 0, isAutoSuperChat = false) {
     clearTimeout(featTimer);
+    clearTimeout(featNextTimer);
     comp()?.showFeatured(m);
     featuredId = m.id;
     currentFeatured = m;
@@ -121,7 +125,7 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
     if (dur > 0) {
       featTimer = setTimeout(() => {
         hide();
-        setTimeout(() => {
+        featNextTimer = setTimeout(() => {
           if (isAutoSuperChat && superChatQueue.length) {
             checkSuperChatQueue();
           } else if (st.autoSequence || isAutoSuperChat) {
@@ -137,6 +141,7 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
 
   function hide() {
     clearTimeout(featTimer);
+    clearTimeout(featNextTimer);
     comp()?.hideFeatured();
     featuredId = null;
     currentFeatured = null;
@@ -459,9 +464,11 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
   function syncAutoInputs() {
     if (!panel) return;
     const chk = $('#soc-auto-seq', panel);
+    const scChk = $('#soc-autosc', panel);
     const sel = $('#soc-auto-dur', panel);
     const wrap = $('#soc-auto-dur-wrap', panel);
     if (chk) chk.checked = !!st.autoSequence;
+    if (scChk) scChk.checked = !!st.autoSuperChat;
     if (sel && st.autoDur) sel.value = String(st.autoDur);
     if (wrap) wrap.style.display = st.autoSequence ? 'flex' : 'none';
   }
@@ -528,10 +535,11 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
           } else if (msg.type === 'auto-config') {
             if (typeof msg.autoSequence === 'boolean') st.autoSequence = msg.autoSequence;
             if (typeof msg.autoDur === 'number') st.autoDur = msg.autoDur;
+            if (typeof msg.autoSuperChat === 'boolean') st.autoSuperChat = msg.autoSuperChat;
             syncAutoInputs();
             save();
           } else if (msg.type === 'next-sequence') {
-            next(true);
+            if (msg.clientId !== socialClientId) next(true);
           } else if (msg.type === 'clear-source') {
             deleteMessagesForSource(msg.sourceId, msg.sourceType, false);
           } else if (msg.type === 'clear-all') {
@@ -1493,6 +1501,9 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
     $('#soc-autosc', p).onchange = (e) => {
       st.autoSuperChat = e.target.checked;
       save();
+      if (localWs?.readyState === WebSocket.OPEN) {
+        localWs.send(JSON.stringify({ type: 'auto-config', autoSequence: st.autoSequence, autoDur: st.autoDur, autoSuperChat: st.autoSuperChat }));
+      }
     };
 
     // Auto Sequência (Carrossel Contínuo)
@@ -1502,7 +1513,7 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
       const wrap = $('#soc-auto-dur-wrap', p);
       if (wrap) wrap.style.display = st.autoSequence ? 'flex' : 'none';
       if (localWs?.readyState === WebSocket.OPEN) {
-        localWs.send(JSON.stringify({ type: 'auto-config', autoSequence: st.autoSequence, autoDur: st.autoDur }));
+        localWs.send(JSON.stringify({ type: 'auto-config', autoSequence: st.autoSequence, autoDur: st.autoDur, autoSuperChat: st.autoSuperChat }));
       }
       updateSummaryBadges();
       if (st.autoSequence && !featuredId) next();
@@ -1520,7 +1531,7 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
     $('#soc-next-seq', p).onclick = () => {
       next(true);
       if (localWs?.readyState === WebSocket.OPEN) {
-        localWs.send(JSON.stringify({ type: 'next-sequence' }));
+        localWs.send(JSON.stringify({ type: 'next-sequence', clientId: socialClientId }));
       }
     };
 
