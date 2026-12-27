@@ -41,10 +41,37 @@ assert.equal(await fs.readFile(media.file, 'utf8'), 'OggS fake audio payload');
 await wa.ingestMessage(msg);
 assert.equal(wa.messages.filter((x) => x.id === 'wamid-TEST-1').length, 1);
 const mediaPath = media.file;
+
+// exclusão individual persistente: remove da lista, apaga o arquivo no disco e não volta após reload nem re-ingestão
+const imgMsg = {
+  key: { id: 'wamid-IMG-1', remoteJid: '5521999999999@s.whatsapp.net', fromMe: false },
+  pushName: 'Maria',
+  messageTimestamp: 1760000010,
+  message: { imageMessage: { mimetype: 'image/png', caption: 'Foto teste', width: 2, height: 2, fileLength: 16 } },
+};
+wa.downloadMedia = async () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
+await wa.ingestMessage(imgMsg);
+const imgMedia = wa.media('wamid-IMG-1');
+assert.ok(imgMedia?.file, 'arquivo da imagem deve existir');
+const delRes = await wa.remove('wa:wamid-IMG-1');
+assert.equal(delRes.removed, true, 'remove deve apagar mensagem existente');
+assert.equal(wa.messages.some((x) => x.id === 'wamid-IMG-1'), false, 'imagem não deve ficar em memória');
+await assert.rejects(fs.access(imgMedia.file), 'arquivo da imagem apagada deve sair do disco');
+await wa.ingestMessage(imgMsg);
+assert.equal(wa.messages.some((x) => x.id === 'wamid-IMG-1'), false, 'imagem apagada não deve voltar em re-ingestão');
+const waReload = new WhatsAppService({ dataDir: dir });
+await waReload.init();
+assert.equal(waReload.messages.some((x) => x.id === 'wamid-IMG-1'), false, 'imagem apagada não deve voltar após reload');
+assert.equal(waReload.messages.some((x) => x.id === 'wamid-TEST-1'), true, 'outras mensagens devem permanecer');
+
+// remoção segura para id inexistente ou traversal
+const miss = await wa.remove('../../etc/passwd');
+assert.equal(miss.removed, false, 'id inexistente não deve falhar nem apagar nada');
+
 await wa.clear();
 assert.equal(wa.messages.length, 0, 'limpar deve zerar as mensagens');
 assert.equal(wa.media(m.id), null, 'limpar deve remover a mídia');
 await assert.rejects(fs.access(mediaPath), 'arquivo de mídia deve ser apagado');
-console.log('OK WhatsApp: estado, áudio, mídia, URL, deduplicação e limpeza');
+console.log('OK WhatsApp: estado, áudio, mídia, URL, deduplicação, exclusão persistente e limpeza');
 
 await fs.rm(dir, { recursive: true, force: true }).catch(() => {});

@@ -37,6 +37,13 @@ import { createWidgets } from './widgets.js';
 import { createRaffle } from './raffle.js';
 import { createMessages } from './messages.js';
 import { createSports } from './sports.js';
+import { createCastAr } from './cast-ar.js';
+import { createCastArPanel } from './cast-ar-panel.js';
+
+const ICO_AR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2L12 2.5Z"/><path d="M12 12 20.5 7.2M12 12v9.5M12 12 3.5 7.2"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>';
+const ICO_SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+const ICO_AIRPLAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><polygon points="12 15 17 21 7 21 12 15"/></svg>';
+const ICO_MIRACAST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 10a5 5 0 0 1 5-5"/><path d="M7 13a8 8 0 0 1 8-8"/></svg>';
 import { chooseRecordingsDir } from '../recdir.js';
 import { inspectFile, describeFormat } from '../media-support.js';
 import { mountHardwareSection } from './hwvideo-ui.js';
@@ -247,6 +254,7 @@ const TAB_GROUPS = [
       ['banners', 'Grafismo', 'banner', 'Grafismo: GC ao vivo, templates, dados e saídas'],
       ['journal', 'Jornal', 'news', 'GC de jornalismo, logo e etiquetas'],
       ['sports', 'Esportes', 'ball', 'Placar, cronômetro e GCs de futebol'],
+      ['ar', 'AR', 'ar', 'Realidade aumentada: tracking, gráficos 3D e envio ao ar'],
     ],
   },
   {
@@ -651,6 +659,7 @@ async function buildStudio() {
     <div class="tools-menu" id="tools-menu" role="dialog" aria-label="Painel de recursos" tabindex="-1" hidden>
       <div class="tools-head"><div class="tools-head-t"><strong>Painel de Recursos</strong><small>NDI · WhatsApp · Multi-Rec · Câmeras</small></div><button class="btn sm ghost icon" id="tools-close" title="Fechar (Esc)" aria-label="Fechar">✕</button></div>
       <div class="tools-body" id="tools-body"></div>
+      <button class="tool-row tool-help" id="tools-ar" type="button"><span class="tool-ico">◈</span><span>Cast AR (gráficos &amp; tracking)</span></button>
       <button class="tool-row tool-help" id="tools-panel" type="button"><span class="tool-ico">▤</span><span>Abrir Painel de Controle</span></button>
       <button class="tool-row tool-help" id="tools-safe" type="button"><span class="tool-ico">◈</span><span>Configurar cena segura</span></button>
       <button class="tool-row tool-help" id="tools-help" type="button"><span class="tool-ico">?</span><span>Atalhos e ajuda</span></button>
@@ -745,6 +754,7 @@ async function buildStudio() {
       <div class="panel" id="panel-banners"></div>
         <div class="panel" id="panel-journal"></div>
       <div class="panel" id="panel-sports"></div>
+      <div class="panel" id="panel-ar"></div>
       <div class="panel" id="panel-widgets"></div>
       <div class="panel" id="panel-raffle"></div>
       <div class="panel" id="panel-messages"></div>
@@ -868,6 +878,54 @@ async function buildStudio() {
   });
   whatsapp = S.system.platform === 'android' ? null : createWhatsApp({ S, comp, api, modal, messages });
   sports = createSports({ S, comp, $, $$, esc, toast, icons, modal, saveStudio, toggleBanner, readImage, pickFile, onAir: () => renderGcBar() });
+  castAr = createCastAr({
+    S,
+    comp,
+    $,
+    $$,
+    esc,
+    toast,
+    icons,
+    modal,
+    saveStudio,
+    readImage,
+    pickFile,
+    addArSource: (id, canvas, meta = {}) => {
+      const label = meta.label || (meta.transparent ? 'Cast AR · Overlay Alpha' : 'Cast AR · Composto');
+      const s = { id, kind: 'ar', label, ownerId: 'host', el: canvas, canvasEl: canvas, transparent: !!meta.transparent, camOff: false };
+      applySourceAdjust(s);
+      S.sources.set(id, s);
+      comp.upsertSource(id, { kind: 'ar', label, el: canvas, canvasEl: canvas, transparent: !!meta.transparent, camOff: false, adjust: s.adjust || null });
+      if (!meta.auto) autoAddNewSourceToScene(id, s);
+      renderTiles();
+      productionScenes?.render?.();
+      return s;
+    },
+    removeSource: (id) => removeSource(id),
+    switcherPreview: (id) => {
+      if (!switcher) return;
+      if (!S.switcher) switcher.setMode?.(true);
+      switcher.setPreview?.(id);
+    },
+    switcherCut: (id) => {
+      if (!switcher) return;
+      if (!S.switcher) switcher.setMode?.(true);
+      switcher.cutTo?.(id);
+    },
+    switcherAuto: (id) => {
+      if (!switcher) return;
+      if (!S.switcher) switcher.setMode?.(true);
+      switcher.setPreview?.(id);
+      switcher.take?.();
+    },
+    onChange: () => {
+      renderGcBar();
+      renderTiles();
+      castArPanel?.sync?.();
+      productionScenes?.refreshGfx?.();
+    },
+  });
+  castArPanel = createCastArPanel({ castAr, $, esc, toast });
   news.apply();
   if ((S.brand.rssFeeds || []).some((f) => f.on)) news.refreshAll(true);
   news.schedule();
@@ -1210,6 +1268,7 @@ async function buildStudio() {
     isRebound: (id) => isShortcutRebound(id),
   });
   switcher.mount();
+  try { castAr?.ensurePrimarySource?.(); } catch { }
   applySideForMode(!!S.switcher);
   $('#sw-dtv')?.addEventListener('click', () => {
     const n = autoFrame?.disableDirectors?.() || 0;
@@ -1218,6 +1277,7 @@ async function buildStudio() {
   });
   window.__castdeck.switcher = switcher;
   window.__castdeck.gcDesigner = gcDesigner;
+  window.__castdeck.castAr = castAr;
   bindPreviewDrag();
   autoVoice = createAutoVoice({ S, comp, mixer, switcher, $, toast, setSolo, openTab: (t) => openSideTab(t), ritmoApi: { setStage: (ids) => setStage(ids), setLayout: softLayout } });
   autoVoice.mount();
@@ -1536,6 +1596,10 @@ async function buildStudio() {
       openShortcuts();
     };
     $('#btn-shortcuts')?.addEventListener('click', () => openShortcuts());
+    $('#tools-ar')?.addEventListener('click', () => {
+      set(false);
+      castAr?.open?.();
+    });
     $('#tools-panel').onclick = () => {
       set(false);
       const st = $('.studio');
@@ -1899,12 +1963,23 @@ async function buildStudio() {
         aliases: 'legenda caption cc overlay',
       });
     }
+    if (castAr) {
+      add('ar.open', 'gcs', 'Cast AR (Janela separada)', 'abrir estúdio AR em janela separada', () => castAr.open?.(), { aliases: 'ar cast ar janela realidade aumentada tracking esportes 3d logo gramado placar' });
+      add('ar.tab', 'paineis', 'Abrir aba AR (Realidade Aumentada)', 'painel lateral de controle rápido AR', () => openSideTab('ar'), { aliases: 'aba ar painel realidade aumentada' });
+      add('ar.air', 'gcs', 'Cast AR · Mostrar / Ocultar', 'colocar ou tirar gráficos AR do ar', () => { castAr.toggleAir?.(); productionScenes?.refreshGfx?.(); }, {
+        active: !!castAr.isAir?.(),
+        aliases: 'ar mostrar ocultar ar no ar',
+      });
+      add('ar.src.comp', 'fontes', 'Cast AR · Fonte Composta', 'adicionar saída AR composta às fontes', () => castAr.addOutputSource?.('composite'), { aliases: 'ar fonte composta pgm' });
+      add('ar.src.alpha', 'fontes', 'Cast AR · Overlay Alpha', 'adicionar overlay AR transparente às fontes', () => castAr.addOutputSource?.('overlay'), { aliases: 'ar overlay alpha transparente' });
+    }
     add('overlay.clear', 'gcs', 'Limpar ar (overlays)', 'tira GCs, placar e widgets do ar', () => {
       if (S.activeBanner) toggleBanner(S.activeBanner);
       widgets?.clearAir?.();
       raffle?.clearAir?.();
       messages?.clearAir?.();
       sports?.clearAir?.();
+      castAr?.clearAir?.();
       renderGcBar();
       productionScenes?.refreshGfx?.();
     }, { aliases: 'limpar ar overlays gc widgets' });
@@ -2641,28 +2716,31 @@ async function buildStudio() {
 
   const CMD_TAB_KEYWORDS = {
     media: 'video audio imagem youtube download biblioteca arquivo importar upload subir foto musica clip videos imagens',
-    playout: 'fila programacao agenda mini player break intervalo comercial play tocar playlist',
-    banners: 'gc grafismo banner tarja template dados lower third nome subtitulo',
-    journal: 'jornal logo noticia rss manchete letreiro telejornal',
-    sports: 'esporte futebol placar cronometro time gol',
-    brand: 'marca cor fundo logo overlay tema visual identidade',
-    display: 'exibicao nomes cantos espacamento layout',
-    widgets: 'enquete votacao qr code poll pesquisa',
+    replay: 'replay var clipe slow motion camera lenta lance gol gravar buffer shift r',
+    playout: 'fila programacao agenda mini player break intervalo comercial play tocar playlist webtv',
+    banners: 'gc grafismo banner tarja template dados lower third nome subtitulo gtzip vmix cast ar tracking',
+    journal: 'jornal logo noticia rss manchete letreiro telejornal ticker',
+    sports: 'esporte futebol placar cronometro time gol mma basquete volei cast ar',
+    ar: 'ar cast ar realidade aumentada tracking planar logo 3d gramado placar esportes overlay alpha janela',
+    brand: 'marca cor fundo logo overlay tema visual identidade borda sombra',
+    display: 'exibicao nomes cantos espacamento layout arredondado circulo',
+    pip: 'pip libras interprete canto redondo borda sombra posicao tamanho',
+    widgets: 'enquete votacao qr code poll pesquisa relogio clima 3 dias',
     raffle: 'sorteio roleta premio numero qr',
-    messages: 'mensagem publico caixa entrada qr',
-    whatsapp: 'whatsapp celular mensagem audio bridge zap',
+    messages: 'mensagem publico caixa entrada qr moderacao',
+    whatsapp: 'whatsapp celular mensagem audio bridge zap chamada qrcode',
     chat: 'chat convidado estudio interno mensagem privado',
     social: 'redes comentarios youtube twitch instagram tiktok facebook social stream ninja ssn moderacao super chat',
-    director: 'diretor corte automatico auto voz ducking',
-    audio: 'audio mixer som volume ganho bus fader mudo solo micro',
-    music: 'trilha sonora musica pad efeitos sample jingle vinheta',
-    intercom: 'intercom camera reporter ptt diretor',
+    director: 'diretor corte automatico auto voz ducking rosto camera',
+    audio: 'audio mixer som volume ganho bus fader mudo solo micro dbfs pfl',
+    music: 'trilha sonora musica pad efeitos sample jingle vinheta midi',
+    intercom: 'intercom camera reporter ptt diretor ifb retorno',
     captions: 'legenda transcricao whisper traducao cc closed caption',
-    outputs: 'sinais obs vmix browser source iso saida',
+    outputs: 'sinais obs vmix browser source iso saida projetor hdmi',
     ndi: 'ndi rede saida sinal obs',
     multirec: 'multirec multi-rec gravacao iso cameras',
-    output: 'destinos rtmp youtube facebook twitch instagram tiktok chave transmissao bitrate live ao vivo stream qualidade resolucao fps encoder ir ao ar',
-    devices: 'dispositivos camera microfone pasta gravacoes webcam mic nome perfil',
+    output: 'destinos rtmp youtube facebook twitch instagram tiktok chave transmissao bitrate live ao vivo stream qualidade resolucao fps encoder ir ao ar keyframe',
+    devices: 'dispositivos camera microfone pasta gravacoes webcam mic nome perfil idioma',
   };
 
   // ---------- busca rápida: MRU + ranqueamento ----------
@@ -2703,15 +2781,24 @@ async function buildStudio() {
     return pts;
   }
   function cmdHl(text, terms) {
-    let out = esc(text);
-    for (const t of terms) {
-      if (!t) continue;
-      try {
-        const re = new RegExp('(' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'i');
-        out = out.replace(re, '<mark>$1</mark>');
-      } catch { }
+    const raw = String(text ?? '');
+    const uniq = [...new Set((terms || []).map((t) => String(t || '').trim()).filter(Boolean))]
+      .sort((a, b) => b.length - a.length)
+      .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (!uniq.length) return esc(raw);
+    try {
+      const re = new RegExp('(' + uniq.join('|') + ')', 'gi');
+      let out = '';
+      let last = 0;
+      for (const m of raw.matchAll(re)) {
+        const i = m.index ?? 0;
+        out += esc(raw.slice(last, i)) + '<mark>' + esc(m[0]) + '</mark>';
+        last = i + m[0].length;
+      }
+      return out + esc(raw.slice(last));
+    } catch {
+      return esc(raw);
     }
-    return out;
   }
 
   function openCommandPalette() {
@@ -2719,62 +2806,129 @@ async function buildStudio() {
       document.querySelector('#cmd-input').focus();
       return;
     }
+    const CMD_CATS = [
+      { id: 'all', label: 'Tudo' },
+      { id: 'ar', label: 'Cast AR' },
+      { id: 'fontes', label: 'Fontes' },
+      { id: 'acoes', label: 'Ações' },
+      { id: 'cenas', label: 'Cenas' },
+      { id: 'gcs', label: 'GCs' },
+      { id: 'paineis', label: 'Painéis' },
+      { id: 'audio', label: 'Áudio' },
+      { id: 'atalhos', label: 'Atalhos' },
+    ];
     const cmdAcoes = [
-      { id: 'act:social-connect', title: 'Conectar chat (YouTube / Twitch / Social Ninja)', hint: 'Ação · Redes', kw: 'conectar youtube twitch instagram tiktok facebook social stream ninja ssn comentarios chat', run: () => { openSideTab('social'); setTimeout(() => social?.openConnect?.(), 60); } },
-      { id: 'act:invite', title: 'Convidar participantes (link / QR)', hint: 'Ação · Pessoas', kw: 'convidar convidado link qr co-host', run: () => $('#c-invite')?.click() },
-      { id: 'act:pad', title: 'Abrir Pad de efeitos sonoros', hint: 'Ação · Áudio', kw: 'pad soundboard efeitos vinheta audio', run: () => { music?.setViewMode?.('pad'); openSideTab('music'); } },
-      { id: 'act:cameras', title: 'Abrir painel de Câmeras', hint: 'Ação · Vídeo', kw: 'camera zoom exposicao lanterna uvc', run: () => cameras?.open?.() },
-      { id: 'act:switcher', title: S.switcher ? 'Voltar para o Modo Estúdio' : 'Abrir Mesa de Corte (PRÉVIA / PGM)', hint: 'Ação · Modo', kw: 'mesa corte switcher previa pgm', run: () => switcher?.setMode(!S.switcher) },
-      { id: 'act:safe', title: safeOn ? 'Desativar Cena Segura' : 'Ativar Cena Segura', hint: 'Ação · Segurança', kw: 'cena segura emergencia mudo cartela', run: () => setSafeMode(!safeOn) },
-      { id: 'act:ready', title: 'Checar Prontidão para o ar', hint: 'Ação · Diagnóstico', kw: 'pronto prontidao diagnostico checagem', run: () => openReadiness() },
-      { id: 'act:live', title: S.streaming ? 'Encerrar transmissão ao vivo' : 'Transmitir ao vivo', hint: 'Ação · Live', kw: 'transmitir live rtmp stream entrar ao vivo ir ao ar', run: () => $('#btn-live')?.click() },
-      { id: 'act:rec', title: S.recording ? 'Parar gravação MP4' : 'Gravar localmente (MP4)', hint: 'Ação · Gravação', kw: 'gravar gravacao mp4 disco', run: () => $('#btn-record')?.click() },
-      { id: 'act:replay', title: 'Abrir Replay & VAR', hint: 'Ação · Replay', kw: 'replay var clipe console shift r', run: () => $('#btn-replay')?.click() },
-      { id: 'act:remote', title: 'Controle remoto no celular', hint: 'Ação · Remoto', kw: 'remoto celular qr telefone controle', run: () => $('#btn-remote')?.click() },
-      { id: 'act:clear', title: 'Limpar tela (tirar tudo do ar)', hint: 'Ação · Palco', kw: 'limpar tela tirar tudo ar limpar programa', run: () => $('#deck-clear')?.click() },
-      { id: 'act:midi', title: 'Controle MIDI (mapear pads/botões/faders)', hint: 'Ação · MIDI', kw: 'midi controlador usb aprender learn pad knob fader', run: () => midiCtrl?.open?.() },
-      { id: 'act:hotkeys', title: 'Editar atalhos de teclado', hint: 'Ação · Atalhos', kw: 'atalhos teclas personalizar obs vmix hotkey', run: () => openHotkeyEditor() },
-      { id: 'act:shortcuts', title: 'Ver atalhos de teclado (?)', hint: 'Ajuda', kw: 'atalhos teclado ajuda', run: () => openShortcuts() },
-      { id: 'act:macros', title: 'Macros & Sequências de 1 clique', hint: 'Ação · Automação', kw: 'macro sequencia automacao abertura intervalo', run: () => macrosMod?.openManager?.() },
-      { id: 'act:templates', title: 'Templates de Estúdio (Podcast, Jornal, Igreja, Game)', hint: 'Ação · Início rápido', kw: 'template modelo pronto podcast jornal igreja game esporte', run: () => openTemplatesModal({ S, $, esc, toast, modal, confirmDialog, saveStudio, onApplied: () => { productionScenes?.render?.(); }, openVertical: () => { if (!S.brand?.vOn) $('#btn-vertical')?.click(); } }) },
-      { id: 'act:prompter', title: 'Abrir Teleprompter / Pauta', hint: 'Ação · Apresentador', kw: 'teleprompter pauta roteiro texto apresentador', run: () => prompterMod?.open?.() },
-      { id: 'act:stinger', title: 'Configurar Stinger de transição', hint: 'Ação · Transições', kw: 'stinger vinheta transicao webm mov alpha gif png', run: () => stingerMod?.openModal?.() },
-      { id: 'act:reset-dock', title: 'Resetar tamanho dos painéis', hint: 'Ação · Layout', kw: 'resetar restaurar tamanho paineis dock cenas fontes mixer', run: () => productionScenes?.resetDockSizes?.() },
-      { id: 'act:diag', title: 'Exportar Diagnóstico (.txt)', hint: 'Ação · Suporte', kw: 'diagnostico log suporte txt erros', run: () => onAir.exportDiagnosticTxt?.() },
-    ].map((a) => ({ ...a, grupo: 'Ações' }));
+      { id: 'act:cast-ar', cat: 'ar', grupo: 'Cast AR', title: 'Cast AR (Janela separada)', hint: 'Estúdio 3D · tracking planar, gramado e 31 esportes', kw: 'cast ar janela separada tracking realidade aumentada logo 3d gramado placar esportes overlay alpha grafico', run: () => castAr?.open?.(), featured: true },
+      { id: 'act:cast-ar-tab', cat: 'ar', grupo: 'Cast AR', title: 'Abrir aba AR no painel', hint: 'Realidade aumentada · controle rápido lateral', kw: 'aba ar painel lateral realidade aumentada cast ar', run: () => openSideTab('ar'), featured: true },
+      { id: 'act:cast-ar-comp', cat: 'ar', grupo: 'Cast AR', title: 'Adicionar fonte Cast AR (Composto)', hint: 'Fonte ao vivo · vídeo + gráficos AR', kw: 'cast ar adicionar fonte composto video ar pgm', run: () => { castAr?.addOutputSource?.('composite'); castAr?.open?.(); } },
+      { id: 'act:cast-ar-alpha', cat: 'ar', grupo: 'Cast AR', title: 'Adicionar fonte Cast AR (Overlay α)', hint: 'Fonte transparente · apenas gráficos AR', kw: 'cast ar adicionar fonte overlay alpha transparente dsk', run: () => { castAr?.addOutputSource?.('overlay'); castAr?.open?.(); } },
+      { id: 'act:cast-ar-air', cat: 'ar', grupo: 'Cast AR', title: castAr?.isAir?.() ? 'Cast AR · Tirar do ar' : 'Cast AR · Colocar no ar', hint: 'Alternar gráficos AR direto no PGM', kw: 'cast ar no ar ligar desligar ocultar mostrar toggle pgm', run: () => { castAr?.toggleAir?.(); productionScenes?.refreshGfx?.(); } },
+      { id: 'act:add-source', cat: 'fontes', grupo: 'Fontes', title: 'Adicionar Fonte (Câmera, AR, Tela, NDI, Mídia…)', hint: 'Abrir catálogo completo de fontes', kw: 'adicionar fonte nova fonte camera tela midia video imagem browser ndi omt airplay miracast whatsapp castlink ar', run: () => openAddCamera(), featured: true },
+      { id: 'act:add-media', cat: 'fontes', grupo: 'Fontes', title: 'Adicionar Mídia (arquivo ou biblioteca)', hint: 'Vídeos, áudios e imagens locais', kw: 'adicionar midia video audio imagem foto arquivo biblioteca upload', run: () => openMediaAdd() },
+      { id: 'act:add-browser', cat: 'fontes', grupo: 'Fontes', title: 'Adicionar Página Web (Browser)', hint: 'Site, placar ou overlay transparente', kw: 'browser pagina web url site transparente html overlay', run: () => browserSources?.openDialog?.() },
+      { id: 'act:add-ndi', cat: 'fontes', grupo: 'Fontes', title: 'Adicionar Fonte NDI', hint: 'Receber vídeo/áudio NDI pela rede', kw: 'ndi rede fonte entrada camera obs vmix', run: () => { openSideTab('ndi'); renderNdiPanel(); } },
+      ...(S.system.platform === 'win32' || S.system.hw?.soc?.platform === 'win32'
+        ? [{ id: 'act:add-omt', cat: 'fontes', grupo: 'Fontes', title: 'Adicionar Fonte OMT', hint: 'Open Media Transport na rede local', kw: 'omt open media transport rede fonte', run: () => omt?.openModal?.() }]
+        : []),
+      ...(S.system.platform === 'android' ? [] : [
+        { id: 'act:add-airplay', cat: 'fontes', grupo: 'Fontes', title: 'AirPlay (iPhone, iPad, Mac)', hint: 'Espelhamento com áudio sem fio', kw: 'airplay iphone ipad mac espelhar sem fio apple', run: () => wireless?.openAirPlayModal?.() },
+        { id: 'act:add-miracast', cat: 'fontes', grupo: 'Fontes', title: 'Android (Miracast)', hint: 'Espelhar tela e áudio sem app', kw: 'miracast android espelhar tela sem fio', run: () => wireless?.openMiracastModal?.() },
+        { id: 'act:wa-call', cat: 'fontes', grupo: 'Fontes', title: 'Chamadas WhatsApp (fonte)', hint: 'Vídeo e áudio do WhatsApp Web', kw: 'whatsapp chamada video call fonte zap', run: () => whatsappCalls?.open?.() },
+        { id: 'act:pc-audio', cat: 'audio', grupo: 'Áudio', title: 'Capturar Áudio do PC', hint: 'Loopback da saída do computador', kw: 'audio pc loopback captura som sistema computador', run: () => capturePcAudio() },
+      ]),
+      { id: 'act:audio-in', cat: 'audio', grupo: 'Áudio', title: 'Adicionar Entrada de Áudio', hint: 'Microfone, mesa ou interface externa', kw: 'entrada audio microfone placa som mesa interface cabo virtual', run: () => openAudioInputDialog() },
+      { id: 'act:remote-cam', cat: 'fontes', grupo: 'Fontes', title: 'Celular como câmera (QR Code)', hint: 'LAN ou internet via navegador', kw: 'celular camera qr code rede lan smartphone', run: () => showRemoteCam() },
+      { id: 'act:castlink', cat: 'fontes', grupo: 'Fontes', title: 'CastLink CastDeck (app câmera)', hint: 'WebRTC com IFB e câmera UVC', kw: 'castlink app camera webrtc uvc ifb apk celular', run: () => showRemoteCam({ mochi: true }) },
+      { id: 'act:ingest', cat: 'fontes', grupo: 'Fontes', title: 'Entrada RTMP / SRT (Drone / Encoder)', hint: 'Receber stream direto no estúdio', kw: 'ingest rtmp srt drone encoder obs stream entrada', run: () => ingest?.openPanel?.() },
+      { id: 'act:autoframe', cat: 'fontes', grupo: 'Fontes', title: 'Câmeras Automáticas (enquadramento IA)', hint: 'Uma câmera vira vários cortes', kw: 'camera automatica autoframe mevo rosto corte', run: () => autoFrame?.openDialog?.() },
+      { id: 'act:social-connect', cat: 'acoes', grupo: 'Ações', title: 'Conectar chat (YouTube / Twitch / Social Ninja)', hint: 'Redes · comentários ao vivo', kw: 'conectar youtube twitch instagram tiktok facebook social stream ninja ssn comentarios chat', run: () => { openSideTab('social'); setTimeout(() => social?.openConnect?.(), 60); } },
+      { id: 'act:invite', cat: 'acoes', grupo: 'Ações', title: 'Convidar participantes (link / QR)', hint: 'Pessoas · WebRTC P2P', kw: 'convidar convidado link qr co-host', run: () => $('#c-invite')?.click() },
+      { id: 'act:intercom', cat: 'acoes', grupo: 'Ações', title: 'Abrir Intercom / Mini PTT', hint: 'Comunicação da equipe e IFB', kw: 'intercom ptt diretor camera reporter ifb', run: () => $('#c-intercom')?.click() },
+      { id: 'act:pad', cat: 'audio', grupo: 'Áudio', title: 'Abrir Pad de efeitos sonoros', hint: 'Soundboard · vinhetas e MIDI', kw: 'pad soundboard efeitos vinheta audio midi', run: () => { music?.setViewMode?.('pad'); openSideTab('music'); } },
+      { id: 'act:cameras', cat: 'fontes', grupo: 'Fontes', title: 'Gerenciar Câmeras', hint: 'Zoom, foco, exposição e UVC', kw: 'camera zoom exposicao lanterna uvc gerenciar', run: () => cameras?.open?.() },
+      { id: 'act:ptz', cat: 'fontes', grupo: 'Fontes', title: 'Controle PTZ (VISCA)', hint: 'Joystick, presets e zoom IP', kw: 'ptz visca tcp ip joystick preset camera', run: () => $('#btn-ptz')?.click() },
+      { id: 'act:switcher', cat: 'acoes', grupo: 'Ações', title: S.switcher ? 'Voltar para o Modo Estúdio' : 'Abrir Mesa de Corte (PRÉVIA / PGM)', hint: 'Cenas · corte, AUTO e T-bar', kw: 'mesa corte switcher previa pgm cenas', run: () => switcher?.setMode(!S.switcher), featured: true },
+      { id: 'act:vertical', cat: 'acoes', grupo: 'Ações', title: S.brand?.vOn ? 'Fechar saída Vertical 9:16' : 'Ativar saída Vertical 9:16', hint: 'Live simultânea horizontal + vertical', kw: 'vertical 9 16 reels shorts tiktok simultaneo', run: () => $('#btn-vertical')?.click() },
+      { id: 'act:multirec', cat: 'acoes', grupo: 'Ações', title: 'Multi-Rec (gravação ISO)', hint: 'Gravar câmeras separadamente', kw: 'multirec iso gravacao separada cameras', run: () => $('#btn-multirec')?.click() },
+      { id: 'act:projector', cat: 'acoes', grupo: 'Ações', title: 'Projetor (saída HDMI / TV)', hint: 'Programa limpo em outra tela', kw: 'projetor hdmi tv monitor segunda tela shift p', run: () => $('#btn-projector')?.click() },
+      { id: 'act:safe', cat: 'acoes', grupo: 'Ações', title: safeOn ? 'Desativar Cena Segura' : 'Ativar Cena Segura', hint: 'Emergência · cobre vídeo e muta PGM', kw: 'cena segura emergencia mudo cartela', run: () => setSafeMode(!safeOn) },
+      { id: 'act:ready', cat: 'acoes', grupo: 'Ações', title: 'Checar Prontidão para o ar', hint: 'Diagnóstico rápido antes da live', kw: 'pronto prontidao diagnostico checagem', run: () => openReadiness() },
+      { id: 'act:live', cat: 'acoes', grupo: 'Ações', title: S.streaming ? 'Encerrar transmissão ao vivo' : 'Transmitir ao vivo', hint: 'Live · destinos RTMP/SRT', kw: 'transmitir live rtmp stream entrar ao vivo ir ao ar', run: () => $('#btn-live')?.click() },
+      { id: 'act:rec', cat: 'acoes', grupo: 'Ações', title: S.recording ? 'Parar gravação MP4' : 'Gravar localmente (MP4)', hint: 'Gravação independente da live', kw: 'gravar gravacao mp4 disco', run: () => $('#btn-record')?.click() },
+      { id: 'act:replay', cat: 'acoes', grupo: 'Ações', title: 'Abrir Replay & VAR', hint: 'Console · slow motion e lances', kw: 'replay var clipe console shift r slow motion', run: () => $('#btn-replay')?.click(), featured: true },
+      { id: 'act:remote', cat: 'acoes', grupo: 'Ações', title: 'Controle remoto no celular', hint: 'QR Code · operar pela rede', kw: 'remoto celular qr telefone controle', run: () => $('#btn-remote')?.click() },
+      { id: 'act:clear', cat: 'acoes', grupo: 'Ações', title: 'Limpar tela (tirar tudo do ar)', hint: 'Palco · remove overlays e mídia', kw: 'limpar tela tirar tudo ar limpar programa', run: () => $('#deck-clear')?.click() },
+      { id: 'act:midi', cat: 'audio', grupo: 'Áudio', title: 'Controle MIDI (mapear pads/botões/faders)', hint: 'Controlador USB · learn e auto-fill', kw: 'midi controlador usb aprender learn pad knob fader', run: () => midiCtrl?.open?.() },
+      { id: 'act:hotkeys', cat: 'atalhos', grupo: 'Atalhos', title: 'Editar atalhos de teclado', hint: 'Personalizar teclas (OBS/vMix)', kw: 'atalhos teclas personalizar obs vmix hotkey', run: () => openHotkeyEditor() },
+      { id: 'act:shortcuts', cat: 'atalhos', grupo: 'Atalhos', title: 'Ver atalhos de teclado (?)', hint: 'Referência completa', kw: 'atalhos teclado ajuda guia', run: () => openShortcuts() },
+      { id: 'act:tour', cat: 'acoes', grupo: 'Ações', title: 'Abrir guia / tutorial do estúdio', hint: 'Tour rápido pela interface', kw: 'guia tutorial tour ajuda manual', run: () => $('#btn-tour-help')?.click() },
+      { id: 'act:macros', cat: 'acoes', grupo: 'Ações', title: 'Macros & Sequências de 1 clique', hint: 'Automação de abertura/intervalo', kw: 'macro sequencia automacao abertura intervalo', run: () => macrosMod?.openManager?.() },
+      { id: 'act:templates', cat: 'acoes', grupo: 'Ações', title: 'Templates de Estúdio (Podcast, Jornal, Igreja, Game)', hint: 'Estrutura pronta de cenas e marca', kw: 'template modelo pronto podcast jornal igreja game esporte', run: () => openTemplatesModal({ S, $, esc, toast, modal, confirmDialog, saveStudio, onApplied: () => { productionScenes?.render?.(); }, openVertical: () => { if (!S.brand?.vOn) $('#btn-vertical')?.click(); } }) },
+      { id: 'act:prompter', cat: 'acoes', grupo: 'Ações', title: 'Abrir Teleprompter / Pauta', hint: 'Roteiro para o apresentador', kw: 'teleprompter pauta roteiro texto apresentador', run: () => prompterMod?.open?.() },
+      { id: 'act:stinger', cat: 'cenas', grupo: 'Cenas', title: 'Configurar Stinger de transição', hint: 'Vinheta WebM/MOV alpha na troca', kw: 'stinger vinheta transicao webm mov alpha gif png', run: () => stingerMod?.openModal?.() },
+      { id: 'act:reset-dock', cat: 'cenas', grupo: 'Cenas', title: 'Resetar tamanho dos painéis', hint: 'Restaurar Cenas / Fontes / GC / Mixer', kw: 'resetar restaurar tamanho paineis dock cenas fontes mixer', run: () => productionScenes?.resetDockSizes?.() },
+      { id: 'act:diag', cat: 'acoes', grupo: 'Ações', title: 'Exportar Diagnóstico (.txt)', hint: 'Suporte · logs e status do sistema', kw: 'diagnostico log suporte txt erros', run: () => onAir.exportDiagnosticTxt?.() },
+    ];
 
     const cmdPaineis = TAB_GROUPS.flatMap((g) => g.tabs.map(([id, label, _icon, hint]) => ({
       id: 'tab:' + id,
-      title: label,
+      cat: id === 'ar' ? 'ar' : 'paineis',
+      grupo: 'Painéis',
+      title: id === 'ar' ? 'Aba AR (Realidade Aumentada)' : label,
       hint: `${g.label} · ${hint}`,
       kw: `${label} ${g.label} ${CMD_TAB_KEYWORDS[id] || ''}`,
       run: () => openSideTab(id),
-      grupo: 'Painéis',
     })));
 
-    const CMD_CAT_LABEL = { pgm: 'PGM / Mesa', audio: 'Áudio / Mixer', cenas: 'Cenas', fontes: 'Fontes', transform: 'Transformação', layouts: 'Layouts', gcs: 'GCs', playout: 'Playout', paineis: 'Painéis', acoes: 'Ações', midi: 'MIDI' };
-    const seenCmd = new Set([...cmdAcoes, ...cmdPaineis].map((x) => x.title.toLowerCase()));
+    const KIND_SEARCH_LBL = { camera: 'Câmera', screen: 'Tela', media: 'Mídia', image: 'Imagem', uvc: 'USB', browser: 'Web', ar: 'Cast AR' };
+    const cmdFontesAtivas = [...S.sources.values()]
+      .filter((s) => !isBackgroundVideo(s.id))
+      .map((s) => {
+        const kLbl = s.ingest ? (s.ingestKind === 'omt' ? 'OMT' : s.ingestNdi ? 'NDI' : 'RTMP/SRT') : (KIND_SEARCH_LBL[s.kind] || 'Fonte');
+        const on = S.stage.includes(s.id);
+        return {
+          id: 'src:' + s.id,
+          cat: s.kind === 'ar' ? 'ar' : 'fontes',
+          grupo: 'Fontes ativas',
+          title: s.label || s.id,
+          hint: s.kind === 'ar' ? `${kLbl} · Enter abre janela Cast AR` : `${kLbl} · ${on ? 'No palco (Enter tira)' : 'Enter coloca no palco'}`,
+          kw: `fonte ativa ${kLbl} ${s.label || ''} ${s.id} ${s.kind === 'ar' ? 'cast ar tracking' : ''}`,
+          run: () => {
+            if (s.kind === 'ar') castAr?.open?.();
+            else if (S.switcher) switcher?.setPreview?.(s.id);
+            else toggleStage(s.id);
+          },
+        };
+      });
+
+    const CMD_CAT_LABEL = { pgm: 'PGM / Mesa', audio: 'Áudio', cenas: 'Cenas', fontes: 'Fontes', transform: 'Transformação', layouts: 'Layouts', gcs: 'GCs', playout: 'Playout', paineis: 'Painéis', acoes: 'Ações', midi: 'MIDI' };
+    const seenCmd = new Set([...cmdAcoes, ...cmdPaineis, ...cmdFontesAtivas].map((x) => cmdNorm(x.title)));
+    const skipScIds = new Set(['ar.open', 'ar.tab', 'ar.air', 'ar.src.comp', 'ar.src.alpha']);
     const cmdAtalhos = shortcutActions()
-      .filter((a) => !a.disabled && !a.continuous && a.cat !== 'paineis' && !seenCmd.has(String(a.label || '').toLowerCase()))
+      .filter((a) => !a.disabled && !a.continuous && a.cat !== 'paineis' && !skipScIds.has(a.id) && !seenCmd.has(cmdNorm(a.label)))
       .map((a) => ({
         id: 'sc:' + a.id,
+        cat: a.cat === 'audio' ? 'audio' : a.cat === 'cenas' ? 'cenas' : a.cat === 'gcs' ? (a.id.startsWith('ar.') ? 'ar' : 'gcs') : a.cat === 'fontes' ? 'fontes' : 'atalhos',
+        grupo: CMD_CAT_LABEL[a.cat] || 'Atalhos',
         title: a.label,
         hint: a.hint || CMD_CAT_LABEL[a.cat] || a.cat,
         kbd: hotkeyPretty(actionKey(a)) || '',
         kw: `${a.label} ${a.hint || ''} ${a.aliases || ''} ${CMD_CAT_LABEL[a.cat] || ''} ${a.id}`,
         run: () => runShortcut(a.id),
-        grupo: CMD_CAT_LABEL[a.cat] || 'Ações',
       }));
     const cmdCenas = (productionScenes?.list?.() || S.brand.scenes || []).map((sc) => ({
       id: 'psc:' + sc.id,
+      cat: 'cenas',
+      grupo: 'Cenas',
       title: sc.name,
-      hint: 'Cena · Enter coloca no ar',
+      hint: 'Cena · Enter ativa no estúdio',
       kw: 'cena ' + sc.name,
       run: () => productionScenes?.activateById ? productionScenes.activateById(sc.id, { cut: false }) : null,
-      grupo: 'Cenas',
     }));
     const cmdGcs = (S.banners || []).map((bn) => ({
       id: 'gc:' + bn.id,
+      cat: 'gcs',
+      grupo: 'GCs',
       title: bn.title,
       hint: (S.activeBanner === bn.id ? 'NO AR · ' : '') + (bn.subtitle || 'GC / Banner'),
       kw: 'gc banner ' + bn.title + ' ' + (bn.subtitle || ''),
@@ -2782,75 +2936,129 @@ async function buildStudio() {
         if (S.activeBanner === bn.id) toggleBanner(bn.id);
         else { if (S.activeBanner) toggleBanner(S.activeBanner); toggleBanner(bn.id); }
       },
-      grupo: 'GCs',
     }));
     const cmdMacros = (macrosMod?.list?.() || []).map((mac) => ({
       id: 'mac:' + mac.id,
+      cat: 'acoes',
+      grupo: 'Macros',
       title: mac.name,
       hint: 'Macro · ' + (mac.steps?.length || 0) + ' passos',
       kw: 'macro sequencia ' + mac.name,
       run: () => macrosMod?.run?.(mac.id),
-      grupo: 'Macros',
     }));
-    const cmdItens = [...cmdAcoes, ...cmdMacros, ...cmdCenas, ...cmdGcs, ...cmdPaineis, ...cmdAtalhos];
+    const cmdItens = [...cmdAcoes, ...cmdFontesAtivas, ...cmdMacros, ...cmdCenas, ...cmdGcs, ...cmdPaineis, ...cmdAtalhos];
     const cmdPorId = new Map(cmdItens.map((it) => [it.id, it]));
-    const cmdRecentes = cmdMru().map((id) => cmdPorId.get(id)).filter(Boolean).slice(0, 6);
+    const mruList = cmdMru();
+    const mruSet = new Set(mruList);
+    const cmdRecentes = mruList.map((id) => cmdPorId.get(id)).filter(Boolean).slice(0, 6);
+    const cmdDestaques = cmdAcoes.filter((it) => it.featured);
+    const suggestions = ['Cast AR', 'Fontes', 'Replay', 'Playout', 'MIDI', 'NDI', 'YouTube', 'Áudio'];
 
     modal(`<div class="cmd-palette">
       <div class="cmd-head">
-        <span aria-hidden="true">🔍</span>
-        <input class="input cmd-input" id="cmd-input" placeholder="Buscar cena, fonte, transformação, MIDI, painel ou ação…" autocomplete="off">
+        <span class="cmd-ico" aria-hidden="true">${ICO_SEARCH}</span>
+        <input class="input cmd-input" id="cmd-input" placeholder="Buscar Cast AR, fonte, cena, GC, painel, MIDI ou ação…" autocomplete="off">
+        <button type="button" class="cmd-clear" id="cmd-clear" title="Limpar busca" aria-label="Limpar busca" hidden>✕</button>
         <kbd>Esc</kbd>
       </div>
+      <div class="cmd-filters" id="cmd-filters" role="tablist" aria-label="Filtrar resultados"></div>
       <div class="cmd-list" id="cmd-list" role="listbox"></div>
       <div class="cmd-footer" id="cmd-footer"></div>
     </div>`, {
       onMount(m, close) {
         const inp = $('#cmd-input', m);
+        const clr = $('#cmd-clear', m);
+        const filtersEl = $('#cmd-filters', m);
         const listEl = $('#cmd-list', m);
         const footEl = $('#cmd-footer', m);
         let ranked = [];
         let selIdx = 0;
+        let activeCat = 'all';
 
         const runItem = (it) => {
           cmdTocar(it.id);
           close();
           it.run?.();
         };
+        const matchesCat = (it) => activeCat === 'all' || it.cat === activeCat;
+
+        const paintFilters = (baseList) => {
+          const counts = new Map();
+          for (const it of baseList) counts.set(it.cat, (counts.get(it.cat) || 0) + 1);
+          filtersEl.innerHTML = CMD_CATS.map((c) => {
+            const n = c.id === 'all' ? baseList.length : (counts.get(c.id) || 0);
+            if (c.id !== 'all' && !n && activeCat !== c.id) return '';
+            return `<button type="button" class="cmd-chip ${activeCat === c.id ? 'active' : ''}" data-cmd-cat="${c.id}" role="tab" aria-selected="${activeCat === c.id}">${esc(c.label)} <b>${n}</b></button>`;
+          }).join('');
+          $$('[data-cmd-cat]', filtersEl).forEach((b) => {
+            b.onclick = () => {
+              activeCat = b.dataset.cmdCat;
+              selIdx = 0;
+              paint();
+              inp.focus();
+            };
+          });
+        };
 
         const paint = () => {
-          const q = cmdNorm(inp.value).trim();
+          const raw = inp.value;
+          clr.hidden = !raw;
+          const q = cmdNorm(raw).trim();
           const terms = q ? q.split(/\s+/).filter(Boolean) : [];
           if (terms.length) {
-            ranked = cmdItens
-              .map((it) => ({ it, pts: cmdRank(it, terms), grupo: null }))
+            const matchedAll = cmdItens
+              .map((it) => {
+                let pts = cmdRank(it, terms);
+                if (pts >= 0 && mruSet.has(it.id)) pts += 12;
+                if (pts >= 0 && it.featured) pts += 8;
+                return { it, pts, grupo: it.grupo };
+              })
               .filter((x) => x.pts >= 0)
               .sort((a, b) => b.pts - a.pts || a.it.title.length - b.it.title.length);
+            paintFilters(matchedAll.map((x) => x.it));
+            ranked = matchedAll.filter((x) => matchesCat(x.it));
           } else {
-            ranked = [
-              ...cmdRecentes.map((it) => ({ it, pts: 0, grupo: 'Recentes' })),
-              ...cmdAcoes.map((it) => ({ it, pts: 0, grupo: 'Ações' })),
-              ...cmdPaineis.map((it) => ({ it, pts: 0, grupo: 'Painéis' })),
-            ];
+            paintFilters(cmdItens);
+            if (activeCat === 'all') {
+              ranked = [
+                ...cmdRecentes.map((it) => ({ it, pts: 0, grupo: 'Recentes' })),
+                ...cmdDestaques.map((it) => ({ it, pts: 0, grupo: 'Em destaque' })),
+                ...cmdFontesAtivas.slice(0, 6).map((it) => ({ it, pts: 0, grupo: 'Fontes ativas' })),
+                ...cmdAcoes.filter((it) => !it.featured).slice(0, 12).map((it) => ({ it, pts: 0, grupo: 'Ações rápidas' })),
+                ...cmdPaineis.map((it) => ({ it, pts: 0, grupo: 'Painéis' })),
+              ];
+            } else {
+              ranked = cmdItens
+                .filter((it) => matchesCat(it))
+                .map((it) => ({ it, pts: 0, grupo: it.grupo }));
+            }
           }
           if (!ranked.length) {
-            listEl.innerHTML = `<div class="empty" style="padding:20px 12px">Nenhum painel ou ação encontrado para “${esc(inp.value)}”. Tente outro termo (ex.: youtube, gc, pad).</div>`;
-            footEl.textContent = '↑↓ navegar · Enter abrir · Esc fechar';
+            listEl.innerHTML = `<div class="cmd-empty">
+              <div>Nenhum resultado para “${esc(raw)}”. Experimente uma sugestão:</div>
+              <div class="cmd-suggest">${suggestions.map((sg) => `<button type="button" data-cmd-sug="${esc(sg)}">${esc(sg)}</button>`).join('')}</div>
+            </div>`;
+            $$('[data-cmd-sug]', listEl).forEach((b) => {
+              b.onclick = () => { activeCat = 'all'; inp.value = b.dataset.cmdSug; selIdx = 0; paint(); inp.focus(); };
+            });
+            footEl.innerHTML = '<span>↑↓ navegar · Enter abrir · Esc fechar</span><span>0 itens</span>';
             return;
           }
           if (selIdx >= ranked.length) selIdx = 0;
           let html = '';
           let lastG = null;
+          const showGroups = !terms.length;
           ranked.forEach(({ it, grupo }, idx) => {
-            if (grupo && grupo !== lastG) {
+            if (showGroups && grupo && grupo !== lastG) {
               html += `<div class="cmd-group" role="presentation">${esc(grupo)}</div>`;
               lastG = grupo;
             }
             const title = terms.length ? cmdHl(it.title, terms) : esc(it.title);
             const hint = terms.length ? cmdHl(it.hint, terms) : esc(it.hint);
-            html += `<button type="button" class="cmd-item ${idx === selIdx ? 'sel' : ''}" data-cmd-idx="${idx}" role="option" aria-selected="${idx === selIdx}">
-              <strong>${title}${it.kbd ? ` <kbd style="margin-left:6px;font-size:10px;opacity:.75">${esc(it.kbd)}</kbd>` : ''}</strong>
-              <span>${hint}</span>
+            html += `<button type="button" class="cmd-item ${idx === selIdx ? 'sel' : ''}" data-cat="${esc(it.cat || '')}" data-cmd-idx="${idx}" role="option" aria-selected="${idx === selIdx}">
+              <i class="cmd-dot" aria-hidden="true"></i>
+              <div class="cmd-item-body"><strong>${title}</strong><small>${hint}</small></div>
+              <div class="cmd-item-meta">${terms.length && grupo ? `<span class="cmd-tag">${esc(grupo)}</span>` : ''}${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}</div>
             </button>`;
           });
           listEl.innerHTML = html;
@@ -2861,6 +3069,7 @@ async function buildStudio() {
           listEl.querySelector('.cmd-item.sel')?.scrollIntoView({ block: 'nearest' });
         };
 
+        clr.onclick = () => { inp.value = ''; selIdx = 0; paint(); inp.focus(); };
         inp.oninput = () => { selIdx = 0; paint(); };
         inp.onkeydown = (e) => {
           if (e.key === 'ArrowDown') {
@@ -4194,6 +4403,7 @@ function removeSource(id) {
   }
   for (const [did, ds] of [...S.sources]) if (ds.derivedFrom === id) removeSource(did);
   browserSources?.stop?.(id, { remove: false });
+  if (String(id).startsWith('ar:')) castAr?.onSourceRemoved?.(id);
   try { lp?.forget(id); } catch { }
   if (s.kind === 'uvc') {
     stopUvcVideo(s);
@@ -4875,6 +5085,7 @@ const BS_GROUPS = [
   { key: 'screen', label: 'Telas', ico: '▣' },
   { key: 'media', label: 'Mídias', ico: '▶' },
   { key: 'browser', label: 'Browser', ico: '⌘' },
+  { key: 'ar', label: 'Cast AR', ico: '◈' },
   { key: 'image', label: 'Imagens', ico: '▧' },
   { key: 'other', label: 'Outros', ico: '•' },
 ];
@@ -4885,6 +5096,7 @@ function bsGroupOf(s) {
   if (s.kind === 'screen') return 'screen';
   if (s.kind === 'media') return 'media';
   if (s.kind === 'browser') return 'browser';
+  if (s.kind === 'ar') return 'ar';
   if (s.kind === 'image') return 'image';
   return 'other';
 }
@@ -5173,6 +5385,8 @@ function renderTiles() {
     el.classList.toggle('pgm', air);
     el.classList.toggle('pvw', pvw && !air);
     el.classList.toggle('solo', solo);
+    el.dataset.kind = s.kind === 'camera' && s.ingest ? 'ingest' : (s.kind === 'camera' && s.ownerId !== 'host' ? 'guest' : s.kind);
+    el.querySelector('.tv')?.classList.toggle('is-alpha', !!s.transparent);
     const posEl = el.querySelector('.stage-pos');
     if (posEl) {
       posEl.hidden = stageIdx < 0;
@@ -5194,9 +5408,9 @@ function renderTiles() {
       nmEl.innerHTML = `${esc(s.label || '')} <kbd class="src-key" title="Atalho da câmera automática">${esc(s.autoKey)}</kbd>`;
     }
     el.title = s.autoFrame ? `${s.label || ''}${s.autoKey ? ' · atalho ' + s.autoKey : ''}` : (s.label || '');
-    const badge = { camera: s.ingest ? (s.ingestKind === 'omt' ? 'OMT' : s.ingestNdi ? 'NDI' : (s.ingestLive ? 'Drone/RTMP' : 'Sem sinal')) : s.autoFrame ? 'AUTO' + (s.autoKey ? ' ' + s.autoKey : '') : s.extraCam ? 'Câmera' : s.remoteCam ? 'Câmera remota' : s.ownerId === 'host' ? 'Você' : S.guests.get(s.ownerId)?.cohost ? 'Co-host' : 'Convidado', screen: 'Tela', media: 'Mídia', image: 'Imagem', uvc: 'USB', browser: 'Web' }[s.kind];
+    const badge = { camera: s.ingest ? (s.ingestKind === 'omt' ? 'OMT' : s.ingestNdi ? 'NDI' : (s.ingestLive ? 'Drone/RTMP' : 'Sem sinal')) : s.autoFrame ? 'AUTO' + (s.autoKey ? ' ' + s.autoKey : '') : s.extraCam ? 'Câmera' : s.remoteCam ? 'Câmera remota' : s.ownerId === 'host' ? 'Você' : S.guests.get(s.ownerId)?.cohost ? 'Co-host' : 'Convidado', screen: 'Tela', media: 'Mídia', image: 'Imagem', uvc: 'USB', browser: 'Web', ar: s.transparent ? 'AR α' : 'Cast AR' }[s.kind] || 'Fonte';
     const b = el.querySelector('.badge');
-    b.textContent = air ? 'NO AR' : pvw ? 'PRÉVIA' : on ? 'NO PALCO' : badge;
+    b.innerHTML = `<i class="b-dot" aria-hidden="true"></i><span>${esc(air ? 'NO AR' : pvw ? 'PRÉVIA' : on ? 'NO PALCO' : badge)}</span>`;
     b.className = 'pill badge' + (air ? ' live' : pvw ? ' pvw' : on ? ' live' : '');
     const q = s.kind === 'camera' && s.ownerId !== 'host' ? S.guests.get(s.ownerId)?.quality : null;
     el.querySelector('.icons').innerHTML =
@@ -5251,6 +5465,12 @@ function renderTiles() {
     if (isBrowser) {
       add(icons.display, 'Interagir com a página (clicar, digitar, navegar)', () => browserSources?.openInteract(s.id));
       add(icons.trash, 'Excluir Browser', () => removeSource(s.id), 'danger');
+    }
+    if (s.kind === 'ar') {
+      const arOn = !!castAr?.isAir?.();
+      add(ICO_AR, 'Abrir janela separada do Cast AR', () => castAr?.open?.(), 'primary');
+      add(arOn ? icons.stop : icons.play, arOn ? 'Tirar gráficos AR do ar' : 'Colocar gráficos AR no ar', () => castAr?.toggleAir?.(), arOn ? 'primary' : '');
+      add(icons.trash, 'Remover fonte Cast AR', () => removeSource(s.id), 'danger');
     }
     if (s.ingest) {
       if (s.ingestKind === 'omt') {
@@ -5464,6 +5684,14 @@ function renderTiles() {
     mochiTile.onclick = () => showRemoteCam({ mochi: true });
   }
   box.append(mochiTile);
+  // Cast AR: acesso direto no deck de fontes para janela separada de AR/tracking.
+  let arTile = $('#add-ar-tile');
+  if (!arTile) {
+    arTile = h(`<button class="add-tile add-ar" id="add-ar-tile" title="Cast AR: abrir janela separada de realidade aumentada, tracking planar e 31 esportes"><span class="add-ico">${ICO_AR}</span><span>Cast AR</span></button>`);
+    arTile.onclick = () => castAr?.open?.();
+  }
+  arTile.classList.toggle('is-air', !!castAr?.isAir?.());
+  box.append(arTile);
   // "＋ Câmera" sempre no fim dos bastidores
   let addTile = $('#add-cam-tile');
   if (!addTile) {
@@ -5517,15 +5745,16 @@ function uiTick() {
       if (cv === undefined || (cv && !cv.isConnected)) { cv = el.querySelector('canvas'); tileCanvasCache.set(el, cv); }
       if (cv) {
         const ctx = cv.getContext('2d');
-        const v = s.el;
+        const v = (s.kind === 'ar' || s.kind === 'browser') && s.transparent && s.canvasEl instanceof HTMLCanvasElement ? s.canvasEl : s.el;
         const isImg = v instanceof HTMLImageElement;
-        const vw = isImg ? v.naturalWidth : v.videoWidth;
-        const vh = isImg ? v.naturalHeight : v.videoHeight;
-        if (!s.camOff && vw && (isImg || v.readyState >= 2)) {
+        const isCanvas = v instanceof HTMLCanvasElement;
+        const vw = isImg ? v.naturalWidth : (isCanvas ? v.width : v.videoWidth);
+        const vh = isImg ? v.naturalHeight : (isCanvas ? v.height : v.videoHeight);
+        if (!s.camOff && vw && (isImg || isCanvas || v.readyState >= 2)) {
           const contain = s.kind !== 'camera' || isPortraitVideo(vw, vh);
-          ctx.fillStyle = '#000';
-          ctx.fillRect(0, 0, 320, 180);
-          const fx = !contain && !isImg ? vfx?.frame(id, v) : null;
+          if (s.transparent) ctx.clearRect(0, 0, 320, 180);
+          else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 320, 180); }
+          const fx = !contain && !isImg && !isCanvas ? vfx?.frame(id, v) : null;
           if (s.adjust) {
             const srcEl = fx?.img || v;
             const sw = fx?.w || vw;
@@ -9378,7 +9607,7 @@ function tabOpen(t) {
   return S.tab === t || !!floatWins?.has(t);
 }
 function renderTabContent(tab) {
-  ({ replay: renderReplayPanel, journal: () => journal.render(), sports: () => sports.render(), widgets: () => widgets.render(), raffle: () => raffle.render($('#panel-raffle')), messages: () => messages.render(), whatsapp: () => whatsapp?.renderPanel(), brand: renderBrandPanel, pip: renderPipPanel, banners: renderBannersPanel, chat: renderChatPanel, social: () => social.render($('#panel-social')), media: renderMediaPanel, playout: renderPlayoutPanel, audio: renderAudioPanel, music: renderMusicPanel, captions: () => captions?.render(), models: () => captions?.renderModels($('#panel-models')), director: () => (autoVoice?.mountPanel(), autoVoice?.paint(), remote?.mountPanel()), scenes: () => productionScenes?.render(), output: renderOutputPanel, display: renderDisplayPanel, devices: renderDevicesPanel, plugins: () => plugins?.render(), outputs: () => outputs.open(), receiver: () => receivers?.open(), ndi: renderNdiPanel, multirec: () => multiRec?.render?.(), intercom: renderIntercomPanel })[tab]?.();
+  ({ replay: renderReplayPanel, journal: () => journal.render(), sports: () => sports.render(), ar: () => castArPanel?.render(), widgets: () => widgets.render(), raffle: () => raffle.render($('#panel-raffle')), messages: () => messages.render(), whatsapp: () => whatsapp?.renderPanel(), brand: renderBrandPanel, pip: renderPipPanel, banners: renderBannersPanel, chat: renderChatPanel, social: () => social.render($('#panel-social')), media: renderMediaPanel, playout: renderPlayoutPanel, audio: renderAudioPanel, music: renderMusicPanel, captions: () => captions?.render(), models: () => captions?.renderModels($('#panel-models')), director: () => (autoVoice?.mountPanel(), autoVoice?.paint(), remote?.mountPanel()), scenes: () => productionScenes?.render(), output: renderOutputPanel, display: renderDisplayPanel, devices: renderDevicesPanel, plugins: () => plugins?.render(), outputs: () => outputs.open(), receiver: () => receivers?.open(), ndi: renderNdiPanel, multirec: () => multiRec?.render?.(), intercom: renderIntercomPanel })[tab]?.();
 }
 
 // marca nas abas da lateral quais estão destacadas e cuida do botão ⧉
@@ -10420,6 +10649,8 @@ let journal = null;
 let widgets = null;
 let messages = null;
 let sports = null;
+let castAr = null;
+let castArPanel = null;
 let rotateTimer = null;
 
 function bannerFields(b = {}) {
@@ -10589,7 +10820,7 @@ function renderBannersPanel() {
   p.innerHTML = `
     <div class="gf-hub">
       <div class="gf-air-box">
-        <div class="gf-pane-head"><b>No ar agora</b><div class="row" style="gap:4px"><button type="button" class="btn ghost sm" id="gf-import-gt" title="Importar um título .gtzip do vMix">＋ Título GT</button><button type="button" class="btn ghost sm" id="gf-air-clear">Limpar tudo</button></div></div>
+        <div class="gf-pane-head"><b>No ar agora</b><div class="row" style="gap:4px"><button type="button" class="btn ghost sm" id="gf-open-ar" title="Abrir Cast AR em janela separada">Cast AR</button><button type="button" class="btn ghost sm" id="gf-import-gt" title="Importar um título .gtzip do vMix">＋ Título GT</button><button type="button" class="btn ghost sm" id="gf-air-clear">Limpar tudo</button></div></div>
         <div id="gf-air-list"></div>
       </div>
 
@@ -10701,6 +10932,7 @@ function renderBannersPanel() {
 
   renderGcAirList();
   $('#bn-quick-new', p)?.addEventListener('click', () => gcQuick());
+  $('#gf-open-ar', p)?.addEventListener('click', () => castAr?.open?.());
   $('#gf-import-gt', p)?.addEventListener('click', () => gcDesigner?.importGt?.());
   $('#gf-air-list', p)?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-air-off]');
@@ -14043,90 +14275,167 @@ async function openAddCamera() {
     const selSc = productionScenes?.selectedScene?.();
     if (selSc?.id) pendingAddScene = { sceneId: selSc.id, at: Date.now() };
   }
+  const isWin = S.system.platform === 'win32' || S.system.hw?.soc?.platform === 'win32';
+  const isAndroid = S.system.platform === 'android';
   const pick = await modal(
-    `<div class="addcam-head"><div><h3>Fontes</h3><p class="sub">Adicione o que entra no estúdio. Você pode combinar câmeras, telas, áudio e mídia.</p></div></div>
-    <div class="addcam-groups">
-      <section class="addcam-group">
-        <div class="addcam-group-hd"><b>Arquivos</b><span>Mídia local</span></div>
-        <button class="addcam-opt addcam-media" data-pick="media"><span class="addcam-ico">${icons.film}</span><span class="addcam-info"><strong>Adicionar mídia</strong><small>Do computador ou da biblioteca (baixados e gravações).</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>
-      </section>
-      <section class="addcam-group">
-        <div class="addcam-group-hd"><b>Áudio</b><span>Entradas e áudio do PC</span></div>
-        <div class="addcam-grid">
-          <button class="addcam-opt" data-pick="audio-in"><span class="addcam-ico">${icons.mic}</span><span class="addcam-info"><strong>Entrada de áudio</strong><small>Microfone, placa de som, mesa externa ou cabo virtual.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>
-          ${S.system.platform === 'android' ? '' : `<button class="addcam-opt" data-pick="pc-audio"><span class="addcam-ico">${icons.volume}</span><span class="addcam-info"><strong>Áudio do PC</strong><small>Captura a saída do computador (loopback).</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>`}
+    `<div class="addcam-shell">
+      <div class="addcam-head">
+        <div>
+          <h3>Fontes</h3>
+          <p class="sub">Adicione câmeras, Cast AR, telas, áudio, mídia ou entradas de rede ao estúdio.</p>
         </div>
-      </section>
-      <section class="addcam-group">
-        <div class="addcam-group-hd"><b>Câmeras e pessoas</b><span>Imagem ao vivo</span></div>
-        <div class="addcam-grid">
-          <button class="addcam-opt" data-pick="remote"><span class="addcam-ico">${icons.remote}</span><span class="addcam-info"><strong>Celular como câmera</strong><small>QR Code no celular; mesma rede ou internet.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>
-          ${S.system.platform === 'android' ? '' : `<button class="addcam-opt" data-pick="usb"><span class="addcam-ico">${icons.usbCam}</span><span class="addcam-info"><strong>Câmera deste PC</strong><small>Webcam, placa de captura ou câmera virtual.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>`}
-          ${S.system.platform === 'android' ? `<button class="addcam-opt addcam-wide" data-pick="uvc"><span class="addcam-ico">${icons.usbCam}</span><span class="addcam-info"><strong>Câmera USB</strong><small>Webcam ou placa UVC conectada por OTG.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>` : ''}
-          <button class="addcam-opt" data-pick="mochi"><span class="addcam-ico">${icons.remote}</span><span class="addcam-info"><strong>CastLink CastDeck</strong><small>App de câmera por WebRTC, inclusive pela internet.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>
-          <button class="addcam-opt" data-pick="wa-call"><span class="addcam-ico">📞</span><span class="addcam-info"><strong>Chamadas WhatsApp</strong><small>Vídeo e áudio da chamada do WhatsApp Web como fonte separada.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>
-          <button class="addcam-opt addcam-wide" data-pick="ingest"><span class="addcam-ico">${icons.drone}</span><span class="addcam-info"><strong>Entrada RTMP/SRT</strong><small>Recebe drone, câmera, encoder ou app na mesma rede.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>
-          <button class="addcam-opt addcam-wide" data-pick="autoframe"><span class="addcam-ico">${icons.copy}</span><span class="addcam-info"><strong>Câmeras Automáticas</strong><small>Uma câmera vira várias e enquadra cada pessoa sozinha (estilo Mevo).</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>
+        <span class="addcam-count" id="addcam-count"></span>
+      </div>
+
+      <div class="addcam-toolbar">
+        <div class="addcam-search-wrap">
+          <span class="addcam-search-ico" aria-hidden="true">${ICO_SEARCH}</span>
+          <input type="text" class="input addcam-search" id="addcam-search" placeholder="Buscar fonte — ex.: cast ar, câmera, celular, tela, NDI, WhatsApp…" autocomplete="off">
+          <button type="button" class="addcam-search-clear" id="addcam-clear" title="Limpar filtro" aria-label="Limpar filtro" hidden>✕</button>
         </div>
-      </section>
-      <section class="addcam-group">
-        <div class="addcam-group-hd"><b>Outras fontes</b><span>Conteúdo externo</span></div>
-        <div class="addcam-grid">
-          ${CAN_SHARE_SCREEN ? `<button class="addcam-opt" data-pick="screen"><span class="addcam-ico">${icons.screen}</span><span class="addcam-info"><strong>Compartilhar tela</strong><small>Tela inteira, janela ou aba do navegador.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>` : ''}
-          ${S.system.platform === 'android' ? '' : `<button class="addcam-opt" data-pick="browser"><span class="addcam-ico">${icons.display}</span><span class="addcam-info"><strong>Página web</strong><small>Painel, placar, YouTube ou dashboard como fonte.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>`}
-          <button class="addcam-opt addcam-ndi" data-pick="ndi"><span class="addcam-ico">${icons.ndi}</span><span class="addcam-info"><strong>Fonte NDI</strong><small>Recebe NDI de outro PC, câmera ou encoder.</small></span><span class="addcam-badge">NDI</span></button>
-          ${(S.system.platform === 'win32' || S.system.hw?.soc?.platform === 'win32') ? `<button class="addcam-opt" data-pick="omt"><span class="addcam-ico">${icons.signal}</span><span class="addcam-info"><strong>Fonte OMT</strong><small>Open Media Transport (MIT, sem limite de tempo).</small></span><span class="addcam-badge">OMT</span></button>` : ''}
-          ${S.system.platform === 'android' ? '' : `<button class="addcam-opt" data-pick="airplay"><span class="addcam-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><polygon points="12 15 17 21 7 21 12 15"/></svg></span><span class="addcam-info"><strong>AirPlay (iPhone, iPad, Mac)</strong><small>Espelha com áudio, nome próprio e senha opcional.</small></span><span class="addcam-badge">AirPlay</span></button>`}
-          ${S.system.platform === 'android' ? '' : `<button class="addcam-opt" data-pick="miracast"><span class="addcam-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 10a5 5 0 0 1 5-5"/><path d="M7 13a8 8 0 0 1 8-8"/></svg></span><span class="addcam-info"><strong>Android (Miracast)</strong><small>Espelha tela e áudio sem instalar aplicativo.</small></span><span class="addcam-badge">Miracast</span></button>`}
+        <div class="addcam-chips" role="tablist" aria-label="Filtrar tipos de fonte">
+          <button type="button" class="addcam-chip active" data-cat-filter="all">Todas</button>
+          <button type="button" class="addcam-chip" data-cat-filter="ar">AR &amp; Gráficos</button>
+          <button type="button" class="addcam-chip" data-cat-filter="cam">Câmeras</button>
+          <button type="button" class="addcam-chip" data-cat-filter="media">Mídia &amp; Tela</button>
+          <button type="button" class="addcam-chip" data-cat-filter="audio">Áudio</button>
+          <button type="button" class="addcam-chip" data-cat-filter="net">Rede</button>
         </div>
-      </section>
-    </div>
-    <div class="modal-actions addcam-actions"><button class="btn ghost" data-pick="manage">${icons.sliders} Gerenciar câmeras</button><span class="grow"></span><button class="btn" data-close>Cancelar</button></div>`,
+      </div>
+
+      <div class="addcam-spotlight" id="addcam-spotlight">
+        <button class="addcam-spot media" data-pick="media" data-cat="media" data-kw="midia arquivo video audio imagem foto biblioteca gravacoes download local">
+          <span class="addcam-ico">${icons.film}</span>
+          <span class="addcam-info">
+            <strong>Adicionar mídia</strong>
+            <small>Vídeos, imagens (PNG com transparência) e áudios do PC ou da biblioteca.</small>
+          </span>
+          <span class="addcam-arrow">${icons.arrowRight}</span>
+        </button>
+        <div class="addcam-spot-ar" data-cat="ar" data-kw="cast ar realidade aumentada tracking logo 3d gramado placar esportes overlay alpha composto grafico">
+          <button type="button" class="addcam-spot-ar-main" data-pick="ar-comp">
+            <span class="addcam-ico">${ICO_AR}</span>
+            <span class="addcam-info">
+              <strong>Cast AR <span class="addcam-badge is-new">AR</span></strong>
+              <small>Gráficos 3D com tracking planar, placa no gramado e 31 esportes como fonte.</small>
+            </span>
+            <span class="addcam-arrow">${icons.arrowRight}</span>
+          </button>
+          <div class="addcam-spot-ar-acts">
+            <button type="button" class="addcam-mini-pill" data-pick="ar-comp">＋ Composto</button>
+            <button type="button" class="addcam-mini-pill" data-pick="ar-alpha">＋ Overlay α</button>
+            <button type="button" class="addcam-mini-pill ghost" data-pick="ar-open">Janela separada</button>
+            <button type="button" class="addcam-mini-pill ghost" data-pick="ar-tab">Aba AR</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="addcam-groups" id="addcam-groups">
+        <section class="addcam-group" data-group="cam">
+          <div class="addcam-group-hd"><b>Câmeras e pessoas</b><span>Imagem ao vivo</span></div>
+          <div class="addcam-grid">
+            <button class="addcam-opt" data-pick="remote" data-cat="cam" data-kw="celular smartphone camera qr code rede lan internet"><span class="addcam-ico">${icons.remote}</span><span class="addcam-info"><strong>Celular como câmera</strong><small>QR Code no celular; mesma rede ou internet.</small></span><span class="addcam-badge">QR</span></button>
+            ${isAndroid ? '' : `<button class="addcam-opt" data-pick="usb" data-cat="cam" data-kw="webcam usb placa captura camera virtual pc computador"><span class="addcam-ico">${icons.usbCam}</span><span class="addcam-info"><strong>Câmera deste PC</strong><small>Webcam, placa de captura ou câmera virtual.</small></span><span class="addcam-badge">USB</span></button>`}
+            ${isAndroid ? `<button class="addcam-opt" data-pick="uvc" data-cat="cam" data-kw="camera usb uvc otg webcam placa captura android"><span class="addcam-ico">${icons.usbCam}</span><span class="addcam-info"><strong>Câmera USB (UVC)</strong><small>Webcam ou placa UVC conectada por OTG.</small></span><span class="addcam-badge">USB</span></button>` : ''}
+            <button class="addcam-opt" data-pick="mochi" data-cat="cam" data-kw="castlink app android webrtc ifb internet camera"><span class="addcam-ico">${icons.remote}</span><span class="addcam-info"><strong>CastLink CastDeck</strong><small>App de câmera por WebRTC com IFB, inclusive pela internet.</small></span><span class="addcam-badge">APP</span></button>
+            <button class="addcam-opt" data-pick="wa-call" data-cat="cam" data-kw="whatsapp chamada call video audio zap web"><span class="addcam-ico">${icons.whatsapp}</span><span class="addcam-info"><strong>Chamadas WhatsApp</strong><small>Vídeo e áudio da chamada do WhatsApp Web como fonte.</small></span><span class="addcam-badge">WEB</span></button>
+            <button class="addcam-opt" data-pick="autoframe" data-cat="cam" data-kw="camera automatica autoframe mevo rosto corte ia multi"><span class="addcam-ico">${icons.copy}</span><span class="addcam-info"><strong>Câmeras Automáticas</strong><small>Uma câmera vira várias e enquadra cada pessoa sozinha.</small></span><span class="addcam-badge">AUTO</span></button>
+            <button class="addcam-opt" data-pick="ingest" data-cat="net" data-kw="rtmp srt drone encoder camera rede entrada stream"><span class="addcam-ico">${icons.drone}</span><span class="addcam-info"><strong>Entrada RTMP / SRT</strong><small>Recebe drone, câmera, encoder ou app pela rede.</small></span><span class="addcam-badge">SRT</span></button>
+          </div>
+        </section>
+
+        <section class="addcam-group" data-group="other">
+          <div class="addcam-group-hd"><b>Telas, web e rede</b><span>Conteúdo externo e sem fio</span></div>
+          <div class="addcam-grid">
+            ${CAN_SHARE_SCREEN ? `<button class="addcam-opt" data-pick="screen" data-cat="media" data-kw="tela janela aba compartilhar screen captura pc"><span class="addcam-ico">${icons.screen}</span><span class="addcam-info"><strong>Compartilhar tela</strong><small>Tela inteira, janela ou aba do navegador.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>` : ''}
+            ${isAndroid ? '' : `<button class="addcam-opt" data-pick="browser" data-cat="media" data-kw="browser pagina web url site html overlay transparente placar youtube dashboard"><span class="addcam-ico">${icons.display}</span><span class="addcam-info"><strong>Página web (Browser)</strong><small>Painel, placar ou overlay HTML com transparência.</small></span><span class="addcam-badge">HTML</span></button>`}
+            <button class="addcam-opt addcam-ndi" data-pick="ndi" data-cat="net" data-kw="ndi rede sinal outro pc obs vmix encoder"><span class="addcam-ico">${icons.ndi}</span><span class="addcam-info"><strong>Fonte NDI</strong><small>Recebe NDI de outro PC, câmera ou encoder.</small></span><span class="addcam-badge">NDI</span></button>
+            ${isWin ? `<button class="addcam-opt" data-pick="omt" data-cat="net" data-kw="omt open media transport rede mit fonte"><span class="addcam-ico">${icons.signal}</span><span class="addcam-info"><strong>Fonte OMT</strong><small>Open Media Transport (MIT, sem limite de tempo).</small></span><span class="addcam-badge">OMT</span></button>` : ''}
+            ${isAndroid ? '' : `<button class="addcam-opt" data-pick="airplay" data-cat="net" data-kw="airplay iphone ipad mac espelhar apple sem fio"><span class="addcam-ico">${ICO_AIRPLAY}</span><span class="addcam-info"><strong>AirPlay (iPhone, iPad, Mac)</strong><small>Espelha com áudio, nome próprio e senha opcional.</small></span><span class="addcam-badge">AirPlay</span></button>`}
+            ${isAndroid ? '' : `<button class="addcam-opt" data-pick="miracast" data-cat="net" data-kw="miracast android espelhar tela audio sem fio"><span class="addcam-ico">${ICO_MIRACAST}</span><span class="addcam-info"><strong>Android (Miracast)</strong><small>Espelha tela e áudio sem instalar aplicativo.</small></span><span class="addcam-badge">Miracast</span></button>`}
+          </div>
+        </section>
+
+        <section class="addcam-group" data-group="audio">
+          <div class="addcam-group-hd"><b>Áudio</b><span>Entradas e som do sistema</span></div>
+          <div class="addcam-grid">
+            <button class="addcam-opt" data-pick="audio-in" data-cat="audio" data-kw="audio microfone placa som mesa externa interface cabo virtual"><span class="addcam-ico">${icons.mic}</span><span class="addcam-info"><strong>Entrada de áudio</strong><small>Microfone, placa de som, mesa externa ou cabo virtual.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>
+            ${isAndroid ? '' : `<button class="addcam-opt" data-pick="pc-audio" data-cat="audio" data-kw="audio pc loopback saida computador som sistema"><span class="addcam-ico">${icons.volume}</span><span class="addcam-info"><strong>Áudio do PC</strong><small>Captura a saída do computador (loopback).</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>`}
+          </div>
+        </section>
+      </div>
+
+      <div class="addcam-empty" id="addcam-empty" hidden>Nenhuma fonte corresponde à sua busca. Limpe o filtro para ver todas as opções.</div>
+
+      <div class="modal-actions addcam-actions">
+        <button class="btn ghost" data-pick="manage">${icons.sliders} Gerenciar câmeras</button>
+        <span class="grow"></span>
+        <button class="btn" data-close>Cancelar</button>
+      </div>
+    </div>`,
     {
       onMount: (m, close) => {
-        m.querySelectorAll('[data-pick]').forEach((b) => {
-          b.onclick = () => {
-            // O seletor de arquivos precisa abrir no mesmo gesto do clique.
-            if (b.dataset.pick === 'media') {
-              close(null);
-              setTimeout(() => openMediaAdd(), 60);
-              return;
-            }
-            if (b.dataset.pick === 'audio-in') {
-              close(null);
-              setTimeout(() => openAudioInputDialog(), 60);
-              return;
-            }
-            if (b.dataset.pick === 'pc-audio') {
-              close(null);
-              // getDisplayMedia exige ativação do usuário: chama agora, ainda no clique.
-              capturePcAudio();
-              return;
-            }
-            if (b.dataset.pick === 'wa-call') {
-              close(null);
-              setTimeout(() => whatsappCalls?.open(), 60);
-              return;
-            }
-            if (b.dataset.pick === 'mochi') {
-              close(null);
-              setTimeout(() => showRemoteCam({ mochi: true }), 60);
-              return;
-            }
-            if (b.dataset.pick === 'screen') {
-              close(null);
-              // getDisplayMedia exige ativação do usuário: chama agora, ainda no clique.
-              startScreen('screen');
-              return;
-            }
-            close(b.dataset.pick);
+        const searchInp = $('#addcam-search', m);
+        const clearBtn = $('#addcam-clear', m);
+        const countEl = $('#addcam-count', m);
+        const emptyEl = $('#addcam-empty', m);
+        const spotEl = $('#addcam-spotlight', m);
+        const cards = [...m.querySelectorAll('[data-kw]')];
+        const groups = [...m.querySelectorAll('.addcam-group')];
+        let cat = 'all';
+        const norm = (str) => String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+        const applyFilter = () => {
+          const raw = searchInp.value || '';
+          clearBtn.hidden = !raw;
+          const terms = norm(raw).trim().split(/\s+/).filter(Boolean);
+          let visCount = 0;
+          for (const el of cards) {
+            const c = el.dataset.cat || '';
+            const hay = norm((el.dataset.kw || '') + ' ' + (el.textContent || ''));
+            const okCat = cat === 'all' || c === cat;
+            const okTerms = !terms.length || terms.every((t) => hay.includes(t));
+            const show = okCat && okTerms;
+            el.hidden = !show;
+            if (show) visCount++;
+          }
+          spotEl.hidden = ![...spotEl.children].some((ch) => !ch.hidden);
+          for (const g of groups) g.hidden = ![...g.querySelectorAll('[data-kw]')].some((ch) => !ch.hidden);
+          emptyEl.hidden = visCount > 0;
+          countEl.textContent = `${visCount} ${visCount === 1 ? 'opção' : 'opções'}`;
+        };
+
+        searchInp.addEventListener('input', applyFilter);
+        clearBtn.addEventListener('click', () => { searchInp.value = ''; applyFilter(); searchInp.focus(); });
+        m.querySelectorAll('[data-cat-filter]').forEach((chip) => {
+          chip.onclick = () => {
+            cat = chip.dataset.catFilter;
+            m.querySelectorAll('[data-cat-filter]').forEach((c) => c.classList.toggle('active', c === chip));
+            applyFilter();
           };
         });
-        m.querySelector('[data-pick="media"]')?.focus({ preventScroll: true });
+        m.querySelectorAll('[data-pick]').forEach((b) => {
+          b.onclick = () => {
+            const p = b.dataset.pick;
+            if (p === 'media') { close(null); setTimeout(() => openMediaAdd(), 60); return; }
+            if (p === 'audio-in') { close(null); setTimeout(() => openAudioInputDialog(), 60); return; }
+            if (p === 'pc-audio') { close(null); capturePcAudio(); return; }
+            if (p === 'wa-call') { close(null); setTimeout(() => whatsappCalls?.open(), 60); return; }
+            if (p === 'mochi') { close(null); setTimeout(() => showRemoteCam({ mochi: true }), 60); return; }
+            if (p === 'screen') { close(null); startScreen('screen'); return; }
+            close(p);
+          };
+        });
+        applyFilter();
+        setTimeout(() => searchInp?.focus({ preventScroll: true }), 20);
       },
     },
   );
   if (pick === 'uvc') openUvcDialog();
+  else if (pick === 'ar-comp') { castAr?.addOutputSource?.('composite'); castAr?.open?.(); }
+  else if (pick === 'ar-alpha') { castAr?.addOutputSource?.('overlay'); castAr?.open?.(); }
+  else if (pick === 'ar-open') castAr?.open?.();
+  else if (pick === 'ar-tab') openSideTab('ar');
   else if (pick === 'usb') extras?.camDialog();
   else if (pick === 'remote') showRemoteCam();
   else if (pick === 'ingest') ingest?.openPanel();

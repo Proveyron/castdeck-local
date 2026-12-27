@@ -1299,11 +1299,11 @@ export class Compositor {
     if (!p) return;
     const s = this.sources.get(p.id);
     if (!s || !s.el) return;
-    const useAlphaCanvas = s.kind === 'browser' && !!s.transparent && s.canvasEl instanceof HTMLCanvasElement;
+    const useAlphaCanvas = (s.kind === 'browser' || s.kind === 'ar') && !!s.transparent && s.canvasEl instanceof HTMLCanvasElement;
     const el = useAlphaCanvas ? s.canvasEl : s.el;
     const isImg = el instanceof HTMLImageElement;
     const isCanvas = el instanceof HTMLCanvasElement;
-    const alphaSrc = s.kind === 'image' || (s.kind === 'browser' && !!s.transparent);
+    const alphaSrc = s.kind === 'image' || ((s.kind === 'browser' || s.kind === 'ar') && !!s.transparent);
     const vw = isImg ? el.naturalWidth : (isCanvas ? el.width : el.videoWidth);
     const vh = isImg ? el.naturalHeight : (isCanvas ? el.height : el.videoHeight);
     const { ctx, W, H } = this;
@@ -1584,6 +1584,7 @@ export class Compositor {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this._renderId = (this._renderId || 0) + 1;
+    this._drewArSource = false;
     const { ctx, W, H } = this;
     const brand = this.brand;
     const color = hexToRgb(brand.color);
@@ -1852,6 +1853,27 @@ export class Compositor {
       L.getContext('2d').drawImage(this.canvas, 0, 0);
     }
     if (this._layerOnly) return;
+
+    // Captura quadro limpo pré-AR quando o tracking usa o próprio PGM (zero feedback loop)
+    if (!this.isNested && this.arOverlay?.wantClean?.()) {
+      const ac = this._arCleanCanvas || (this._arCleanCanvas = document.createElement('canvas'));
+      if (ac.width !== W || ac.height !== H) {
+        ac.width = W;
+        ac.height = H;
+      }
+      ac.getContext('2d').drawImage(this.canvas, 0, 0);
+    }
+
+    // Cast AR direto no PGM (quando NO AR e nenhuma fonte ar:* já foi desenhada nesta cena)
+    if (!this.isNested && this.arOverlay?.active && !this._drewArSource && this.arOverlay.canvas) {
+      const arCv = this.arOverlay.canvas;
+      if (arCv.width > 0 && arCv.height > 0) {
+        const r = this.vertical ? ajustarOverlay(arCv.width, arCv.height, W, H, false) : { x: 0, y: 0, w: W, h: H };
+        try {
+          ctx.drawImage(arCv, r.x, r.y, r.w, r.h);
+        } catch { }
+      }
+    }
 
     // overlays de vÃ­deo disparados pelo Pad (WebM com alpha ou MP4): acima do palco/transiÃ§Ã£o, abaixo de artes da tela e GCs
     const padOvs = typeof this.getPadOverlays === 'function' ? this.getPadOverlays() : [];
@@ -2612,9 +2634,10 @@ export class Compositor {
       ctx.translate(-cx, -cy);
     }
     const isNested = s.kind === 'scene';
+    if (s.kind === 'ar' && !this.isNested) this._drewArSource = true;
     const shape = a.shape === 'circle' || a.shape === 'oval' ? a.shape : null;
-    const useAlphaCanvas = s.kind === 'browser' && !!s.transparent && s.canvasEl instanceof HTMLCanvasElement;
-    const alphaSrc = s.kind === 'image' || (s.kind === 'browser' && !!s.transparent);
+    const useAlphaCanvas = (s.kind === 'browser' || s.kind === 'ar') && !!s.transparent && s.canvasEl instanceof HTMLCanvasElement;
+    const alphaSrc = s.kind === 'image' || ((s.kind === 'browser' || s.kind === 'ar') && !!s.transparent);
     const shadowOff = alphaSrc || brand.shadows === false || (this.freeScene ? a.shadow === false : (a.shadow === false || this.noShadowIds?.has(a.srcId || s.id)));
     if (!shadowOff && !a.full && !isNested && !this.lowPower && !this.liteRender) {
       ctx.shadowColor = 'rgba(0,0,0,.45)';
@@ -2654,7 +2677,7 @@ export class Compositor {
     const ready = el && vw > 0 && (isImg || isCanvas || el.readyState >= 2);
     const seeking = !isImg && !isCanvas && !!el?.seeking;
     const fillVerticalFit = this.vertical && this.layout === 'vfill';
-    const baseContain = isNested || fillVerticalFit || s.remoteScreen || s.kind === 'screen' || s.kind === 'media' || s.kind === 'image' || s.kind === 'browser';
+    const baseContain = isNested || fillVerticalFit || s.remoteScreen || s.kind === 'screen' || s.kind === 'media' || s.kind === 'image' || s.kind === 'browser' || s.kind === 'ar';
     const baseAdjust = a.adjust != null ? normalizeAdjust(a.adjust) : (s.adjust ? normalizeAdjust(s.adjust) : null);
     const hasSlotCrop = !!(a.crop && (a.crop.l || a.crop.r || a.crop.t || a.crop.b));
     let adjust = baseAdjust;
@@ -2677,7 +2700,7 @@ export class Compositor {
     // No vertical "Tela cheia", encaixa o quadro inteiro (com fundo desfocado) em vez de cortar
     // as laterais de um vÃ­deo 16:9. Ajuste manual de corte continua mandando quando existe.
     const autoPortrait = !isNested && !shape && isAutoPortrait({ source: s, vw, vh, vertical: this.vertical, adjust });
-    const contain = isNested ? true : (shape && !(s.kind === 'browser' && s.transparent) ? false : sourceContain({ source: s, vw, vh, vertical: this.vertical, adjust, baseContain }));
+    const contain = isNested ? true : (shape && !((s.kind === 'browser' || s.kind === 'ar') && s.transparent) ? false : sourceContain({ source: s, vw, vh, vertical: this.vertical, adjust, baseContain }));
     const hasCache = s.kind === 'media' && !s.camOff && this._frameCache.has(s.id);
     // Durante o seek, segura o Ãºltimo quadro bom mesmo que o readyState ainda esteja 2 (superfÃ­cie pode estar vazia).
     if (ready && !s.camOff && !(seeking && hasCache)) {

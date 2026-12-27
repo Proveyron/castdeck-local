@@ -25,7 +25,7 @@ const TRANS_TYPES = [
 ];
 const TRANS_TYPE_IDS = new Set(TRANS_TYPES.map(([id]) => id));
 const DEFAULT_TRANS_OPTS = { dir: 'left', color: '#000000', mask: 'circle', softness: 0.12, invert: false };
-const BUS_KINDS = new Set(['camera', 'screen', 'media', 'image', 'uvc']);
+const BUS_KINDS = new Set(['camera', 'screen', 'media', 'image', 'uvc', 'ar']);
 
 export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTally, onAir, onPreview, toggleStage, addCamera, onMode, onDockChange, openFx, fxActive, toggleCohost, isCohost, getScenePreview, getProgramSceneName, getProgramScenePreview, hasPreviewDirty, onTakeScene, onRevertScene, isRebound }) {
   let pref = {};

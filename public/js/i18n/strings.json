@@ -41302,5 +41302,3689 @@
     "Stinger (!)",
     "Stinger (!)",
     "Stinger (!)"
+  ],
+  "Cast AR": [
+    "Cast AR",
+    "Cast AR",
+    "Cast AR",
+    "Cast AR"
+  ],
+  "Abrir Cast AR (gráficos com tracking sobre qualquer sinal)": [
+    "Open Cast AR (tracked graphics over any signal)",
+    "Abrir Cast AR (gráficos con tracking sobre cualquier señal)",
+    "Ouvrir Cast AR (graphismes avec suivi sur tout signal)",
+    "Cast AR öffnen (getrackte Grafiken über beliebigem Signal)"
+  ],
+  "Cast AR (Overlay)": [
+    "Cast AR (Overlay)",
+    "Cast AR (Overlay)",
+    "Cast AR (Overlay)",
+    "Cast AR (Overlay)"
+  ],
+  "Cast AR (Composto)": [
+    "Cast AR (Composite)",
+    "Cast AR (Compuesto)",
+    "Cast AR (Composé)",
+    "Cast AR (Composite)"
+  ],
+  "Cast AR (Gráficos com Tracking)": [
+    "Cast AR (Tracked Graphics)",
+    "Cast AR (Gráficos con Tracking)",
+    "Cast AR (Graphismes avec suivi)",
+    "Cast AR (Getrackte Grafiken)"
+  ],
+  "abrir estúdio de AR sobre qualquer sinal": [
+    "open AR studio over any signal",
+    "abrir estudio de AR sobre cualquier señal",
+    "ouvrir le studio AR sur tout signal",
+    "AR-Studio über beliebigem Signal öffnen"
+  ],
+  "Cast AR · Mostrar / Ocultar": [
+    "Cast AR · Show / Hide",
+    "Cast AR · Mostrar / Ocultar",
+    "Cast AR · Afficher / Masquer",
+    "Cast AR · Ein- / Ausblenden"
+  ],
+  "alternar camada AR no ar": [
+    "toggle AR layer on air",
+    "alternar capa AR al aire",
+    "basculer la couche AR à l'antenne",
+    "AR-Ebene on air umschalten"
+  ],
+  "Cast AR · Fonte Composta": [
+    "Cast AR · Composite Source",
+    "Cast AR · Fuente Compuesta",
+    "Cast AR · Source composée",
+    "Cast AR · Composite-Quelle"
+  ],
+  "adicionar sinal + AR como fonte": [
+    "add signal + AR as source",
+    "añadir señal + AR como fuente",
+    "ajouter signal + AR comme source",
+    "Signal + AR als Quelle hinzufügen"
+  ],
+  "Cast AR · Overlay Alpha": [
+    "Cast AR · Alpha Overlay",
+    "Cast AR · Overlay Alpha",
+    "Cast AR · Overlay alpha",
+    "Cast AR · Alpha-Overlay"
+  ],
+  "adicionar gráficos AR transparentes como fonte": [
+    "add transparent AR graphics as source",
+    "añadir gráficos AR transparentes como fuente",
+    "ajouter des graphismes AR transparents comme source",
+    "transparente AR-Grafiken als Quelle hinzufügen"
+  ],
+  "Cast AR · Composto": [
+    "Cast AR · Composite",
+    "Cast AR · Compuesto",
+    "Cast AR · Composé",
+    "Cast AR · Composite"
+  ],
+  "Relevo em perspectiva": [
+    "Perspective relief",
+    "Relieve en perspectiva",
+    "Relief en perspective",
+    "Perspektivisches Relief"
+  ],
+  "Marca presa no piso": [
+    "Floor-anchored brand",
+    "Marca fijada al suelo",
+    "Marque ancrée au sol",
+    "Am Boden verankerte Marke"
+  ],
+  "Placar ao vivo": [
+    "Live scoreboard",
+    "Marcador en vivo",
+    "Score en direct",
+    "Live-Spielstand"
+  ],
+  "Tarja informativa": [
+    "Lower third banner",
+    "Faldón informativo",
+    "Bandeau d'information",
+    "Infobauchbinde"
+  ],
+  "Cartão de duelo": [
+    "Matchup card",
+    "Tarjeta de duelo",
+    "Carte de duel",
+    "Duellkarte"
+  ],
+  "PNG/WebP rastreado": [
+    "Tracked PNG/WebP",
+    "PNG/WebP rastreado",
+    "PNG/WebP suivi",
+    "Getracktes PNG/WebP"
+  ],
+  "31 modalidades e 17 cenas": [
+    "31 sports and 17 scenes",
+    "31 disciplinas y 17 escenas",
+    "31 disciplines et 17 scènes",
+    "31 Sportarten und 17 Szenen"
+  ],
+  "Ao vivo no estúdio": [
+    "Live in the studio",
+    "En vivo en el estudio",
+    "En direct du studio",
+    "Live im Studio"
+  ],
+  "Grafismo em realidade aumentada": [
+    "Augmented reality graphics",
+    "Gráficos de realidad aumentada",
+    "Graphismes en réalité augmentée",
+    "Augmented-Reality-Grafiken"
+  ],
+  "Não foi possível carregar a imagem do logo AR.": [
+    "Could not load the AR logo image.",
+    "No se pudo cargar la imagen del logotipo AR.",
+    "Impossible de charger l'image du logo AR.",
+    "Das AR-Logobild konnte nicht geladen werden."
+  ],
+  "Integração de saída AR não está disponível neste estúdio.": [
+    "AR output integration is not available in this studio.",
+    "La integración de salida AR no está disponible en este estudio.",
+    "L'intégration de sortie AR n'est pas disponible dans ce studio.",
+    "Die AR-Ausgabeintegration ist in diesem Studio nicht verfügbar."
+  ],
+  "{0} adicionado às fontes do estúdio.": [
+    "{0} added to studio sources.",
+    "{0} añadido a las fuentes del estudio.",
+    "{0} ajouté aux sources du studio.",
+    "{0} zu den Studioquellen hinzugefügt."
+  ],
+  "PNG transparente 1280×720 exportado.": [
+    "Transparent 1280×720 PNG exported.",
+    "PNG transparente 1280×720 exportado.",
+    "PNG transparent 1280×720 exporté.",
+    "Transparentes 1280×720-PNG exportiert."
+  ],
+  "Quad inválido: marque 4 cantos convexos e sem cruzamento.": [
+    "Invalid quad: mark 4 convex, non-crossing corners.",
+    "Cuadrilátero inválido: marca 4 esquinas convexas sin cruces.",
+    "Quadrilatère invalide : marquez 4 coins convexes sans croisement.",
+    "Ungültiges Viereck: 4 konvexe, sich nicht kreuzende Ecken markieren."
+  ],
+  "Calibração de 4 cantos aplicada.": [
+    "4-corner calibration applied.",
+    "Calibración de 4 esquinas aplicada.",
+    "Calibration à 4 coins appliquée.",
+    "4-Ecken-Kalibrierung angewendet."
+  ],
+  "Área de rastreamento definida.": [
+    "Tracking area set.",
+    "Área de rastreo definida.",
+    "Zone de suivi définie.",
+    "Tracking-Bereich festgelegt."
+  ],
+  "Área muito pequena (mín. {0}×{1} px).": [
+    "Area too small (min. {0}×{1} px).",
+    "Área demasiado pequeña (mín. {0}×{1} px).",
+    "Zone trop petite (min. {0}×{1} px).",
+    "Bereich zu klein (mind. {0}×{1} px)."
+  ],
+  "Lista de sinais atualizada.": [
+    "Signal list updated.",
+    "Lista de señales actualizada.",
+    "Liste des signaux mise à jour.",
+    "Signalliste aktualisiert."
+  ],
+  "Calibração de 4 cantos removida.": [
+    "4-corner calibration removed.",
+    "Calibración de 4 esquinas eliminada.",
+    "Calibration à 4 coins supprimée.",
+    "4-Ecken-Kalibrierung entfernt."
+  ],
+  "Área restaurada para o quadro inteiro.": [
+    "Area reset to full frame.",
+    "Área restaurada al cuadro completo.",
+    "Zone réinitialisée à l'image entière.",
+    "Bereich auf Vollbild zurückgesetzt."
+  ],
+  "Quadro de referência atualizado.": [
+    "Reference frame updated.",
+    "Cuadro de referencia actualizado.",
+    "Image de référence mise à jour.",
+    "Referenzbild aktualisiert."
+  ],
+  "Logo transparente carregado.": [
+    "Transparent logo loaded.",
+    "Logotipo transparente cargado.",
+    "Logo transparent chargé.",
+    "Transparentes Logo geladen."
+  ],
+  "Leitor de imagem indisponível": [
+    "Image reader unavailable",
+    "Lector de imágenes no disponible",
+    "Lecteur d'image indisponible",
+    "Bildleser nicht verfügbar"
+  ],
+  "Falha ao ler imagem: {0}": [
+    "Failed to read image: {0}",
+    "Error al leer la imagen: {0}",
+    "Échec de lecture de l'image : {0}",
+    "Bild konnte nicht gelesen werden: {0}"
+  ],
+  "Nenhum escudo cadastrado para o mandante.": [
+    "No crest registered for the home team.",
+    "No hay escudo registrado para el equipo local.",
+    "Aucun écusson enregistré pour l'équipe à domicile.",
+    "Kein Wappen für das Heimteam hinterlegt."
+  ],
+  "Nenhum escudo cadastrado para o visitante.": [
+    "No crest registered for the away team.",
+    "No hay escudo registrado para el equipo visitante.",
+    "Aucun écusson enregistré pour l'équipe visiteuse.",
+    "Kein Wappen für das Gastteam hinterlegt."
+  ],
+  "Escudo de {0} aplicado no AR.": [
+    "{0} crest applied to AR.",
+    "Escudo de {0} aplicado en AR.",
+    "Écusson de {0} appliqué en AR.",
+    "Wappen von {0} in AR übernommen."
+  ],
+  "Placar sincronizado com o módulo Esportes.": [
+    "Scoreboard synced with the Sports module.",
+    "Marcador sincronizado con el módulo Deportes.",
+    "Score synchronisé avec le module Sports.",
+    "Spielstand mit dem Sport-Modul synchronisiert."
+  ],
+  "Arquivo \"{0}\" carregado.": [
+    "File \"{0}\" loaded.",
+    "Archivo \"{0}\" cargado.",
+    "Fichier « {0} » chargé.",
+    "Datei „{0}“ geladen."
+  ],
+  "Cole ou carregue um arquivo CSV com o elenco.": [
+    "Paste or load a CSV file with the roster.",
+    "Pega o carga un archivo CSV con la plantilla.",
+    "Collez ou chargez un fichier CSV avec l'effectif.",
+    "Fügen Sie eine CSV-Datei mit dem Kader ein oder laden Sie sie."
+  ],
+  "{0} atleta(s) importado(s) para {1}.": [
+    "{0} athlete(s) imported to {1}.",
+    "{0} atleta(s) importado(s) a {1}.",
+    "{0} athlète(s) importé(s) pour {1}.",
+    "{0} Athlet(en) für {1} importiert."
+  ],
+  "Erro ao importar CSV: {0}": [
+    "Error importing CSV: {0}",
+    "Error al importar CSV: {0}",
+    "Erreur lors de l'import CSV : {0}",
+    "Fehler beim CSV-Import: {0}"
+  ],
+  "Demo (Campo 3D Procedural)": [
+    "Demo (Procedural 3D Pitch)",
+    "Demo (Campo 3D Procedural)",
+    "Démo (Terrain 3D procédural)",
+    "Demo (Prozedurales 3D-Feld)"
+  ],
+  "Simulação": [
+    "Simulation",
+    "Simulación",
+    "Simulation",
+    "Simulation"
+  ],
+  "Saída principal": [
+    "Main output",
+    "Salida principal",
+    "Sortie principale",
+    "Hauptausgabe"
+  ],
+  "Fontes ao vivo": [
+    "Live sources",
+    "Fuentes en vivo",
+    "Sources en direct",
+    "Live-Quellen"
+  ],
+  "Cena · {0}": [
+    "Scene · {0}",
+    "Escena · {0}",
+    "Scène · {0}",
+    "Szene · {0}"
+  ],
+  "Campo demo procedural indisponível": [
+    "Procedural demo pitch unavailable",
+    "Campo demo procedural no disponible",
+    "Terrain démo procédural indisponible",
+    "Prozedurales Demo-Feld nicht verfügbar"
+  ],
+  "Aviso: PGM contém apenas Cast AR (evitado espelho infinito)": [
+    "Warning: PGM contains only Cast AR (feedback loop avoided)",
+    "Aviso: PGM contiene solo Cast AR (bucle de retroalimentación evitado)",
+    "Avertissement : le PGM contient uniquement Cast AR (boucle infinie évitée)",
+    "Warnung: PGM enthält nur Cast AR (Rückkopplung vermieden)"
+  ],
+  "Aguardando sinal de entrada…": [
+    "Waiting for input signal…",
+    "Esperando señal de entrada…",
+    "En attente du signal d'entrée…",
+    "Warte auf Eingangssignal…"
+  ],
+  "FIXO": [
+    "FIXED",
+    "FIJO",
+    "FIXE",
+    "FIX"
+  ],
+  "RASTREANDO": [
+    "TRACKING",
+    "RASTREANDO",
+    "SUIVI ACTIF",
+    "TRACKING"
+  ],
+  "BUSCANDO": [
+    "SEARCHING",
+    "BUSCANDO",
+    "RECHERCHE",
+    "SUCHE"
+  ],
+  "CONGELADO": [
+    "FROZEN",
+    "CONGELADO",
+    "FIGÉ",
+    "EINGEFROREN"
+  ],
+  "SIMULADO": [
+    "SIMULATED",
+    "SIMULADO",
+    "SIMULÉ",
+    "SIMULIERT"
+  ],
+  "INSTÁVEL": [
+    "UNSTABLE",
+    "INESTABLE",
+    "INSTABLE",
+    "INSTABIL"
+  ],
+  "PERDIDO": [
+    "LOST",
+    "PERDIDO",
+    "PERDU",
+    "VERLOREN"
+  ],
+  "FIXO · {0}%": [
+    "FIXED · {0}%",
+    "FIJO · {0}%",
+    "FIXE · {0}%",
+    "FIX · {0}%"
+  ],
+  "RASTREANDO · {0}%": [
+    "TRACKING · {0}%",
+    "RASTREANDO · {0}%",
+    "SUIVI ACTIF · {0}%",
+    "TRACKING · {0}%"
+  ],
+  "BUSCANDO · {0}%": [
+    "SEARCHING · {0}%",
+    "BUSCANDO · {0}%",
+    "RECHERCHE · {0}%",
+    "SUCHE · {0}%"
+  ],
+  "CONGELADO · {0}%": [
+    "FROZEN · {0}%",
+    "CONGELADO · {0}%",
+    "FIGÉ · {0}%",
+    "EINGEFROREN · {0}%"
+  ],
+  "SIMULADO · {0}%": [
+    "SIMULATED · {0}%",
+    "SIMULADO · {0}%",
+    "SIMULÉ · {0}%",
+    "SIMULIERT · {0}%"
+  ],
+  "INSTÁVEL · {0}%": [
+    "UNSTABLE · {0}%",
+    "INESTABLE · {0}%",
+    "INSTABLE · {0}%",
+    "INSTABIL · {0}%"
+  ],
+  "PERDIDO · {0}%": [
+    "LOST · {0}%",
+    "PERDIDO · {0}%",
+    "PERDU · {0}%",
+    "VERLOREN · {0}%"
+  ],
+  "Demo 3D": [
+    "3D Demo",
+    "Demo 3D",
+    "Démo 3D",
+    "3D-Demo"
+  ],
+  "NO AR · Ocultar": [
+    "ON AIR · Hide",
+    "AL AIRE · Ocultar",
+    "À L'ANTENNE · Masquer",
+    "ON AIR · Ausblenden"
+  ],
+  "Colocar NO AR": [
+    "Put ON AIR",
+    "Poner AL AIRE",
+    "Mettre À L'ANTENNE",
+    "ON AIR schalten"
+  ],
+  "FORA DO AR": [
+    "OFF AIR",
+    "FUERA DEL AIRE",
+    "HORS ANTENNE",
+    "OFF AIR"
+  ],
+  "Inativo": [
+    "Inactive",
+    "Inactivo",
+    "Inactif",
+    "Inaktiv"
+  ],
+  "Sem saída no palco": [
+    "No output on stage",
+    "Sin salida en escena",
+    "Aucune sortie sur scène",
+    "Keine Ausgabe auf der Bühne"
+  ],
+  "{0} saída ativa": [
+    "{0} active output",
+    "{0} salida activa",
+    "{0} sortie active",
+    "{0} aktive Ausgabe"
+  ],
+  "{0} saídas ativas": [
+    "{0} active outputs",
+    "{0} salidas activas",
+    "{0} sorties actives",
+    "{0} aktive Ausgaben"
+  ],
+  "Marcar área:": [
+    "Select area:",
+    "Marcar área:",
+    "Définir la zone :",
+    "Bereich markieren:"
+  ],
+  "arraste sobre o monitor (mín. {0}×{1} px). Pressione": [
+    "drag over the monitor (min. {0}×{1} px). Press",
+    "arrastra sobre el monitor (mín. {0}×{1} px). Pulsa",
+    "glissez sur le moniteur (min. {0}×{1} px). Appuyez sur",
+    "über den Monitor ziehen (mind. {0}×{1} px). Drücken Sie"
+  ],
+  "para cancelar.": [
+    "to cancel.",
+    "para cancelar.",
+    "pour annuler.",
+    "zum Abbrechen."
+  ],
+  "4 cantos ({0}/4):": [
+    "4 corners ({0}/4):",
+    "4 esquinas ({0}/4):",
+    "4 coins ({0}/4) :",
+    "4 Ecken ({0}/4):"
+  ],
+  "clique no sentido horário sobre o plano no vídeo.": [
+    "click clockwise on the plane in the video.",
+    "haz clic en sentido horario sobre el plano en el vídeo.",
+    "cliquez dans le sens horaire sur le plan dans la vidéo.",
+    "im Uhrzeigersinn auf die Ebene im Video klicken."
+  ],
+  "cancela.": [
+    "cancels.",
+    "cancela.",
+    "annule.",
+    "bricht ab."
+  ],
+  "Ponto": [
+    "Point",
+    "Punto",
+    "Point",
+    "Punkt"
+  ],
+  ": use": [
+    ": use",
+    ": usa",
+    ": utilisez",
+    ": nutzen Sie"
+  ],
+  "Marcar área": [
+    "Select area",
+    "Marcar área",
+    "Définir la zone",
+    "Bereich markieren"
+  ],
+  "ou": [
+    "or",
+    "o",
+    "ou",
+    "oder"
+  ],
+  "Fixar quadro": [
+    "Lock frame",
+    "Fijar cuadro",
+    "Figer la référence",
+    "Referenz fixieren"
+  ],
+  "para travar o alvo ZNCC (320×180).": [
+    "to lock the ZNCC target (320×180).",
+    "para fijar el objetivo ZNCC (320×180).",
+    "pour verrouiller la cible ZNCC (320×180).",
+    "um das ZNCC-Ziel (320×180) zu fixieren."
+  ],
+  "Órbita": [
+    "Orbit",
+    "Órbita",
+    "Orbite",
+    "Orbit"
+  ],
+  ": câmera virtual suave sobre o campo 3D procedural para testar perspectiva.": [
+    ": smooth virtual camera over the procedural 3D pitch to test perspective.",
+    ": cámara virtual suave sobre el campo 3D procedural para probar la perspectiva.",
+    ": caméra virtuelle fluide sur le terrain 3D procédural pour tester la perspective.",
+    ": sanfte virtuelle Kamera über dem prozeduralen 3D-Feld zum Testen der Perspektive."
+  ],
+  "para restringir os pontos ou": [
+    "to restrict tracking points or",
+    "para restringir los puntos o",
+    "pour restreindre les points ou",
+    "um die Punkte einzuschränken oder"
+  ],
+  "4 cantos": [
+    "4 corners",
+    "4 esquinas",
+    "4 coins",
+    "4 Ecken"
+  ],
+  "para calibrar perspectiva no piso/parede.": [
+    "to calibrate perspective on floor/wall.",
+    "para calibrar la perspectiva en suelo/pared.",
+    "pour calibrer la perspective au sol/mur.",
+    "um die Perspektive auf Boden/Wand zu kalibrieren."
+  ],
+  "Fixo": [
+    "Fixed",
+    "Fijo",
+    "Fixe",
+    "Fix"
+  ],
+  ": grafismos estabilizados na tela. Atalho": [
+    ": graphics stabilized on screen. Shortcut",
+    ": gráficos estabilizados en pantalla. Atajo",
+    ": graphismes stabilisés à l'écran. Raccourci",
+    ": Grafiken auf dem Bildschirm stabilisiert. Kürzel"
+  ],
+  "alterna NO AR.": [
+    "toggles ON AIR.",
+    "alterna AL AIRE.",
+    "bascule À L'ANTENNE.",
+    "schaltet ON AIR um."
+  ],
+  "Visit.": [
+    "Away",
+    "Visit.",
+    "Vis.",
+    "Gast"
+  ],
+  "Casa": [
+    "Home",
+    "Local",
+    "Domicile",
+    "Heim"
+  ],
+  "Elenco atual · {0}: {1} · {2}: {3}": [
+    "Current roster · {0}: {1} · {2}: {3}",
+    "Plantilla actual · {0}: {1} · {2}: {3}",
+    "Effectif actuel · {0} : {1} · {2} : {3}",
+    "Aktueller Kader · {0}: {1} · {2}: {3}"
+  ],
+  "Sem PNG": [
+    "No PNG",
+    "Sin PNG",
+    "Sans PNG",
+    "Kein PNG"
+  ],
+  "Logo AR": [
+    "AR Logo",
+    "Logotipo AR",
+    "Logo AR",
+    "AR-Logo"
+  ],
+  "Rastreamento planar, overlay transparente e pack esportivo nativo": [
+    "Planar tracking, transparent overlay, and native sports pack",
+    "Rastreo planar, overlay transparente y pack deportivo nativo",
+    "Suivi planaire, overlay transparent et pack sportif natif",
+    "Planares Tracking, transparentes Overlay und natives Sport-Paket"
+  ],
+  "Sinal de entrada": [
+    "Input signal",
+    "Señal de entrada",
+    "Signal d'entrée",
+    "Eingangssignal"
+  ],
+  "Atualizar sinais": [
+    "Refresh signals",
+    "Actualizar señales",
+    "Actualiser les signaux",
+    "Signale aktualisieren"
+  ],
+  "Qualquer câmera, convidado, tela, mídia, cena ou campo 3D demo.": [
+    "Any camera, guest, screen, media, scene, or demo 3D pitch.",
+    "Cualquier cámara, invitado, pantalla, medio, escena o campo 3D demo.",
+    "N'importe quelle caméra, invité, écran, média, scène ou terrain 3D démo.",
+    "Beliebige Kamera, Gast, Bildschirm, Medium, Szene oder 3D-Demo-Feld."
+  ],
+  "Modo de saída": [
+    "Output mode",
+    "Modo de salida",
+    "Mode de sortie",
+    "Ausgabemodus"
+  ],
+  "Composto": [
+    "Composite",
+    "Compuesto",
+    "Composé",
+    "Composite"
+  ],
+  "Overlay Alpha": [
+    "Alpha Overlay",
+    "Overlay Alpha",
+    "Overlay alpha",
+    "Alpha-Overlay"
+  ],
+  "Usar no Estúdio": [
+    "Use in Studio",
+    "Usar en el Estudio",
+    "Utiliser dans le Studio",
+    "Im Studio verwenden"
+  ],
+  "Salvar PNG": [
+    "Save PNG",
+    "Guardar PNG",
+    "Enregistrer PNG",
+    "PNG speichern"
+  ],
+  "Camada / Tipo AR": [
+    "Layer / AR Type",
+    "Capa / Tipo AR",
+    "Couche / Type AR",
+    "Ebene / AR-Typ"
+  ],
+  "Aviso de realimentação:": [
+    "Feedback warning:",
+    "Aviso de retroalimentación:",
+    "Avertissement de boucle :",
+    "Rückkopplungswarnung:"
+  ],
+  "o Programa (PGM) está exibindo apenas o Cast AR. Escolha outra entrada ou use Overlay Alpha.": [
+    "Program (PGM) is showing only Cast AR. Choose another input or use Alpha Overlay.",
+    "el Programa (PGM) solo muestra Cast AR. Elige otra entrada o usa Overlay Alpha.",
+    "le Programme (PGM) affiche uniquement Cast AR. Choisissez une autre entrée ou utilisez Overlay alpha.",
+    "Programm (PGM) zeigt nur Cast AR an. Wählen Sie einen anderen Eingang oder Alpha-Overlay."
+  ],
+  "Limpar cantos": [
+    "Clear corners",
+    "Limpiar esquinas",
+    "Effacer les coins",
+    "Ecken löschen"
+  ],
+  "Área inteira": [
+    "Full frame",
+    "Cuadro completo",
+    "Image entière",
+    "Vollbild"
+  ],
+  "Retomar": [
+    "Resume",
+    "Reanudar",
+    "Reprendre",
+    "Fortsetzen"
+  ],
+  "Congelar": [
+    "Freeze",
+    "Congelar",
+    "Figer",
+    "Einfrieren"
+  ],
+  "Guias": [
+    "Guides",
+    "Guías",
+    "Repères",
+    "Hilfslinien"
+  ],
+  "Tracking": [
+    "Tracking",
+    "Tracking",
+    "Suivi",
+    "Tracking"
+  ],
+  "Arte": [
+    "Graphics",
+    "Gráficos",
+    "Habillage",
+    "Grafik"
+  ],
+  "Modo de rastreamento": [
+    "Tracking mode",
+    "Modo de rastreo",
+    "Mode de suivi",
+    "Tracking-Modus"
+  ],
+  "Área": [
+    "Area",
+    "Área",
+    "Zone",
+    "Bereich"
+  ],
+  "Perspectiva planar": [
+    "Planar perspective",
+    "Perspectiva planar",
+    "Perspective planaire",
+    "Planare Perspektive"
+  ],
+  "Proteção em perda (120 + 130 ms)": [
+    "Loss protection (120 + 130 ms)",
+    "Protección por pérdida (120 + 130 ms)",
+    "Protection en cas de perte (120 + 130 ms)",
+    "Verlustschutz (120 + 130 ms)"
+  ],
+  "Placar e GC fixos na tela": [
+    "Keep scoreboard & lower third fixed",
+    "Marcador y GC fijos en pantalla",
+    "Score et bandeau fixes à l'écran",
+    "Spielstand und Bauchbinde fixieren"
+  ],
+  "Suavização": [
+    "Smoothing",
+    "Suavizado",
+    "Lissage",
+    "Glättung"
+  ],
+  "Chave de gramado": [
+    "Turf key",
+    "Clave de césped",
+    "Incrustation pelouse",
+    "Rasen-Keying"
+  ],
+  "Aplicar só no gramado": [
+    "Apply on turf only",
+    "Aplicar solo en el césped",
+    "Appliquer uniquement sur la pelouse",
+    "Nur auf Rasen anwenden"
+  ],
+  "Verde (limiar)": [
+    "Green (threshold)",
+    "Verde (umbral)",
+    "Vert (seuil)",
+    "Grün (Schwellenwert)"
+  ],
+  "Aplica recorte destination-in sobre a camada transparente para manter jogadores e linhas à frente da marca.": [
+    "Applies a destination-in cutout on the transparent layer to keep players and lines in front of the brand.",
+    "Aplica recorte destination-in sobre la capa transparente para mantener jugadores y líneas delante de la marca.",
+    "Applique une découpe destination-in sur la couche transparente pour garder joueurs et lignes devant la marque.",
+    "Wendet eine destination-in-Maske auf der transparenten Ebene an, damit Spieler und Linien vor der Marke bleiben."
+  ],
+  "Telemetria ao vivo": [
+    "Live telemetry",
+    "Telemetría en vivo",
+    "Télémétrie en direct",
+    "Live-Telemetrie"
+  ],
+  "Confiança": [
+    "Confidence",
+    "Confianza",
+    "Confiance",
+    "Sicherheit"
+  ],
+  "Inliers": [
+    "Inliers",
+    "Inliers",
+    "Inliers",
+    "Inlier"
+  ],
+  "Processamento": [
+    "Processing",
+    "Procesamiento",
+    "Traitement",
+    "Verarbeitung"
+  ],
+  "Erro RMS": [
+    "RMS error",
+    "Error RMS",
+    "Erreur RMS",
+    "RMS-Fehler"
+  ],
+  "Entrada": [
+    "Input",
+    "Entrada",
+    "Entrée",
+    "Eingang"
+  ],
+  "Textos": [
+    "Texts",
+    "Textos",
+    "Textes",
+    "Texte"
+  ],
+  "Subtítulo": [
+    "Subtitle",
+    "Subtítulo",
+    "Sous-titre",
+    "Untertitel"
+  ],
+  "Patrocinador": [
+    "Sponsor",
+    "Patrocinador",
+    "Sponsor",
+    "Sponsor"
+  ],
+  "Cor destaque": [
+    "Accent color",
+    "Color de acento",
+    "Couleur d'accentuation",
+    "Akzentfarbe"
+  ],
+  "Logo / Imagem PNG": [
+    "Logo / PNG Image",
+    "Logotipo / Imagen PNG",
+    "Logo / Image PNG",
+    "Logo / PNG-Bild"
+  ],
+  "Escudo Casa": [
+    "Home crest",
+    "Escudo local",
+    "Écusson domicile",
+    "Heim-Wappen"
+  ],
+  "Escudo Visit.": [
+    "Away crest",
+    "Escudo visitante",
+    "Écusson visiteur",
+    "Gast-Wappen"
+  ],
+  "Relevo 3D": [
+    "3D Relief",
+    "Relieve 3D",
+    "Relief 3D",
+    "3D-Relief"
+  ],
+  "Placa": [
+    "Plate",
+    "Placa",
+    "Plaque",
+    "Platte"
+  ],
+  "Animação automática": [
+    "Auto animation",
+    "Animación automática",
+    "Animation automatique",
+    "Automatische Animation"
+  ],
+  "Giro": [
+    "Spin",
+    "Giro",
+    "Rotation",
+    "Drehung"
+  ],
+  "Posição e escala": [
+    "Position and scale",
+    "Posición y escala",
+    "Position et échelle",
+    "Position und Skalierung"
+  ],
+  "Resetar posição": [
+    "Reset position",
+    "Restablecer posición",
+    "Réinitialiser la position",
+    "Position zurücksetzen"
+  ],
+  "Escala": [
+    "Scale",
+    "Escala",
+    "Échelle",
+    "Skalierung"
+  ],
+  "Rotação": [
+    "Rotation",
+    "Rotación",
+    "Rotation",
+    "Rotation"
+  ],
+  "Modalidade e cena": [
+    "Sport and scene",
+    "Disciplina y escena",
+    "Discipline et scène",
+    "Sportart und Szene"
+  ],
+  "Modalidade ({0})": [
+    "Sport ({0})",
+    "Disciplina ({0})",
+    "Discipline ({0})",
+    "Sportart ({0})"
+  ],
+  "Cena esportiva": [
+    "Sports scene",
+    "Escena deportiva",
+    "Scène sportive",
+    "Sportszene"
+  ],
+  "Sincronizar com Esportes do CastDeck": [
+    "Sync with CastDeck Sports",
+    "Sincronizar con Deportes de CastDeck",
+    "Synchroniser avec CastDeck Sports",
+    "Mit CastDeck Sport synchronisieren"
+  ],
+  "Pausar relógio": [
+    "Pause clock",
+    "Pausar reloj",
+    "Mettre le chrono en pause",
+    "Uhr pausieren"
+  ],
+  "Iniciar relógio": [
+    "Start clock",
+    "Iniciar reloj",
+    "Démarrer le chrono",
+    "Uhr starten"
+  ],
+  "Zerar relógio": [
+    "Reset clock",
+    "Poner reloj a cero",
+    "Réinitialiser le chrono",
+    "Uhr zurücksetzen"
+  ],
+  "Cor Mandante": [
+    "Home color",
+    "Color local",
+    "Couleur domicile",
+    "Heimfarbe"
+  ],
+  "Cor Visitante": [
+    "Away color",
+    "Color visitante",
+    "Couleur visiteur",
+    "Gastfarbe"
+  ],
+  "Formação, evento e fase": [
+    "Formation, event, and stage",
+    "Formación, evento y fase",
+    "Formation, événement et phase",
+    "Aufstellung, Ereignis und Phase"
+  ],
+  "Formação tática": [
+    "Tactical formation",
+    "Formación táctica",
+    "Formation tactique",
+    "Taktische Aufstellung"
+  ],
+  "Evento / Lance": [
+    "Event / Play",
+    "Evento / Jugada",
+    "Événement / Action",
+    "Ereignis / Spielzug"
+  ],
+  "Rodada / Fase": [
+    "Round / Stage",
+    "Jornada / Fase",
+    "Journée / Phase",
+    "Runde / Phase"
+  ],
+  "Importador de elenco CSV": [
+    "CSV roster importer",
+    "Importador de plantilla CSV",
+    "Importateur d'effectif CSV",
+    "CSV-Kaderimport"
+  ],
+  "Abrir CSV": [
+    "Open CSV",
+    "Abrir CSV",
+    "Ouvrir CSV",
+    "CSV öffnen"
+  ],
+  "numero;nome;posicao 10;Gabriel;Atacante": [
+    "number;name;position 10;Gabriel;Forward",
+    "numero;nombre;posicion 10;Gabriel;Delantero",
+    "numero;nom;poste 10;Gabriel;Attaquant",
+    "nummer;name;position 10;Gabriel;Stürmer"
+  ],
+  "Importar elenco": [
+    "Import roster",
+    "Importar plantilla",
+    "Importer l'effectif",
+    "Kader importieren"
+  ],
+  "Logo 3D": [
+    "3D Logo",
+    "Logotipo 3D",
+    "Logo 3D",
+    "3D-Logo"
+  ],
+  "Emblema extrudado em relevo 3D (PNG/WebP, escudo ou sigla).": [
+    "Extruded 3D relief emblem (PNG/WebP, crest, or initials).",
+    "Emblema extruido en relieve 3D (PNG/WebP, escudo o sigla).",
+    "Emblème extrudé en relief 3D (PNG/WebP, écusson ou sigle).",
+    "Extrudiertes 3D-Relief-Emblem (PNG/WebP, Wappen oder Kürzel)."
+  ],
+  "Placa / Gramado": [
+    "Plate / Turf",
+    "Placa / Césped",
+    "Plaque / Pelouse",
+    "Platte / Rasen"
+  ],
+  "Tapete ou placa de patrocinador/arena pronta para perspectiva.": [
+    "Sponsor/arena mat or board ready for perspective.",
+    "Tapete o placa de patrocinador/estadio lista para perspectiva.",
+    "Tapis ou panneau de sponsor/arène prêt pour la perspective.",
+    "Sponsoren-/Arena-Teppich oder -Tafel bereit für Perspektive."
+  ],
+  "Placar AR": [
+    "AR Scoreboard",
+    "Marcador AR",
+    "Score AR",
+    "AR-Spielstand"
+  ],
+  "Placar ao vivo sincronizado com o módulo Sports do CastDeck.": [
+    "Live scoreboard synced with CastDeck's Sports module.",
+    "Marcador en vivo sincronizado con el módulo Deportes de CastDeck.",
+    "Score en direct synchronisé avec le module Sports de CastDeck.",
+    "Live-Spielstand synchronisiert mit dem Sport-Modul von CastDeck."
+  ],
+  "GC / Lower Third": [
+    "GC / Lower Third",
+    "GC / Lower Third",
+    "Bandeau / Lower Third",
+    "Bauchbinde / Lower Third"
+  ],
+  "Lower third moderno em vidro com foto/sigla, título e tag.": [
+    "Modern glass lower third with photo/initials, title, and tag.",
+    "Lower third moderno en vidrio con foto/sigla, título y etiqueta.",
+    "Bandeau moderne en verre avec photo/initiales, titre et étiquette.",
+    "Moderne Glas-Bauchbinde mit Foto/Initialen, Titel und Tag."
+  ],
+  "Cartão VS com escudos 3D dos times ou do Pack Esportivo.": [
+    "VS card with 3D team crests or from the Sports Pack.",
+    "Tarjeta VS con escudos 3D de los equipos o del Pack Deportivo.",
+    "Carte VS avec écussons 3D des équipes ou du Pack Sportif.",
+    "VS-Karte mit 3D-Teamwappen oder aus dem Sport-Paket."
+  ],
+  "Imagem AR": [
+    "AR Image",
+    "Imagen AR",
+    "Image AR",
+    "AR-Bild"
+  ],
+  "PNG/WebP transparente posicionado diretamente em realidade aumentada.": [
+    "Transparent PNG/WebP placed directly in augmented reality.",
+    "PNG/WebP transparente colocado directamente en realidad aumentada.",
+    "PNG/WebP transparent placé directement en réalité augmentée.",
+    "Transparentes PNG/WebP direkt in Augmented Reality platziert."
+  ],
+  "Pack Esportivo (31)": [
+    "Sports Pack (31)",
+    "Pack Deportivo (31)",
+    "Pack Sportif (31)",
+    "Sport-Paket (31)"
+  ],
+  "17 cenas gráficas e 31 modalidades esportivas integradas.": [
+    "17 graphic scenes and 31 built-in sports.",
+    "17 escenas gráficas y 31 disciplinas deportivas integradas.",
+    "17 scènes graphiques et 31 disciplines sportives intégrées.",
+    "17 Grafikszenen und 31 integrierte Sportarten."
+  ],
+  "INTERVALO": [
+    "HALFTIME",
+    "DESCANSO",
+    "MI-TEMPS",
+    "HALBZEIT"
+  ],
+  "TRANSMISSÃO AO VIVO": [
+    "LIVE BROADCAST",
+    "TRANSMISIÓN EN VIVO",
+    "DIFFUSION EN DIRECT",
+    "LIVE-ÜBERTRAGUNG"
+  ],
+  "Nome do Convidado": [
+    "Guest Name",
+    "Nombre del Invitado",
+    "Nom de l'invité",
+    "Name des Gasts"
+  ],
+  "Comentarista · CastDeck": [
+    "Commentator · CastDeck",
+    "Comentarista · CastDeck",
+    "Commentateur · CastDeck",
+    "Kommentator · CastDeck"
+  ],
+  "IMAGEM AR": [
+    "AR IMAGE",
+    "IMAGEN AR",
+    "IMAGE AR",
+    "AR-BILD"
+  ],
+  "Envie um PNG ou WebP transparente": [
+    "Upload a transparent PNG or WebP",
+    "Sube un PNG o WebP transparente",
+    "Importez un PNG ou WebP transparent",
+    "Laden Sie ein transparentes PNG oder WebP hoch"
+  ],
+  "Titulares": [
+    "Starters",
+    "Titulares",
+    "Titulaires",
+    "Startaufstellung"
+  ],
+  "BAIXA": [
+    "BOT",
+    "BAJA",
+    "BAS",
+    "UNTEN"
+  ],
+  "ALTA": [
+    "TOP",
+    "ALTA",
+    "HAUT",
+    "OBEN"
+  ],
+  "REBATE": [
+    "BATTING",
+    "BATEA",
+    "AU BÂTON",
+    "SCHLÄGT"
+  ],
+  "DEFENDE": [
+    "FIELDING",
+    "DEFIENDE",
+    "EN DÉFENSE",
+    "FELD"
+  ],
+  "Idade": [
+    "Age",
+    "Edad",
+    "Âge",
+    "Alter"
+  ],
+  "Altura · cm": [
+    "Height · cm",
+    "Altura · cm",
+    "Taille · cm",
+    "Größe · cm"
+  ],
+  "Peso · kg": [
+    "Weight · kg",
+    "Peso · kg",
+    "Poids · kg",
+    "Gewicht · kg"
+  ],
+  "Alcance · cm": [
+    "Reach · cm",
+    "Alcance · cm",
+    "Allonge · cm",
+    "Reichweite · cm"
+  ],
+  "Cartel": [
+    "Record",
+    "Récord",
+    "Palmarès",
+    "Bilanz"
+  ],
+  "País": [
+    "Country",
+    "País",
+    "Pays",
+    "Land"
+  ],
+  "Card de lutas": [
+    "Fight card",
+    "Cartelera",
+    "Carte des combats",
+    "Fightcard"
+  ],
+  "Pos.": [
+    "Pos.",
+    "Pos.",
+    "Pos.",
+    "Pos."
+  ],
+  "Atleta": [
+    "Athlete",
+    "Atleta",
+    "Athlète",
+    "Athlet"
+  ],
+  "A definir": [
+    "TBD",
+    "Por definir",
+    "À définir",
+    "Offen"
+  ],
+  "Cartel profissional": [
+    "Pro record",
+    "Récord profesional",
+    "Palmarès pro",
+    "Profibilanz"
+  ],
+  "Vitórias": [
+    "Wins",
+    "Victorias",
+    "Victoires",
+    "Siege"
+  ],
+  "Derrotas": [
+    "Losses",
+    "Derrotas",
+    "Défaites",
+    "Niederlagen"
+  ],
+  "Empates": [
+    "Draws",
+    "Empates",
+    "Nuls",
+    "Unentschieden"
+  ],
+  "Vencedor": [
+    "Winner",
+    "Ganador",
+    "Vainqueur",
+    "Sieger"
+  ],
+  "Frente a frente": [
+    "Head to head",
+    "Cara a cara",
+    "Face à face",
+    "Direktvergleich"
+  ],
+  "SETS": [
+    "SETS",
+    "SETS",
+    "SETS",
+    "SÄTZE"
+  ],
+  "DE {0}": [
+    "OF {0}",
+    "DE {0}",
+    "SUR {0}",
+    "VON {0}"
+  ],
+  "SAI {0}": [
+    "OUT {0}",
+    "SALE {0}",
+    "SORT {0}",
+    "RAUS {0}"
+  ],
+  "ENTRA {0}": [
+    "IN {0}",
+    "ENTRA {0}",
+    "ENTRE {0}",
+    "REIN {0}"
+  ],
+  "{0}ª DESCIDA / {1} JARDAS": [
+    "{0} DOWN / {1} YARDS",
+    "{0}ª OPORTUNIDAD / {1} YARDAS",
+    "{0}E TENTATIVE / {1} YARDS",
+    "{0}. VERSUCH / {1} YARDS"
+  ],
+  "Campo e quadra": [
+    "Field and court",
+    "Campo y pista",
+    "Terrain et court",
+    "Feld und Halle"
+  ],
+  "Rede e raquete": [
+    "Net and racket",
+    "Red y raqueta",
+    "Filet et raquette",
+    "Netz und Schläger"
+  ],
+  "Lutas": [
+    "Combat sports",
+    "Lucha",
+    "Sports de combat",
+    "Kampfsport"
+  ],
+  "Pista e individuais": [
+    "Track and individual",
+    "Pista e individuales",
+    "Piste et individuels",
+    "Bahn und Einzel"
+  ],
+  "Arena digital": [
+    "Digital arena",
+    "Arena digital",
+    "Arène numérique",
+    "Digitale Arena"
+  ],
+  "Futebol 7": [
+    "7-a-side soccer",
+    "Fútbol 7",
+    "Foot à 7",
+    "7er-Fußball"
+  ],
+  "Futebol de areia": [
+    "Beach soccer",
+    "Fútbol playa",
+    "Beach soccer",
+    "Beachsoccer"
+  ],
+  "Basquete": [
+    "Basketball",
+    "Baloncesto",
+    "Basket-ball",
+    "Basketball"
+  ],
+  "Basquete 3x3": [
+    "3x3 Basketball",
+    "Baloncesto 3x3",
+    "Basket 3x3",
+    "3x3-Basketball"
+  ],
+  "Handebol": [
+    "Handball",
+    "Balonmano",
+    "Handball",
+    "Handball"
+  ],
+  "Rugby XV": [
+    "Rugby XV",
+    "Rugby XV",
+    "Rugby à XV",
+    "Rugby XV"
+  ],
+  "Futebol americano": [
+    "American football",
+    "Fútbol americano",
+    "Football américain",
+    "American Football"
+  ],
+  "Beisebol": [
+    "Baseball",
+    "Béisbol",
+    "Baseball",
+    "Baseball"
+  ],
+  "Softbol": [
+    "Softball",
+    "Sóftbol",
+    "Softball",
+    "Softball"
+  ],
+  "Vôlei": [
+    "Volleyball",
+    "Voleibol",
+    "Volley-ball",
+    "Volleyball"
+  ],
+  "Vôlei de praia": [
+    "Beach volleyball",
+    "Vóley playa",
+    "Beach-volley",
+    "Beachvolleyball"
+  ],
+  "Futevôlei": [
+    "Footvolley",
+    "Futvóley",
+    "Footvolley",
+    "Footvolley"
+  ],
+  "Tênis": [
+    "Tennis",
+    "Tenis",
+    "Tennis",
+    "Tennis"
+  ],
+  "Padel": [
+    "Padel",
+    "Pádel",
+    "Padel",
+    "Padel"
+  ],
+  "Beach tennis": [
+    "Beach tennis",
+    "Tenis playa",
+    "Beach tennis",
+    "Beach-Tennis"
+  ],
+  "Tênis de mesa": [
+    "Table tennis",
+    "Tenis de mesa",
+    "Tennis de table",
+    "Tischtennis"
+  ],
+  "MMA": [
+    "MMA",
+    "MMA",
+    "MMA",
+    "MMA"
+  ],
+  "Boxe": [
+    "Boxing",
+    "Boxeo",
+    "Boxe",
+    "Boxen"
+  ],
+  "Muay thai": [
+    "Muay Thai",
+    "Muay thai",
+    "Muay thaï",
+    "Muay Thai"
+  ],
+  "Kickboxing": [
+    "Kickboxing",
+    "Kickboxing",
+    "Kick-boxing",
+    "Kickboxen"
+  ],
+  "Jiu-jítsu": [
+    "Jiu-jitsu",
+    "Jiu-jitsu",
+    "Jiu-jitsu",
+    "Jiu-Jitsu"
+  ],
+  "Judô": [
+    "Judo",
+    "Judo",
+    "Judo",
+    "Judo"
+  ],
+  "Luta olímpica": [
+    "Wrestling",
+    "Lucha libre",
+    "Lutte olympique",
+    "Ringen"
+  ],
+  "Automobilismo": [
+    "Motorsport",
+    "Automovilismo",
+    "Sport automobile",
+    "Motorsport"
+  ],
+  "Motociclismo": [
+    "Motorcycle racing",
+    "Motociclismo",
+    "Sport moto",
+    "Motorradsport"
+  ],
+  "Corrida de rua": [
+    "Road running",
+    "Carrera de ruta",
+    "Course sur route",
+    "Straßenlauf"
+  ],
+  "Ciclismo": [
+    "Cycling",
+    "Ciclismo",
+    "Cyclisme",
+    "Radsport"
+  ],
+  "Surfe": [
+    "Surfing",
+    "Surf",
+    "Surf",
+    "Surfen"
+  ],
+  "Esports": [
+    "Esports",
+    "Esports",
+    "Esport",
+    "E-Sport"
+  ],
+  "GC de atleta": [
+    "Athlete lower third",
+    "GC de atleta",
+    "Bandeau d'athlète",
+    "Athleten-Bauchbinde"
+  ],
+  "Defesa": [
+    "Save",
+    "Parada",
+    "Arrêt",
+    "Parade"
+  ],
+  "Craque do jogo": [
+    "Player of the match",
+    "Jugador del partido",
+    "Joueur du match",
+    "Spieler des Spiels"
+  ],
+  "Resultado": [
+    "Result",
+    "Resultado",
+    "Résultat",
+    "Ergebnis"
+  ],
+  "Encarada": [
+    "Face-off",
+    "Careo",
+    "Face-à-face",
+    "Staredown"
+  ],
+  "Comparativo": [
+    "Comparison",
+    "Comparativa",
+    "Comparatif",
+    "Vergleich"
+  ],
+  "Estatísticas": [
+    "Statistics",
+    "Estadísticas",
+    "Statistiques",
+    "Statistiken"
+  ],
+  "Bateria": [
+    "Heat",
+    "Manga",
+    "Série",
+    "Lauf"
+  ],
+  "Classificação": [
+    "Standings",
+    "Clasificación",
+    "Classement",
+    "Rangliste"
+  ],
+  "Pódio": [
+    "Podium",
+    "Podio",
+    "Podium",
+    "Podium"
+  ],
+  "Competidores": [
+    "Competitors",
+    "Competidores",
+    "Compétiteurs",
+    "Teilnehmer"
+  ],
+  "Tempo ao vivo": [
+    "Live timing",
+    "Tiempo en vivo",
+    "Chrono en direct",
+    "Live-Zeitnahme"
+  ],
+  "Dupla": [
+    "Pair",
+    "Pareja",
+    "Duo",
+    "Doppel"
+  ],
+  "Formação": [
+    "Formation",
+    "Formación",
+    "Formation",
+    "Formation"
+  ],
+  "Duelo de dados": [
+    "Stats duel",
+    "Duelo de datos",
+    "Duel de stats",
+    "Daten-Duell"
+  ],
+  "Quarto": [
+    "Quarter",
+    "Cuarto",
+    "Quart-temps",
+    "Viertel"
+  ],
+  "Set": [
+    "Set",
+    "Set",
+    "Set",
+    "Satz"
+  ],
+  "Luta": [
+    "Bout",
+    "Combate",
+    "Combat",
+    "Kampf"
+  ],
+  "Round": [
+    "Round",
+    "Asalto",
+    "Round",
+    "Runde"
+  ],
+  "Volta": [
+    "Lap",
+    "Vuelta",
+    "Tour",
+    "Runde"
+  ],
+  "Km": [
+    "km",
+    "km",
+    "km",
+    "km"
+  ],
+  "Etapa": [
+    "Stage",
+    "Etapa",
+    "Étape",
+    "Etappe"
+  ],
+  "Mapa": [
+    "Map",
+    "Mapa",
+    "Carte",
+    "Karte"
+  ],
+  "Escolha um projeto Cast AR Esportes v2.": [
+    "Choose a Cast AR Sports v2 project.",
+    "Elige un proyecto Cast AR Deportes v2.",
+    "Choisissez un projet Cast AR Sports v2.",
+    "Wählen Sie ein Cast AR Sport v2-Projekt."
+  ],
+  "Projeto inválido ou incompleto. Os dados atuais foram mantidos.": [
+    "Invalid or incomplete project. Current data was kept.",
+    "Proyecto inválido o incompleto. Se mantuvieron los datos actuales.",
+    "Projet invalide ou incomplet. Les données actuelles ont été conservées.",
+    "Ungültiges oder unvollständiges Projekt. Aktuelle Daten wurden beibehalten."
+  ],
+  "Verifique as aspas no CSV.": [
+    "Check the quotes in the CSV.",
+    "Verifica las comillas en el CSV.",
+    "Vérifiez les guillemets dans le CSV.",
+    "Prüfen Sie die Anführungszeichen in der CSV-Datei."
+  ],
+  "Use de 1 a 60 linhas com o cabeçalho nome.": [
+    "Use 1 to 60 rows with a name header.",
+    "Usa de 1 a 60 filas con el encabezado nombre.",
+    "Utilisez de 1 à 60 lignes avec l'en-tête nom.",
+    "Verwenden Sie 1 bis 60 Zeilen mit der Kopfzeile name."
+  ],
+  "Nome ausente na linha {0}": [
+    "Missing name on row {0}",
+    "Falta el nombre en la fila {0}",
+    "Nom manquant à la ligne {0}",
+    "Name fehlt in Zeile {0}"
+  ],
+  "Gols": [
+    "Goals",
+    "Goles",
+    "Buts",
+    "Tore"
+  ],
+  "Assistências": [
+    "Assists",
+    "Asistencias",
+    "Passes décisives",
+    "Vorlagen"
+  ],
+  "Passes": [
+    "Passes",
+    "Pases",
+    "Passes",
+    "Pässe"
+  ],
+  "Finalizações": [
+    "Shots",
+    "Remates",
+    "Tirs",
+    "Abschlüsse"
+  ],
+  "Chutes": [
+    "Shots",
+    "Tiros",
+    "Tirs",
+    "Schüsse"
+  ],
+  "Defesas": [
+    "Saves",
+    "Paradas",
+    "Arrêts",
+    "Paraden"
+  ],
+  "Pontos": [
+    "Points",
+    "Puntos",
+    "Points",
+    "Punkte"
+  ],
+  "Rebotes": [
+    "Rebounds",
+    "Rebotes",
+    "Rebonds",
+    "Rebounds"
+  ],
+  "Bolas de 2": [
+    "2-pointers",
+    "Tiros de 2",
+    "Paniers à 2 pts",
+    "2-Punkte-Würfe"
+  ],
+  "Arremessos": [
+    "Shots",
+    "Lanzamientos",
+    "Tirs",
+    "Würfe"
+  ],
+  "Tries": [
+    "Tries",
+    "Ensayos",
+    "Essais",
+    "Versuche"
+  ],
+  "Conversões": [
+    "Conversions",
+    "Conversiones",
+    "Transformations",
+    "Erhöhungen"
+  ],
+  "Tackles": [
+    "Tackles",
+    "Placajes",
+    "Plaquages",
+    "Tackles"
+  ],
+  "Jardas": [
+    "Yards",
+    "Yardas",
+    "Yards",
+    "Yards"
+  ],
+  "Recepções": [
+    "Receptions",
+    "Recepciones",
+    "Réceptions",
+    "Fänge"
+  ],
+  "Bloqueios": [
+    "Blocks",
+    "Bloqueos",
+    "Contres",
+    "Blocks"
+  ],
+  "Aces": [
+    "Aces",
+    "Aces",
+    "Aces",
+    "Asse"
+  ],
+  "Ataques": [
+    "Attacks",
+    "Ataques",
+    "Attaques",
+    "Angriffe"
+  ],
+  "Winners": [
+    "Winners",
+    "Ganadores",
+    "Coups gagnants",
+    "Winner"
+  ],
+  "1º serviço": [
+    "1st serve",
+    "1.er servicio",
+    "1er service",
+    "1. Aufschlag"
+  ],
+  "Erros": [
+    "Errors",
+    "Errores",
+    "Fautes",
+    "Fehler"
+  ],
+  "Smashes": [
+    "Smashes",
+    "Remates",
+    "Smashes",
+    "Smashes"
+  ],
+  "Saques": [
+    "Serves",
+    "Saques",
+    "Services",
+    "Aufschläge"
+  ],
+  "Quedas": [
+    "Takedowns",
+    "Derribos",
+    "Mises au sol",
+    "Takedowns"
+  ],
+  "Passagens": [
+    "Passes",
+    "Pases de guardia",
+    "Passages",
+    "Passes"
+  ],
+  "Golpes": [
+    "Strikes",
+    "Golpes",
+    "Frappes",
+    "Treffer"
+  ],
+  "Jabs": [
+    "Jabs",
+    "Jabs",
+    "Jabs",
+    "Jabs"
+  ],
+  "Knockdowns": [
+    "Knockdowns",
+    "Derribos",
+    "Knockdowns",
+    "Niederschläge"
+  ],
+  "Reversões": [
+    "Reversals",
+    "Inversiones",
+    "Renversements",
+    "Reversals"
+  ],
+  "Diferença": [
+    "Gap",
+    "Diferencia",
+    "Écart",
+    "Rückstand"
+  ],
+  "Boxes": [
+    "Pit stops",
+    "Boxes",
+    "Arrêts aux stands",
+    "Boxenstopps"
+  ],
+  "Equipe": [
+    "Team",
+    "Equipo",
+    "Équipe",
+    "Team"
+  ],
+  "Parcial": [
+    "Split",
+    "Parcial",
+    "Partiel",
+    "Zwischenzeit"
+  ],
+  "Total": [
+    "Total",
+    "Total",
+    "Total",
+    "Gesamt"
+  ],
+  "Onda 1": [
+    "Wave 1",
+    "Ola 1",
+    "Vague 1",
+    "Welle 1"
+  ],
+  "Onda 2": [
+    "Wave 2",
+    "Ola 2",
+    "Vague 2",
+    "Welle 2"
+  ],
+  "Abates": [
+    "Kills",
+    "Bajas",
+    "Éliminations",
+    "Kills"
+  ],
+  "Mortes": [
+    "Deaths",
+    "Muertes",
+    "Morts",
+    "Tode"
+  ],
+  "Ponta": [
+    "Winger",
+    "Extremo",
+    "Ailier",
+    "Außenstürmer"
+  ],
+  "Ala": [
+    "Wing",
+    "Ala",
+    "Ailier",
+    "Flügel"
+  ],
+  "Pivô": [
+    "Pivot",
+    "Pívot",
+    "Pivot",
+    "Pivot"
+  ],
+  "Armador": [
+    "Point guard",
+    "Base",
+    "Meneur",
+    "Aufbauspieler"
+  ],
+  "Ala-armador": [
+    "Shooting guard",
+    "Escolta",
+    "Arrière",
+    "Shooting Guard"
+  ],
+  "Ala-pivô": [
+    "Power forward",
+    "Ala-pívot",
+    "Ailier fort",
+    "Power Forward"
+  ],
+  "Central": [
+    "Center",
+    "Central",
+    "Central",
+    "Mitte"
+  ],
+  "Pilar": [
+    "Prop",
+    "Pilar",
+    "Pilier",
+    "Pfeiler"
+  ],
+  "Talonador": [
+    "Hooker",
+    "Talonador",
+    "Talonneur",
+    "Hakler"
+  ],
+  "Segunda linha": [
+    "Lock",
+    "Segunda línea",
+    "Deuxième ligne",
+    "Zweite Reihe"
+  ],
+  "Asa": [
+    "Flanker",
+    "Ala",
+    "Troisième ligne aile",
+    "Flanker"
+  ],
+  "Oitavo": [
+    "Number 8",
+    "Número 8",
+    "Numéro 8",
+    "Nummer 8"
+  ],
+  "Levantador": [
+    "Setter",
+    "Colocador",
+    "Passeur",
+    "Zuspieler"
+  ],
+  "Ponteiro": [
+    "Outside hitter",
+    "Punta",
+    "Réceptionneur-attaquant",
+    "Außenangreifer"
+  ],
+  "Oposto": [
+    "Opposite",
+    "Opuesto",
+    "Pointu",
+    "Diagonalangreifer"
+  ],
+  "Bloqueio": [
+    "Blocker",
+    "Bloqueo",
+    "Contreur",
+    "Block"
+  ],
+  "Ataque": [
+    "Attacker",
+    "Ataque",
+    "Attaquant",
+    "Angriff"
+  ],
+  "Individual": [
+    "Singles",
+    "Individual",
+    "Simple",
+    "Einzel"
+  ],
+  "Lutador": [
+    "Fighter",
+    "Luchador",
+    "Combattant",
+    "Kämpfer"
+  ],
+  "Piloto": [
+    "Driver",
+    "Piloto",
+    "Pilote",
+    "Fahrer"
+  ],
+  "Corredor": [
+    "Runner",
+    "Corredor",
+    "Coureur",
+    "Läufer"
+  ],
+  "Ciclista": [
+    "Cyclist",
+    "Ciclista",
+    "Cycliste",
+    "Radfahrer"
+  ],
+  "Surfista": [
+    "Surfer",
+    "Surfista",
+    "Surfeur",
+    "Surfer"
+  ],
+  "Capitão": [
+    "Captain",
+    "Capitán",
+    "Capitaine",
+    "Kapitän"
+  ],
+  "Suporte": [
+    "Support",
+    "Soporte",
+    "Support",
+    "Support"
+  ],
+  "Cast AR (gráficos & tracking)": [
+    "Cast AR (graphics & tracking)",
+    "Cast AR (gráficos y tracking)",
+    "Cast AR (graphiques et tracking)",
+    "Cast AR (Grafiken & Tracking)"
+  ],
+  "AR & Gráficos": [
+    "AR & Graphics",
+    "AR y gráficos",
+    "AR et graphiques",
+    "AR & Grafiken"
+  ],
+  "Mídia & Tela": [
+    "Media & Screen",
+    "Medios y pantalla",
+    "Média et écran",
+    "Medien & Bildschirm"
+  ],
+  "Telas, web e rede": [
+    "Screens, web & network",
+    "Pantallas, web y red",
+    "Écrans, web et réseau",
+    "Bildschirme, Web & Netzwerk"
+  ],
+  "Conteúdo externo e sem fio": [
+    "External & wireless content",
+    "Contenido externo e inalámbrico",
+    "Contenu externe et sans fil",
+    "Externe & drahtlose Inhalte"
+  ],
+  "Buscar fonte — ex.: cast ar, câmera, celular, tela, NDI, WhatsApp…": [
+    "Search source — e.g.: cast ar, camera, phone, screen, NDI, WhatsApp…",
+    "Buscar fuente — ej.: cast ar, cámara, móvil, pantalla, NDI, WhatsApp…",
+    "Rechercher une source — ex. : cast ar, caméra, téléphone, écran, NDI, WhatsApp…",
+    "Quelle suchen — z. B.: Cast AR, Kamera, Handy, Bildschirm, NDI, WhatsApp…"
+  ],
+  "Nenhuma fonte corresponde à sua busca. Limpe o filtro para ver todas as opções.": [
+    "No source matches your search. Clear the filter to see all options.",
+    "Ninguna fuente coincide con tu búsqueda. Limpia el filtro para ver todas las opciones.",
+    "Aucune source ne correspond à votre recherche. Effacez le filtre pour voir toutes les options.",
+    "Keine Quelle entspricht Ihrer Suche. Filter löschen, um alle Optionen zu sehen."
+  ],
+  "Buscar Cast AR, fonte, cena, GC, painel, MIDI ou ação…": [
+    "Search Cast AR, source, scene, banner, panel, MIDI or action…",
+    "Buscar Cast AR, fuente, escena, rótulo, panel, MIDI o acción…",
+    "Rechercher Cast AR, source, scène, bandeau, panneau, MIDI ou action…",
+    "Cast AR, Quelle, Szene, Bauchbinde, Panel, MIDI oder Aktion suchen…"
+  ],
+  "Fontes ativas": [
+    "Active sources",
+    "Fuentes activas",
+    "Sources actives",
+    "Aktive Quellen"
+  ],
+  "Em destaque": [
+    "Featured",
+    "Destacados",
+    "À la une",
+    "Empfohlen"
+  ],
+  "Ações rápidas": [
+    "Quick actions",
+    "Acciones rápidas",
+    "Actions rapides",
+    "Schnellaktionen"
+  ],
+  "＋ Composto": [
+    "+ Composite",
+    "+ Compuesto",
+    "+ Composé",
+    "+ Komposit"
+  ],
+  "＋ Overlay α": [
+    "+ Alpha Overlay",
+    "+ Overlay α",
+    "+ Overlay α",
+    "+ Alpha-Overlay"
+  ],
+  "Abrir painel Cast AR (tracking, arte e esportes)": [
+    "Open Cast AR panel (tracking, graphics and sports)",
+    "Abrir panel Cast AR (tracking, gráficos y deportes)",
+    "Ouvrir le panneau Cast AR (tracking, graphiques et sports)",
+    "Cast AR-Panel öffnen (Tracking, Grafik und Sport)"
+  ],
+  "Tirar gráficos AR do ar": [
+    "Take AR graphics off air",
+    "Sacar gráficos AR del aire",
+    "Retirer les graphiques AR de l’antenne",
+    "AR-Grafiken ausblenden"
+  ],
+  "Colocar gráficos AR no ar": [
+    "Put AR graphics on air",
+    "Poner gráficos AR al aire",
+    "Mettre les graphiques AR à l’antenne",
+    "AR-Grafiken einblenden"
+  ],
+  "Remover fonte Cast AR": [
+    "Remove Cast AR source",
+    "Eliminar fuente Cast AR",
+    "Supprimer la source Cast AR",
+    "Cast AR-Quelle entfernen"
+  ],
+  "Filtrar resultados": [
+    "Filter results",
+    "Filtrar resultados",
+    "Filtrer les résultats",
+    "Ergebnisse filtern"
+  ],
+  "Filtrar tipos de fonte": [
+    "Filter source types",
+    "Filtrar tipos de fuente",
+    "Filtrer les types de sources",
+    "Quellentypen filtern"
+  ],
+  "Adicionar Fonte (Câmera, AR, Tela, NDI, Mídia…)": [
+    "Add Source (Camera, AR, Screen, NDI, Media…)",
+    "Añadir fuente (Cámara, AR, Pantalla, NDI, Medios…)",
+    "Ajouter une source (Caméra, AR, Écran, NDI, Média…)",
+    "Quelle hinzufügen (Kamera, AR, Bildschirm, NDI, Medien…)"
+  ],
+  "Abrir catálogo completo de fontes": [
+    "Open full source catalog",
+    "Abrir catálogo completo de fuentes",
+    "Ouvrir le catalogue complet des sources",
+    "Vollständigen Quellenkatalog öffnen"
+  ],
+  "Adicione câmeras, Cast AR, telas, áudio, mídia ou entradas de rede ao estúdio.": [
+    "Add cameras, Cast AR, screens, audio, media or network inputs to the studio.",
+    "Añade cámaras, Cast AR, pantallas, audio, medios o entradas de red al estudio.",
+    "Ajoutez des caméras, Cast AR, écrans, audio, médias ou entrées réseau au studio.",
+    "Fügen Sie Kameras, Cast AR, Bildschirme, Audio, Medien oder Netzwerkeingänge zum Studio hinzu."
+  ],
+  "Gráficos 3D com tracking planar, placa no gramado e 31 esportes como fonte.": [
+    "3D graphics with planar tracking, turf banner and 31 sports as a source.",
+    "Gráficos 3D con tracking planar, valla en el césped y 31 deportes como fuente.",
+    "Graphiques 3D avec tracking planaire, panneau sur pelouse et 31 sports en source.",
+    "3D-Grafiken mit planarem Tracking, Rasenbande und 31 Sportarten als Quelle."
+  ],
+  "Vídeos, imagens (PNG com transparência) e áudios do PC ou da biblioteca.": [
+    "Videos, images (transparent PNG) and audio from PC or library.",
+    "Vídeos, imágenes (PNG transparente) y audio desde el PC o biblioteca.",
+    "Vidéos, images (PNG transparent) et audio du PC ou de la bibliothèque.",
+    "Videos, Bilder (transparentes PNG) und Audio vom PC oder aus der Bibliothek."
+  ],
+  "Página web (Browser)": [
+    "Web page (Browser)",
+    "Página web (Navegador)",
+    "Page web (Navigateur)",
+    "Webseite (Browser)"
+  ],
+  "Painel, placar ou overlay HTML com transparência.": [
+    "Dashboard, scoreboard or transparent HTML overlay.",
+    "Panel, marcador u overlay HTML transparente.",
+    "Tableau de bord, score ou overlay HTML transparent.",
+    "Dashboard, Anzeigetafel oder transparentes HTML-Overlay."
+  ],
+  "Entradas e som do sistema": [
+    "Inputs & system sound",
+    "Entradas y sonido del sistema",
+    "Entrées et son système",
+    "Eingänge & Systemton"
+  ],
+  "Câmera USB (UVC)": [
+    "USB Camera (UVC)",
+    "Cámara USB (UVC)",
+    "Caméra USB (UVC)",
+    "USB-Kamera (UVC)"
+  ],
+  "Estúdio 3D · tracking planar, gramado e 31 esportes": [
+    "3D studio · planar tracking, turf & 31 sports",
+    "Estudio 3D · tracking planar, césped y 31 deportes",
+    "Studio 3D · tracking planaire, pelouse et 31 sports",
+    "3D-Studio · planares Tracking, Rasen & 31 Sportarten"
+  ],
+  "Fonte ao vivo · vídeo + gráficos AR": [
+    "Live source · video + AR graphics",
+    "Fuente en vivo · vídeo + gráficos AR",
+    "Source en direct · vidéo + graphiques AR",
+    "Live-Quelle · Video + AR-Grafiken"
+  ],
+  "Fonte transparente · apenas gráficos AR": [
+    "Transparent source · AR graphics only",
+    "Fuente transparente · solo gráficos AR",
+    "Source transparente · graphiques AR seuls",
+    "Transparente Quelle · nur AR-Grafiken"
+  ],
+  "Alternar visibilidade dos gráficos AR": [
+    "Toggle AR graphics visibility",
+    "Alternar visibilidad de gráficos AR",
+    "Basculer la visibilité des graphiques AR",
+    "Sichtbarkeit der AR-Grafiken umschalten"
+  ],
+  "Cast AR · Tirar do ar": [
+    "Cast AR · Take off air",
+    "Cast AR · Sacar del aire",
+    "Cast AR · Retirer de l’antenne",
+    "Cast AR · Ausblenden"
+  ],
+  "Cast AR · Colocar no ar": [
+    "Cast AR · Put on air",
+    "Cast AR · Poner al aire",
+    "Cast AR · Mettre à l’antenne",
+    "Cast AR · Einblenden"
+  ],
+  "Adicionar fonte Cast AR (Composto)": [
+    "Add Cast AR source (Composite)",
+    "Añadir fuente Cast AR (Compuesta)",
+    "Ajouter une source Cast AR (Composée)",
+    "Cast AR-Quelle hinzufügen (Komposit)"
+  ],
+  "Adicionar fonte Cast AR (Overlay α)": [
+    "Add Cast AR source (Alpha Overlay)",
+    "Añadir fuente Cast AR (Overlay α)",
+    "Ajouter une source Cast AR (Overlay α)",
+    "Cast AR-Quelle hinzufügen (Alpha-Overlay)"
+  ],
+  "Adicionar Mídia (arquivo ou biblioteca)": [
+    "Add Media (file or library)",
+    "Añadir medios (archivo o biblioteca)",
+    "Ajouter un média (fichier ou bibliothèque)",
+    "Medien hinzufügen (Datei oder Bibliothek)"
+  ],
+  "Adicionar Página Web (Browser)": [
+    "Add Web Page (Browser)",
+    "Añadir página web (Navegador)",
+    "Ajouter une page web (Navigateur)",
+    "Webseite hinzufügen (Browser)"
+  ],
+  "Adicionar Fonte OMT": [
+    "Add OMT Source",
+    "Añadir fuente OMT",
+    "Ajouter une source OMT",
+    "OMT-Quelle hinzufügen"
+  ],
+  "Capturar Áudio do PC": [
+    "Capture PC Audio",
+    "Capturar audio del PC",
+    "Capturer l’audio du PC",
+    "PC-Audio aufnehmen"
+  ],
+  "Adicionar Entrada de Áudio": [
+    "Add Audio Input",
+    "Añadir entrada de audio",
+    "Ajouter une entrée audio",
+    "Audioeingang hinzufügen"
+  ],
+  "Abrir Intercom / Mini PTT": [
+    "Open Intercom / Mini PTT",
+    "Abrir intercomunicador / Mini PTT",
+    "Ouvrir l’intercom / Mini PTT",
+    "Intercom / Mini-PTT öffnen"
+  ],
+  "Controle PTZ (VISCA)": [
+    "PTZ Control (VISCA)",
+    "Control PTZ (VISCA)",
+    "Contrôle PTZ (VISCA)",
+    "PTZ-Steuerung (VISCA)"
+  ],
+  "Projetor (saída HDMI / TV)": [
+    "Projector (HDMI / TV output)",
+    "Proyector (salida HDMI / TV)",
+    "Projecteur (sortie HDMI / TV)",
+    "Projektor (HDMI-/TV-Ausgabe)"
+  ],
+  "Abrir guia / tutorial do estúdio": [
+    "Open studio guide / tutorial",
+    "Abrir guía / tutorial del estudio",
+    "Ouvrir le guide / tutoriel du studio",
+    "Studio-Anleitung / Tutorial öffnen"
+  ],
+  "Ativar saída Vertical 9:16": [
+    "Enable Vertical 9:16 output",
+    "Activar salida vertical 9:16",
+    "Activer la sortie verticale 9:16",
+    "Vertikale 9:16-Ausgabe aktivieren"
+  ],
+  "Fechar saída Vertical 9:16": [
+    "Close Vertical 9:16 output",
+    "Cerrar salida vertical 9:16",
+    "Fermer la sortie verticale 9:16",
+    "Vertikale 9:16-Ausgabe schließen"
+  ],
+  "AR α": [
+    "AR α",
+    "AR α",
+    "AR α",
+    "AR α"
+  ],
+  "opção": [
+    "option",
+    "opción",
+    "option",
+    "Option"
+  ],
+  "opções": [
+    "options",
+    "opciones",
+    "options",
+    "Optionen"
+  ],
+  "Não foi possível apagar do servidor. Reinicie o CastDeck se atualizou agora.": [
+    "Could not delete from server. Restart CastDeck if you just updated.",
+    "No se pudo eliminar del servidor. Reinicia CastDeck si acabas de actualizar.",
+    "Impossible de supprimer du serveur. Redémarrez CastDeck si vous venez de mettre à jour.",
+    "Löschen auf dem Server fehlgeschlagen. Starten Sie CastDeck neu, falls Sie gerade aktualisiert haben."
+  ],
+  "Apagar todas as mensagens da lista (inclui as recebidas do WhatsApp)?": [
+    "Delete all messages from the list (includes WhatsApp messages)?",
+    "¿Eliminar todos los mensajes de la lista (incluye los recibidos de WhatsApp)?",
+    "Supprimer tous les messages de la liste (inclut ceux reçus de WhatsApp) ?",
+    "Alle Nachrichten aus der Liste löschen (einschließlich WhatsApp-Nachrichten)?"
+  ],
+  "AR · Realidade Aumentada": [
+    "AR · Augmented Reality",
+    "AR · Realidad aumentada",
+    "AR · Réalité augmentée",
+    "AR · Augmented Reality"
+  ],
+  "Realidade aumentada: tracking, gráficos 3D e envio ao ar": [
+    "Augmented reality: tracking, 3D graphics and on-air output",
+    "Realidad aumentada: tracking, gráficos 3D y envío al aire",
+    "Réalité augmentée : tracking, graphiques 3D et mise à l’antenne",
+    "Augmented Reality: Tracking, 3D-Grafiken und Live-Ausgabe"
+  ],
+  "Tracking planar, logo 3D, placa no gramado e esportes": [
+    "Planar tracking, 3D logo, turf banner and sports",
+    "Tracking planar, logo 3D, valla en el césped y deportes",
+    "Tracking planaire, logo 3D, panneau sur pelouse et sports",
+    "Planares Tracking, 3D-Logo, Rasenbande und Sport"
+  ],
+  "Janela separada": [
+    "Separate window",
+    "Ventana separada",
+    "Fenêtre séparée",
+    "Eigenes Fenster"
+  ],
+  "Abrir aba AR no painel": [
+    "Open AR tab in panel",
+    "Abrir pestaña AR en el panel",
+    "Ouvrir l’onglet AR dans le panneau",
+    "AR-Tab im Panel öffnen"
+  ],
+  "Aba AR (Realidade Aumentada)": [
+    "AR Tab (Augmented Reality)",
+    "Pestaña AR (Realidad aumentada)",
+    "Onglet AR (Réalité augmentée)",
+    "AR-Tab (Augmented Reality)"
+  ],
+  "Abrir o editor completo em janela separada": [
+    "Open full editor in a separate window",
+    "Abrir el editor completo en ventana separada",
+    "Ouvrir l’éditeur complet dans une fenêtre séparée",
+    "Vollständigen Editor in eigenem Fenster öffnen"
+  ],
+  "Abrir janela separada do Cast AR": [
+    "Open separate Cast AR window",
+    "Abrir ventana separada de Cast AR",
+    "Ouvrir la fenêtre séparée Cast AR",
+    "Eigenes Cast AR-Fenster öffnen"
+  ],
+  "Enviar direto ao PGM (overlay)": [
+    "Send directly to PGM (overlay)",
+    "Enviar directo al PGM (overlay)",
+    "Envoyer directement au PGM (overlay)",
+    "Direkt an PGM senden (Overlay)"
+  ],
+  "Enviar direto ao PGM (NO AR)": [
+    "Send directly to PGM (ON AIR)",
+    "Enviar directo al PGM (AL AIRE)",
+    "Envoyer directement au PGM (À L’ANTENNE)",
+    "Direkt an PGM senden (ON AIR)"
+  ],
+  "Direto no PGM": [
+    "Direct on PGM",
+    "Directo en PGM",
+    "Direct sur PGM",
+    "Direkt im PGM"
+  ],
+  "PGM direto pronto": [
+    "Direct PGM ready",
+    "PGM directo listo",
+    "PGM direct prêt",
+    "Direkt-PGM bereit"
+  ],
+  "✓ Composto ativo": [
+    "✓ Composite active",
+    "✓ Compuesto activo",
+    "✓ Composé actif",
+    "✓ Komposit aktiv"
+  ],
+  "✓ Overlay α ativo": [
+    "✓ Alpha overlay active",
+    "✓ Overlay α activo",
+    "✓ Overlay α actif",
+    "✓ Alpha-Overlay aktiv"
+  ],
+  "Abrir estúdio completo ↗": [
+    "Open full studio ↗",
+    "Abrir estudio completo ↗",
+    "Ouvrir le studio complet ↗",
+    "Vollständiges Studio öffnen ↗"
+  ],
+  "Rastreamento": [
+    "Tracking",
+    "Tracking",
+    "Tracking",
+    "Tracking"
+  ],
+  "Arte rápida": [
+    "Quick art",
+    "Arte rápido",
+    "Graphique rapide",
+    "Schnellgrafik"
+  ],
+  "Título / Marca": [
+    "Title / Brand",
+    "Título / Marca",
+    "Titre / Marque",
+    "Titel / Marke"
+  ],
+  "Cast AR (Janela separada)": [
+    "Cast AR (Separate window)",
+    "Cast AR (Ventana separada)",
+    "Cast AR (Fenêtre séparée)",
+    "Cast AR (Eigenes Fenster)"
+  ],
+  "Aba AR": [
+    "AR Tab",
+    "Pestaña AR",
+    "Onglet AR",
+    "AR-Tab"
+  ],
+  "Cast AR colocado NO AR.": [
+    "Cast AR put ON AIR.",
+    "Cast AR puesto AL AIRE.",
+    "Cast AR mis À L’ANTENNE.",
+    "Cast AR auf SENDUNG."
+  ],
+  "Cast AR fora do ar.": [
+    "Cast AR off air.",
+    "Cast AR fuera del aire.",
+    "Cast AR hors antenne.",
+    "Cast AR ausgeblendet."
+  ],
+  "Janela flutuante": [
+    "Floating window",
+    "Ventana flotante",
+    "Fenêtre flottante",
+    "Schwebendes Fenster"
+  ],
+  "Janela do estúdio fechada": [
+    "Studio window closed",
+    "Ventana del estudio cerrada",
+    "Fenêtre du studio fermée",
+    "Studiofenster geschlossen"
+  ],
+  "Corte para Cast AR no ar.": [
+    "Cut to Cast AR on air.",
+    "Corte a Cast AR al aire.",
+    "Coupe vers Cast AR à l’antenne.",
+    "Schnitt zu Cast AR auf Sendung."
+  ],
+  "Transição AUTO para Cast AR iniciada.": [
+    "AUTO transition to Cast AR started.",
+    "Transición AUTO a Cast AR iniciada.",
+    "Transition AUTO vers Cast AR lancée.",
+    "AUTO-Übergang zu Cast AR gestartet."
+  ],
+  "Cast AR enviado para a PRÉVIA.": [
+    "Cast AR sent to PREVIEW.",
+    "Cast AR enviado a PREVIEW.",
+    "Cast AR envoyé en PREVIEW.",
+    "Cast AR an VORSCHAU gesendet."
+  ],
+  "Janela do Cast AR fechada — abra a janela para enviar ao ar.": [
+    "Cast AR window is closed — open the window to go live.",
+    "La ventana de Cast AR está cerrada — ábrela para enviar al aire.",
+    "La fenêtre Cast AR est fermée — ouvrez-la pour passer à l'antenne.",
+    "Cast AR-Fenster ist geschlossen — öffnen Sie das Fenster, um auf Sendung zu gehen."
+  ],
+  "Abra a janela do Cast AR antes de enviar ao ar.": [
+    "Open the Cast AR window before going live.",
+    "Abre la ventana de Cast AR antes de enviar al aire.",
+    "Ouvrez la fenêtre Cast AR avant de passer à l'antenne.",
+    "Öffnen Sie das Cast AR-Fenster, bevor Sie auf Sendung gehen."
+  ],
+  "Cast AR fechado — retirado do ar automaticamente. Abra o Cast AR para voltar a usar.": [
+    "Cast AR closed — automatically taken off air. Open Cast AR to use it again.",
+    "Cast AR cerrado — retirado del aire automáticamente. Abre Cast AR para volver a usarlo.",
+    "Cast AR fermé — retiré de l'antenne automatiquement. Ouvrez Cast AR pour le réutiliser.",
+    "Cast AR geschlossen — automatisch vom Sender genommen. Öffnen Sie Cast AR, um es weiter zu nutzen."
+  ],
+  "Abrir Cast AR": [
+    "Open Cast AR",
+    "Abrir Cast AR",
+    "Ouvrir Cast AR",
+    "Cast AR öffnen"
+  ],
+  "Jogo": [
+    "Match",
+    "Partido",
+    "Match",
+    "Spiel"
+  ],
+  "Jogos": [
+    "Matches",
+    "Partidos",
+    "Matchs",
+    "Spiele"
+  ],
+  "Baterias": [
+    "Heats",
+    "Series",
+    "Séries",
+    "Läufe"
+  ],
+  "Corrida": [
+    "Race",
+    "Carrera",
+    "Course",
+    "Rennen"
+  ],
+  "Corridas": [
+    "Races",
+    "Carreras",
+    "Courses",
+    "Rennen"
+  ],
+  "Etapas": [
+    "Stages",
+    "Etapas",
+    "Étapes",
+    "Etappen"
+  ],
+  "Série": [
+    "Series",
+    "Serie",
+    "Série",
+    "Serie"
+  ],
+  "Séries": [
+    "Series",
+    "Series",
+    "Séries",
+    "Serien"
+  ],
+  "Nova luta": [
+    "New bout",
+    "Nueva pelea",
+    "Nouveau combat",
+    "Neuer Kampf"
+  ],
+  "Nova bateria": [
+    "New heat",
+    "Nueva serie",
+    "Nouvelle série",
+    "Neuer Lauf"
+  ],
+  "Renomear / Categoria": [
+    "Rename / Category",
+    "Renombrar / Categoría",
+    "Renommer / Catégorie",
+    "Umbenennen / Kategorie"
+  ],
+  "Mover para esquerda": [
+    "Move left",
+    "Mover a la izquierda",
+    "Déplacer à gauche",
+    "Nach links verschieben"
+  ],
+  "Mover para direita": [
+    "Move right",
+    "Mover a la derecha",
+    "Déplacer à droite",
+    "Nach rechts verschieben"
+  ],
+  "Salvar agora": [
+    "Save now",
+    "Guardar ahora",
+    "Enregistrer maintenant",
+    "Jetzt speichern"
+  ],
+  "Exportar modalidade atual": [
+    "Export current sport",
+    "Exportar modalidad actual",
+    "Exporter la discipline actuelle",
+    "Aktuelle Sportart exportieren"
+  ],
+  "Exportar backup completo": [
+    "Export full backup",
+    "Exportar copia de seguridad completa",
+    "Exporter la sauvegarde complète",
+    "Vollständiges Backup exportieren"
+  ],
+  "Importar projeto ou backup": [
+    "Import project or backup",
+    "Importar proyecto o copia de seguridad",
+    "Importer un projet ou une sauvegarde",
+    "Projekt oder Backup importieren"
+  ],
+  "Restaurar exemplo": [
+    "Restore sample",
+    "Restaurar ejemplo",
+    "Restaurer l'exemple",
+    "Beispiel wiederherstellen"
+  ],
+  "Projeto exportado.": [
+    "Project exported.",
+    "Proyecto exportado.",
+    "Projet exporté.",
+    "Projekt exportiert."
+  ],
+  "Backup completo exportado.": [
+    "Full backup exported.",
+    "Copia de seguridad completa exportada.",
+    "Sauvegarde complète exportée.",
+    "Vollständiges Backup exportiert."
+  ],
+  "Projeto importado com sucesso.": [
+    "Project imported successfully.",
+    "Proyecto importado correctamente.",
+    "Projet importé avec succès.",
+    "Projekt erfolgreich importiert."
+  ],
+  "Salvo localmente": [
+    "Saved locally",
+    "Guardado localmente",
+    "Enregistré localement",
+    "Lokal gespeichert"
+  ],
+  "Salvando…": [
+    "Saving…",
+    "Guardando…",
+    "Enregistrement…",
+    "Speichern…"
+  ],
+  "Exporte o projeto": [
+    "Export the project",
+    "Exporta el proyecto",
+    "Exportez le projet",
+    "Projekt exportieren"
+  ],
+  "Selecionar template": [
+    "Select template",
+    "Seleccionar plantilla",
+    "Sélectionner le modèle",
+    "Vorlage auswählen"
+  ],
+  "Copiar ajustes de": [
+    "Copy settings from",
+    "Copiar ajustes de",
+    "Copier les réglages de",
+    "Einstellungen kopieren von"
+  ],
+  "Aplicar estes ajustes em todos os templates": [
+    "Apply these settings to all templates",
+    "Aplicar estos ajustes a todas las plantillas",
+    "Appliquer ces réglages à tous les modèles",
+    "Diese Einstellungen auf alle Vorlagen anwenden"
+  ],
+  "Cor de destaque": [
+    "Accent color",
+    "Color de acento",
+    "Couleur d'accentuation",
+    "Akzentfarbe"
+  ],
+  "Modo de tracking": [
+    "Tracking mode",
+    "Modo de seguimiento",
+    "Mode de suivi",
+    "Tracking-Modus"
+  ],
+  "Redefinir ajustes deste template": [
+    "Reset this template's settings",
+    "Restablecer ajustes de esta plantilla",
+    "Réinitialiser les réglages de ce modèle",
+    "Einstellungen dieser Vorlage zurücksetzen"
+  ],
+  "Salvar PNG deste template": [
+    "Save PNG of this template",
+    "Guardar PNG de esta plantilla",
+    "Enregistrer le PNG de ce modèle",
+    "PNG dieser Vorlage speichern"
+  ],
+  "Exibir / Ocultar no ar": [
+    "Show / Hide on air",
+    "Mostrar / Ocultar al aire",
+    "Afficher / Masquer à l'antenne",
+    "Auf Sendung ein-/ausblenden"
+  ],
+  "Mesa de Corte": [
+    "Switcher",
+    "Mesa de corte",
+    "Mélangeur",
+    "Bildmischer"
+  ],
+  "Modalidade": [
+    "Sport",
+    "Modalidad",
+    "Discipline",
+    "Sportart"
+  ],
+  "Operação": [
+    "Operation",
+    "Operación",
+    "Opération",
+    "Betrieb"
+  ],
+  "Marcas": [
+    "Brands",
+    "Marcas",
+    "Marques",
+    "Marken"
+  ],
+  "Vídeo e 3D": [
+    "Video & 3D",
+    "Vídeo y 3D",
+    "Vidéo et 3D",
+    "Video & 3D"
+  ],
+  "Templates": [
+    "Templates",
+    "Plantillas",
+    "Modèles",
+    "Vorlagen"
+  ],
+  "Saída limpa": [
+    "Clean output",
+    "Salida limpia",
+    "Sortie propre",
+    "Clean-Output"
+  ],
+  "Perspectiva": [
+    "Perspective",
+    "Perspectiva",
+    "Perspective",
+    "Perspektive"
+  ],
+  "HUD fixo": [
+    "Fixed HUD",
+    "HUD fijo",
+    "HUD fixe",
+    "Festes HUD"
+  ],
+  "Só gramado": [
+    "Turf only",
+    "Solo césped",
+    "Pelouse seule",
+    "Nur Rasen"
+  ],
+  "Ocultar perda": [
+    "Hide on loss",
+    "Ocultar al perder",
+    "Masquer en perte",
+    "Bei Verlust ausblenden"
+  ],
+  "Ocultar grafismo": [
+    "Hide graphic",
+    "Ocultar grafismo",
+    "Masquer le graphisme",
+    "Grafik ausblenden"
+  ],
+  "Exibir grafismo": [
+    "Show graphic",
+    "Mostrar grafismo",
+    "Afficher le graphisme",
+    "Grafik einblenden"
+  ],
+  "Repetir entrada": [
+    "Replay intro",
+    "Repetir entrada",
+    "Rejouer l'entrée",
+    "Einblendung wiederholen"
+  ],
+  "Exemplos CSV prontos": [
+    "Ready CSV examples",
+    "Ejemplos CSV listos",
+    "Exemples CSV prêts",
+    "Fertige CSV-Beispiele"
+  ],
+  "NA PRÉVIA": [
+    "IN PREVIEW",
+    "EN PREVIA",
+    "EN PRÉVISUALISATION",
+    "IN VORSCHAU"
+  ],
+  "DESCONECTADO": [
+    "DISCONNECTED",
+    "DESCONECTADO",
+    "DÉCONNECTÉ",
+    "GETRENNT"
+  ],
+  "Demonstração (sem câmera)": [
+    "Demo (no camera)",
+    "Demostración (sin cámara)",
+    "Démo (sans caméra)",
+    "Demo (ohne Kamera)"
+  ],
+  "Elencos": [
+    "Rosters",
+    "Plantillas",
+    "Effectifs",
+    "Kader"
+  ],
+  "Atletas": [
+    "Athletes",
+    "Atletas",
+    "Athlètes",
+    "Athleten"
+  ],
+  "Placar e tempo": [
+    "Score & clock",
+    "Marcador y tiempo",
+    "Score et chrono",
+    "Spielstand & Uhr"
+  ],
+  "Logo em 3D": [
+    "3D logo",
+    "Logotipo en 3D",
+    "Logo en 3D",
+    "3D-Logo"
+  ],
+  "Giro animado": [
+    "Animated spin",
+    "Giro animado",
+    "Rotation animée",
+    "Animierte Drehung"
+  ],
+  "Marca no canto": [
+    "Corner bug",
+    "Mosca en esquina",
+    "Logo de coin",
+    "Ecklogo"
+  ],
+  "Exibir logo em 3D": [
+    "Show 3D logo",
+    "Mostrar logotipo en 3D",
+    "Afficher le logo en 3D",
+    "3D-Logo anzeigen"
+  ],
+  "Logos e escudos": [
+    "Logos & crests",
+    "Logotipos y escudos",
+    "Logos et écussons",
+    "Logos & Wappen"
+  ],
+  "Chroma key verde": [
+    "Green chroma key",
+    "Chroma key verde",
+    "Incrustation verte",
+    "Grüner Chroma-Key"
+  ],
+  "Ângulo": [
+    "Angle",
+    "Ángulo",
+    "Angle",
+    "Winkel"
+  ],
+  "Entrada de vídeo": [
+    "Video input",
+    "Entrada de vídeo",
+    "Entrée vidéo",
+    "Videoeingang"
+  ],
+  "Cenário": [
+    "Scene background",
+    "Escenario",
+    "Décor",
+    "Hintergrund"
+  ],
+  "Arena virtual": [
+    "Virtual arena",
+    "Arena virtual",
+    "Arène virtuelle",
+    "Virtuelle Arena"
+  ],
+  "Arena de luta": [
+    "Fight arena",
+    "Arena de lucha",
+    "Arène de combat",
+    "Kampfarena"
+  ],
+  "Estúdio azul": [
+    "Blue studio",
+    "Estudio azul",
+    "Studio bleu",
+    "Blaues Studio"
+  ],
+  "Importar imagem…": [
+    "Import image…",
+    "Importar imagen…",
+    "Importer une image…",
+    "Bild importieren…"
+  ],
+  "Projeto": [
+    "Project",
+    "Proyecto",
+    "Projet",
+    "Projekt"
+  ],
+  "Pausar animação": [
+    "Pause animation",
+    "Pausar animación",
+    "Mettre l'animation en pause",
+    "Animation pausieren"
+  ],
+  "Retomar animação": [
+    "Resume animation",
+    "Reanudar animación",
+    "Reprendre l'animation",
+    "Animation fortsetzen"
+  ],
+  "Rastreando": [
+    "Tracking",
+    "Rastreando",
+    "Suivi actif",
+    "Tracking aktiv"
+  ],
+  "Analisando": [
+    "Analyzing",
+    "Analizando",
+    "Analyse en cours",
+    "Analysieren"
+  ],
+  "Perdido": [
+    "Lost",
+    "Perdido",
+    "Perdu",
+    "Verloren"
+  ],
+  "Instável": [
+    "Unstable",
+    "Inestable",
+    "Instable",
+    "Instabil"
+  ],
+  "Pouca textura": [
+    "Low texture",
+    "Poca textura",
+    "Peu de texture",
+    "Wenig Textur"
+  ],
+  "Congelado": [
+    "Frozen",
+    "Congelado",
+    "Figé",
+    "Eingefroren"
+  ],
+  "Clique em Fixar quadro para ativar": [
+    "Click Lock frame to enable",
+    "Haz clic en Fijar fotograma para activar",
+    "Cliquez sur Figer l'image pour activer",
+    "Klicken Sie auf Frame fixieren, um zu aktivieren"
+  ],
+  "Sair do ar": [
+    "Take off air",
+    "Salir del aire",
+    "Sortir de l'antenne",
+    "Vom Sender nehmen"
+  ],
+  "SAIR": [
+    "EXIT",
+    "SALIR",
+    "SORTIR",
+    "BEENDEN"
+  ],
+  "AUTO": [
+    "AUTO",
+    "AUTO",
+    "AUTO",
+    "AUTO"
+  ],
+  "PGM α OFF": [
+    "PGM α OFF",
+    "PGM α OFF",
+    "PGM α OFF",
+    "PGM α AUS"
+  ],
+  "PGM α ON": [
+    "PGM α ON",
+    "PGM α ON",
+    "PGM α ON",
+    "PGM α EIN"
+  ],
+  "CastDeck — Cast AR": [
+    "CastDeck — Cast AR",
+    "CastDeck — Cast AR",
+    "CastDeck — Cast AR",
+    "CastDeck — Cast AR"
+  ],
+  "Cast AR · Esportes": [
+    "Cast AR · Sports",
+    "Cast AR · Deportes",
+    "Cast AR · Sports",
+    "Cast AR · Sport"
+  ],
+  "CAST AR": [
+    "CAST AR",
+    "CAST AR",
+    "CAST AR",
+    "CAST AR"
+  ],
+  "Composição 3D ao vivo": [
+    "Live 3D composition",
+    "Composición 3D en vivo",
+    "Composition 3D en direct",
+    "Live-3D-Komposition"
+  ],
+  "Controles de tracking": [
+    "Tracking controls",
+    "Controles de seguimiento",
+    "Contrôles de suivi",
+    "Tracking-Steuerung"
+  ],
+  "Editar evento": [
+    "Edit event",
+    "Editar evento",
+    "Modifier l'événement",
+    "Ereignis bearbeiten"
+  ],
+  "Dispositivo de vídeo": [
+    "Video device",
+    "Dispositivo de vídeo",
+    "Périphérique vidéo",
+    "Videogerät"
+  ],
+  "Restaurar ajustes": [
+    "Reset settings",
+    "Restablecer ajustes",
+    "Réinitialiser les réglages",
+    "Einstellungen zurücksetzen"
+  ],
+  "Preparando o estúdio…": [
+    "Preparing the studio…",
+    "Preparando el estudio…",
+    "Préparation du studio…",
+    "Studio wird vorbereitet…"
+  ],
+  "Simulado": [
+    "Simulated",
+    "Simulado",
+    "Simulé",
+    "Simuliert"
+  ],
+  "A câmera virtual se move em torno do grafismo.": [
+    "The virtual camera moves around the graphic.",
+    "La cámara virtual se mueve alrededor del grafismo.",
+    "La caméra virtuelle se déplace autour du graphisme.",
+    "Die virtuelle Kamera bewegt sich um die Grafik."
+  ],
+  "Use Logo 3D e marque 4 cantos no piso. A máscara por cor preserva objetos de outras cores. Camisas verdes também recebem a arte.": [
+    "Use 3D Logo and mark 4 corners on the floor. The color mask preserves objects of other colors. Green jerseys also receive the artwork.",
+    "Usa Logotipo 3D y marca 4 esquinas en el suelo. La máscara por color preserva objetos de otros colores. Las camisetas verdes también reciben el arte.",
+    "Utilisez Logo 3D et marquez 4 coins au sol. Le masque de couleur préserve les objets d'autres couleurs. Les maillots verts reçoivent aussi le graphisme.",
+    "Verwenden Sie 3D-Logo und markieren Sie 4 Ecken auf dem Boden. Die Farbmaske erhält Objekte anderer Farben. Grüne Trikots erhalten die Grafik ebenfalls."
+  ],
+  "Use PNG ou WebP com transparência. Selecione a marca e clique em Exibir logo em 3D.": [
+    "Use PNG or WebP with transparency. Select the logo and click Show 3D logo.",
+    "Usa PNG o WebP con transparencia. Selecciona la marca y haz clic en Mostrar logotipo en 3D.",
+    "Utilisez PNG ou WebP avec transparence. Sélectionnez la marque et cliquez sur Afficher le logo en 3D.",
+    "Verwenden Sie PNG oder WebP mit Transparenz. Wählen Sie das Logo und klicken Sie auf 3D-Logo anzeigen."
+  ],
+  "Demo": [
+    "Demo",
+    "Demo",
+    "Démo",
+    "Demo"
+  ],
+  "Vincular DSK do Cast Deck": [
+    "Link CastDeck DSK",
+    "Vincular DSK de CastDeck",
+    "Lier le DSK de CastDeck",
+    "CastDeck-DSK verknüpfen"
+  ],
+  "WebRTC Alpha": [
+    "WebRTC Alpha",
+    "WebRTC Alpha",
+    "WebRTC Alpha",
+    "WebRTC Alpha"
+  ],
+  "Clique em um detalhe do fundo com bom contraste": [
+    "Click a high-contrast detail in the background",
+    "Haz clic en un detalle del fondo con buen contraste",
+    "Cliquez sur un détail contrasté de l'arrière-plan",
+    "Klicken Sie auf ein kontrastreiches Detail im Hintergrund"
+  ],
+  "Marque linhas fixas e evite jogadores. Para projetar a arte, clique nos quatro cantos em sentido horário, a partir do alto à esquerda. Fixar quadro reinicia o vínculo.": [
+    "Mark fixed lines and avoid players. To project the artwork, click the four corners clockwise starting at the top left. Lock frame resets the anchor.",
+    "Marca líneas fijas y evita jugadores. Para proyectar el arte, haz clic en las cuatro esquinas en sentido horario desde arriba a la izquierda. Fijar fotograma reinicia el vínculo.",
+    "Marquez des lignes fixes et évitez les joueurs. Pour projeter le graphisme, cliquez sur les quatre coins dans le sens horaire à partir d'en haut à gauche. Figer l'image réinitialise le lien.",
+    "Markieren Sie feste Linien und vermeiden Sie Spieler. Klicken Sie zur Projektion die vier Ecken im Uhrzeigersinn ab oben links an. Frame fixieren setzt die Verankerung zurück."
+  ],
+  "Use Fixar quadro para tentar de novo.": [
+    "Use Lock frame to try again.",
+    "Usa Fijar fotograma para intentarlo de nuevo.",
+    "Utilisez Figer l'image pour réessayer.",
+    "Verwenden Sie Frame fixieren, um es erneut zu versuchen."
+  ],
+  "Pouco contraste. Tente uma quina ou uma linha.": [
+    "Low contrast. Try a corner or a line.",
+    "Poco contraste. Prueba una esquina o una línea.",
+    "Peu de contraste. Essayez un angle ou une ligne.",
+    "Geringer Kontrast. Versuchen Sie eine Ecke oder Linie."
+  ],
+  "Referência perdida. Marque outro ponto.": [
+    "Reference lost. Mark another point.",
+    "Referencia perdida. Marca otro punto.",
+    "Référence perdue. Marquez un autre point.",
+    "Referenz verloren. Markieren Sie einen anderen Punkt."
+  ],
+  "Verifique se o servidor local está aberto.": [
+    "Check that the local server is running.",
+    "Verifica que el servidor local esté abierto.",
+    "Vérifiez que le serveur local est ouvert.",
+    "Prüfen Sie, ob der lokale Server läuft."
+  ],
+  "Copiado": [
+    "Copied",
+    "Copiado",
+    "Copié",
+    "Kopiert"
+  ],
+  "Selecione o link acima": [
+    "Select the link above",
+    "Selecciona el enlace de arriba",
+    "Sélectionnez le lien ci-dessus",
+    "Wählen Sie den Link oben aus"
+  ],
+  "CastDeck (ao vivo)": [
+    "CastDeck (live)",
+    "CastDeck (en vivo)",
+    "CastDeck (en direct)",
+    "CastDeck (live)"
+  ],
+  "Falha ao iniciar o estúdio. Recarregue a página.": [
+    "Failed to start the studio. Reload the page.",
+    "Error al iniciar el estudio. Recarga la página.",
+    "Échec du démarrage du studio. Rechargez la page.",
+    "Studio konnte nicht gestartet werden. Seite neu laden."
+  ],
+  "Não foi possível retomar o vídeo.": [
+    "Could not resume video.",
+    "No se pudo reanudar el vídeo.",
+    "Impossible de reprendre la vidéo.",
+    "Video konnte nicht fortgesetzt werden."
+  ],
+  "Câmera desconectada. Demo restaurada.": [
+    "Camera disconnected. Demo restored.",
+    "Cámara desconectada. Demo restaurada.",
+    "Caméra déconnectée. Démo restaurée.",
+    "Kamera getrennt. Demo wiederhergestellt."
+  ],
+  "Formato incompatível. Tente WebM, MP4, PNG ou JPEG.": [
+    "Incompatible format. Try WebM, MP4, PNG, or JPEG.",
+    "Formato incompatible. Prueba WebM, MP4, PNG o JPEG.",
+    "Format incompatible. Essayez WebM, MP4, PNG ou JPEG.",
+    "Inkompatibles Format. Versuchen Sie WebM, MP4, PNG oder JPEG."
+  ],
+  "Não consegui abrir essa imagem.": [
+    "Could not open that image.",
+    "No se pudo abrir esa imagen.",
+    "Impossible d'ouvrir cette image.",
+    "Dieses Bild konnte nicht geöffnet werden."
+  ],
+  "Tela cheia indisponível. Use a saída limpa.": [
+    "Fullscreen unavailable. Use clean output.",
+    "Pantalla completa no disponible. Usa la salida limpia.",
+    "Plein écran indisponible. Utilisez la sortie propre.",
+    "Vollbild nicht verfügbar. Nutzen Sie den Clean-Output."
+  ],
+  "Permita pop-ups para abrir a saída limpa.": [
+    "Allow pop-ups to open clean output.",
+    "Permite ventanas emergentes para abrir la salida limpia.",
+    "Autorisez les fenêtres pop-up pour ouvrir la sortie propre.",
+    "Erlauben Sie Pop-ups, um den Clean-Output zu öffnen."
+  ],
+  "Recepção interrompida. Feche e reabra o teste.": [
+    "Reception interrupted. Close and reopen the test.",
+    "Recepción interrumpida. Cierra y vuelve a abrir la prueba.",
+    "Réception interrompue. Fermez et rouvrez le test.",
+    "Empfang unterbrochen. Schließen und öffnen Sie den Test erneut."
+  ],
+  "O WebRTC não retornou vídeo. O teste local permite conferir a cor e a máscara sem transmissão. Feche e reabra para tentar novamente.": [
+    "WebRTC returned no video. The local test lets you check color and mask without streaming. Close and reopen to try again.",
+    "WebRTC no devolvió vídeo. La prueba local permite comprobar el color y la máscara sin transmisión. Cierra y vuelve a abrir para reintentar.",
+    "WebRTC n'a renvoyé aucune vidéo. Le test local permet de vérifier la couleur et le masque sans diffusion. Fermez et rouvrez pour réessayer.",
+    "WebRTC hat kein Video geliefert. Der lokale Test prüft Farbe und Maske ohne Stream. Schließen und erneut öffnen."
+  ],
+  "Definir destaque": [
+    "Set accent color",
+    "Definir color de acento",
+    "Définir la couleur d'accentuation",
+    "Akzentfarbe festlegen"
+  ],
+  "Editar tempo e placar": [
+    "Edit clock and score",
+    "Editar tiempo y marcador",
+    "Modifier le chrono et le score",
+    "Uhr und Spielstand bearbeiten"
+  ],
+  "Iniciar ou pausar cronômetro": [
+    "Start or pause timer",
+    "Iniciar o pausar cronómetro",
+    "Démarrer ou mettre en pause le chrono",
+    "Timer starten oder pausieren"
+  ],
+  "Editar tempo": [
+    "Edit time",
+    "Editar tiempo",
+    "Modifier le temps",
+    "Zeit bearbeiten"
+  ],
+  "Repor tempo": [
+    "Reset time",
+    "Restablecer tiempo",
+    "Réinitialiser le temps",
+    "Zeit zurücksetzen"
+  ],
+  "Não foi possível reabrir a configuração anterior.": [
+    "Could not reopen the previous configuration.",
+    "No se pudo reabrir la configuración anterior.",
+    "Impossible de rouvrir la configuration précédente.",
+    "Vorherige Konfiguration konnte nicht erneut geöffnet werden."
+  ],
+  "Zerar os pontos e os parciais desta modalidade?": [
+    "Reset the score and periods for this sport?",
+    "¿Poner a cero los puntos y parciales de esta modalidad?",
+    "Remettre à zéro les points et périodes de cette discipline ?",
+    "Punkte und Abschnitte dieser Sportart zurücksetzen?"
+  ],
+  "Logo carregada. Use Exibir logo em 3D para colocar no ar.": [
+    "Logo loaded. Use Show 3D logo to put it on air.",
+    "Logotipo cargado. Usa Mostrar logotipo en 3D para ponerlo al aire.",
+    "Logo chargé. Utilisez Afficher le logo en 3D pour le mettre à l'antenne.",
+    "Logo geladen. Nutzen Sie 3D-Logo anzeigen, um es auf Sendung zu bringen."
+  ],
+  "Referências insuficientes": [
+    "Insufficient references",
+    "Referencias insuficientes",
+    "Références insuffisantes",
+    "Unzureichende Referenzen"
+  ],
+  "Arte projetada no plano selecionado.": [
+    "Artwork projected onto the selected plane.",
+    "Arte proyectado en el plano seleccionado.",
+    "Graphisme projeté sur le plan sélectionné.",
+    "Grafik auf die gewählte Ebene projiziert."
+  ],
+  "Escolha Logo 3D para visualizar o recorte do gramado.": [
+    "Choose 3D Logo to preview the turf cutout.",
+    "Elige Logotipo 3D para ver el recorte del césped.",
+    "Choisissez Logo 3D pour prévisualiser la découpe de la pelouse.",
+    "Wählen Sie 3D-Logo, um den Rasenausschnitt zu sehen."
+  ],
+  "Estado do Cast AR na Mesa de Corte do CastDeck": [
+    "Cast AR status in the CastDeck Switcher",
+    "Estado de Cast AR en la mesa de corte de CastDeck",
+    "État de Cast AR dans le mélangeur CastDeck",
+    "Cast AR-Status im CastDeck-Bildmischer"
+  ],
+  "Enviar Cast AR para a PRÉVIA da Mesa de Corte (P)": [
+    "Send Cast AR to Switcher PREVIEW (P)",
+    "Enviar Cast AR a la PREVIA de la mesa de corte (P)",
+    "Envoyer Cast AR vers la PRÉVISUALISATION du mélangeur (P)",
+    "Cast AR an Bildmischer-VORSCHAU senden (P)"
+  ],
+  "Cortar PGM do CastDeck direto para Cast AR (Enter)": [
+    "Cut CastDeck PGM directly to Cast AR (Enter)",
+    "Cortar PGM de CastDeck directo a Cast AR (Enter)",
+    "Couper le PGM CastDeck directement vers Cast AR (Entrée)",
+    "CastDeck-PGM direkt auf Cast AR schneiden (Enter)"
+  ],
+  "Transição suave (AUTO) para Cast AR no CastDeck (T)": [
+    "Smooth transition (AUTO) to Cast AR in CastDeck (T)",
+    "Transición suave (AUTO) a Cast AR en CastDeck (T)",
+    "Transition douce (AUTO) vers Cast AR dans CastDeck (T)",
+    "Weicher Übergang (AUTO) zu Cast AR in CastDeck (T)"
+  ],
+  "Tirar o Cast AR do ar e voltar o PGM para a fonte anterior (Backspace)": [
+    "Take Cast AR off air and return PGM to the previous source (Backspace)",
+    "Sacar Cast AR del aire y volver el PGM a la fuente anterior (Retroceso)",
+    "Retirer Cast AR de l'antenne et ramener le PGM à la source précédente (Retour arrière)",
+    "Cast AR vom Sender nehmen und PGM auf vorherige Quelle zurücksetzen (Rücktaste)"
+  ],
+  "Sobrepor gráficos transparentes direto no PGM do CastDeck": [
+    "Overlay transparent graphics directly onto CastDeck PGM",
+    "Superponer gráficos transparentes directamente en el PGM de CastDeck",
+    "Superposer des graphismes transparents directement sur le PGM CastDeck",
+    "Transparente Grafiken direkt über das CastDeck-PGM legen"
+  ],
+  "Sinal de vídeo do Cast AR": [
+    "Cast AR video signal",
+    "Señal de vídeo de Cast AR",
+    "Signal vidéo de Cast AR",
+    "Cast AR-Videosignal"
+  ],
+  "Atualizar sinais do CastDeck": [
+    "Refresh CastDeck signals",
+    "Actualizar señales de CastDeck",
+    "Actualiser les signaux CastDeck",
+    "CastDeck-Signale aktualisieren"
+  ],
+  "Escolher exemplo CSV": [
+    "Choose CSV example",
+    "Elegir ejemplo CSV",
+    "Choisir un exemple CSV",
+    "CSV-Beispiel wählen"
+  ],
+  "Programa (PGM sem loop)": [
+    "Program (PGM no loop)",
+    "Programa (PGM sin bucle)",
+    "Programme (PGM sans boucle)",
+    "Programm (PGM ohne Schleife)"
+  ],
+  "Controle direto da Mesa de Corte do CastDeck": [
+    "Direct control of the CastDeck Switcher",
+    "Control directo de la mesa de corte de CastDeck",
+    "Contrôle direct du mélangeur CastDeck",
+    "Direkte Steuerung des CastDeck-Bildmischers"
+  ],
+  "Usar qualquer câmera, cena ou PGM do CastDeck como entrada de vídeo": [
+    "Use any CastDeck camera, scene, or PGM as video input",
+    "Usa cualquier cámara, escena o PGM de CastDeck como entrada de vídeo",
+    "Utiliser n'importe quelle caméra, scène ou PGM de CastDeck comme entrée vidéo",
+    "Beliebige CastDeck-Kamera, Szene oder PGM als Videoeingang verwenden"
+  ],
+  "Corte para Cast AR na Mesa": [
+    "Cut to Cast AR on Switcher",
+    "Corte a Cast AR en la mesa",
+    "Coupe vers Cast AR sur le mélangeur",
+    "Schnitt zu Cast AR im Mischer"
+  ],
+  "Enviar Cast AR para a PRÉVIA da Mesa": [
+    "Send Cast AR to Switcher PREVIEW",
+    "Enviar Cast AR a la PREVIA de la mesa",
+    "Envoyer Cast AR vers la PRÉVISUALISATION du mélangeur",
+    "Cast AR an Mischer-VORSCHAU senden"
+  ],
+  "Cortar direto para a fonte Cast AR no PGM": [
+    "Cut directly to the Cast AR source on PGM",
+    "Cortar directo a la fuente Cast AR en PGM",
+    "Couper directement vers la source Cast AR sur le PGM",
+    "Direkt zur Cast AR-Quelle im PGM schneiden"
+  ],
+  "Transição suave (AUTO) para Cast AR": [
+    "Smooth transition (AUTO) to Cast AR",
+    "Transición suave (AUTO) a Cast AR",
+    "Transition douce (AUTO) vers Cast AR",
+    "Weicher Übergang (AUTO) zu Cast AR"
+  ],
+  "Destacar em janela separada do sistema (Monitor 2)": [
+    "Pop out into a separate system window (Monitor 2)",
+    "Separar en una ventana independiente del sistema (Monitor 2)",
+    "Détacher dans une fenêtre système séparée (Écran 2)",
+    "In separatem Systemfenster lösen (Monitor 2)"
+  ],
+  "Enviar Cast AR para a PRÉVIA": [
+    "Send Cast AR to PREVIEW",
+    "Enviar Cast AR a PREVIA",
+    "Envoyer Cast AR en PRÉVISUALISATION",
+    "Cast AR an VORSCHAU senden"
+  ],
+  "Cortar direto para Cast AR no PGM": [
+    "Cut directly to Cast AR on PGM",
+    "Cortar directo a Cast AR en PGM",
+    "Couper directement vers Cast AR sur le PGM",
+    "Direkt zu Cast AR im PGM schneiden"
+  ],
+  "Transição AUTO para Cast AR": [
+    "AUTO transition to Cast AR",
+    "Transición AUTO a Cast AR",
+    "Transition AUTO vers Cast AR",
+    "AUTO-Übergang zu Cast AR"
+  ],
+  "Tirar Cast AR do ar e voltar o PGM para a fonte anterior": [
+    "Take Cast AR off air and return PGM to the previous source",
+    "Sacar Cast AR del aire y devolver el PGM a la fuente anterior",
+    "Retirer Cast AR de l'antenne et ramener le PGM à la source précédente",
+    "Cast AR vom Sender nehmen und PGM auf vorherige Quelle zurücksetzen"
+  ],
+  "Clique para abrir a janela separada do Cast AR": [
+    "Click to open the separate Cast AR window",
+    "Haz clic para abrir la ventana separada de Cast AR",
+    "Cliquez pour ouvrir la fenêtre séparée de Cast AR",
+    "Klicken, um das separate Cast AR-Fenster zu öffnen"
+  ],
+  "Sinal de entrada AR": [
+    "AR input signal",
+    "Señal de entrada AR",
+    "Signal d'entrée AR",
+    "AR-Eingangssignal"
+  ],
+  "Recapturar quadro de referência do tracking": [
+    "Recapture tracking reference frame",
+    "Recapturar fotograma de referencia del seguimiento",
+    "Recapturer l'image de référence du suivi",
+    "Tracking-Referenzbild neu erfassen"
+  ],
+  "Ex.: CAST AR": [
+    "E.g.: CAST AR",
+    "Ej.: CAST AR",
+    "Ex. : CAST AR",
+    "Z. B.: CAST AR"
+  ],
+  "Ex.: Ao vivo no estúdio": [
+    "E.g.: Live in studio",
+    "Ej.: En vivo en el estudio",
+    "Ex. : En direct du studio",
+    "Z. B.: Live im Studio"
+  ],
+  "Cor destaque AR": [
+    "AR accent color",
+    "Color de acento AR",
+    "Couleur d'accentuation AR",
+    "AR-Akzentfarbe"
+  ],
+  "Escudo gramado": [
+    "Pitch crest",
+    "Escudo en césped",
+    "Écusson pelouse",
+    "Rasenwappen"
+  ],
+  "Escudo no gramado": [
+    "Crest on pitch",
+    "Escudo en el césped",
+    "Écusson sur pelouse",
+    "Wappen auf Rasen"
+  ],
+  "Ambos": [
+    "Both",
+    "Ambos",
+    "Les deux",
+    "Beide"
+  ],
+  "Exibir escudo no gramado": [
+    "Show crest on pitch",
+    "Mostrar escudo en césped",
+    "Afficher l'écusson",
+    "Wappen auf Rasen zeigen"
+  ],
+  "Mostrar gols no escudo": [
+    "Show goals on crest",
+    "Mostrar goles en escudo",
+    "Afficher les buts",
+    "Tore auf Wappen zeigen"
+  ],
+  "Ambos os escudos": [
+    "Both crests",
+    "Ambos escudos",
+    "Les deux écussons",
+    "Beide Wappen"
+  ],
+  "Só mandante": [
+    "Home only",
+    "Solo local",
+    "Domicile uniquement",
+    "Nur Heimteam"
+  ],
+  "Só visitante": [
+    "Away only",
+    "Solo visitante",
+    "Extérieur uniquement",
+    "Nur Auswärtsteam"
+  ],
+  "Modo demonstração (teste)": [
+    "Demo mode (test)",
+    "Modo demo (prueba)",
+    "Mode démo (test)",
+    "Demomodus (Test)"
+  ],
+  "Voltar para sinal ao vivo": [
+    "Return to live signal",
+    "Volver a señal en vivo",
+    "Revenir au signal direct",
+    "Zurück zum Live-Signal"
+  ],
+  "Sem sinais ao vivo (use Teste em Projeto)": [
+    "No live signals (use Test in Project)",
+    "Sin señales en vivo (usa Prueba en Proyecto)",
+    "Aucun signal direct (utilisez Test)",
+    "Keine Live-Signale (Test in Projekt)"
+  ],
+  "Abrir AR": [
+    "Open AR",
+    "Abrir AR",
+    "Ouvrir AR",
+    "AR öffnen"
+  ],
+  "Cast AR · NO AR": [
+    "Cast AR · ON AIR",
+    "Cast AR · AL AIRE",
+    "Cast AR · ANTENNE",
+    "Cast AR · LIVE"
+  ],
+  "Tirar Cast AR do ar": [
+    "Take Cast AR off air",
+    "Sacar Cast AR del aire",
+    "Retirer Cast AR d'antenne",
+    "Cast AR vom Sender nehmen"
+  ],
+  "Colocar Cast AR no ar": [
+    "Put Cast AR on air",
+    "Poner Cast AR al aire",
+    "Mettre Cast AR à l'antenne",
+    "Cast AR auf Sendung"
+  ],
+  "Abrir janela do Cast AR": [
+    "Open Cast AR window",
+    "Abrir ventana de Cast AR",
+    "Ouvrir la fenêtre Cast AR",
+    "Cast AR-Fenster öffnen"
+  ],
+  "Exportar modalidade atual (JSON)": [
+    "Export current sport (JSON)",
+    "Exportar modalidad actual (JSON)",
+    "Exporter le sport actuel (JSON)",
+    "Aktuelle Sportart exportieren (JSON)"
+  ],
+  "Simulação offline para testes": [
+    "Offline simulation for testing",
+    "Simulación sin conexión para pruebas",
+    "Simulation hors ligne pour test",
+    "Offline-Simulation zum Testen"
+  ],
+  "Atalhos:": [
+    "Shortcuts:",
+    "Atajos:",
+    "Raccourcis :",
+    "Tastenkürzel:"
+  ],
+  "fixar quadro": [
+    "lock frame",
+    "fijar cuadro",
+    "fixer l'image",
+    "Bild fixieren"
+  ],
+  "congelar": [
+    "freeze",
+    "congelar",
+    "figer",
+    "einfrieren"
+  ],
+  "mostrar/ocultar": [
+    "show/hide",
+    "mostrar/ocultar",
+    "afficher/masquer",
+    "zeigen/ausblenden"
+  ],
+  "templates": [
+    "templates",
+    "plantillas",
+    "modèles",
+    "Vorlagen"
+  ],
+  "prévia": [
+    "preview",
+    "vista previa",
+    "aperçu",
+    "Vorschau"
+  ],
+  "corte": [
+    "cut",
+    "corte",
+    "coupe",
+    "Schnitt"
+  ],
+  "auto": [
+    "auto",
+    "auto",
+    "auto",
+    "Auto"
+  ],
+  "sair do ar": [
+    "go off air",
+    "salir del aire",
+    "sortir d'antenne",
+    "off-air gehen"
+  ],
+  "O estúdio salva cada modalidade neste navegador. Exporte um arquivo para guardar todos os jogos, fotos, logos, placar e ajustes por template.": [
+    "The studio saves each sport in this browser. Export a file to back up all matches, photos, logos, scoreboard and per-template settings.",
+    "El estudio guarda cada modalidad en este navegador. Exporta un archivo para respaldar todos los partidos, fotos, logos, marcador y ajustes por plantilla.",
+    "Le studio enregistre chaque sport dans ce navigateur. Exportez un fichier pour sauvegarder tous les matchs, photos, logos, score et réglages par modèle.",
+    "Das Studio speichert jede Sportart in diesem Browser. Exportieren Sie eine Datei für alle Spiele, Fotos, Logos, Spielstand und Vorlageneinstellungen."
+  ],
+  "O estúdio salva cada modalidade neste navegador. Exporte um arquivo para guardar todas as lutas, fotos, logos, placar e ajustes por template.": [
+    "The studio saves each sport in this browser. Export a file to back up all fights, photos, logos, scoreboard and per-template settings.",
+    "El estudio guarda cada modalidad en este navegador. Exporta un archivo para respaldar todas las peleas, fotos, logos, marcador y ajustes por plantilla.",
+    "Le studio enregistre chaque sport dans ce navigateur. Exportez un fichier pour sauvegarder tous les combats, photos, logos, score et réglages par modèle.",
+    "Das Studio speichert jede Sportart in diesem Browser. Exportieren Sie eine Datei für alle Kämpfe, Fotos, Logos, Spielstand und Vorlageneinstellungen."
+  ],
+  "O estúdio salva cada modalidade neste navegador. Exporte um arquivo para guardar todas as baterias, fotos, logos, placar e ajustes por template.": [
+    "The studio saves each sport in this browser. Export a file to back up all heats, photos, logos, scoreboard and per-template settings.",
+    "El estudio guarda cada modalidad en este navegador. Exporta un archivo para respaldar todas las mangas, fotos, logos, marcador y ajustes por plantilla.",
+    "Le studio enregistre chaque sport dans ce navigateur. Exportez un fichier pour sauvegarder toutes les séries, photos, logos, score et réglages par modèle.",
+    "Das Studio speichert jede Sportart in diesem Browser. Exportieren Sie eine Datei für alle Läufe, Fotos, Logos, Spielstand und Vorlageneinstellungen."
+  ],
+  "O estúdio salva cada modalidade neste navegador. Exporte um arquivo para guardar todas as corridas, fotos, logos, placar e ajustes por template.": [
+    "The studio saves each sport in this browser. Export a file to back up all races, photos, logos, scoreboard and per-template settings.",
+    "El estudio guarda cada modalidad en este navegador. Exporta un archivo para respaldar todas las carreras, fotos, logos, marcador y ajustes por plantilla.",
+    "Le studio enregistre chaque sport dans ce navigateur. Exportez un fichier pour sauvegarder toutes les courses, photos, logos, score et réglages par modèle.",
+    "Das Studio speichert jede Sportart in diesem Browser. Exportieren Sie eine Datei für alle Rennen, Fotos, Logos, Spielstand und Vorlageneinstellungen."
+  ],
+  "O estúdio salva cada modalidade neste navegador. Exporte um arquivo para guardar todas as etapas, fotos, logos, placar e ajustes por template.": [
+    "The studio saves each sport in this browser. Export a file to back up all stages, photos, logos, scoreboard and per-template settings.",
+    "El estudio guarda cada modalidad en este navegador. Exporta un archivo para respaldar todas las etapas, fotos, logos, marcador y ajustes por plantilla.",
+    "Le studio enregistre chaque sport dans ce navigateur. Exportez un fichier pour sauvegarder toutes les étapes, photos, logos, score et réglages par modèle.",
+    "Das Studio speichert jede Sportart in diesem Browser. Exportieren Sie eine Datei für alle Etappen, Fotos, Logos, Spielstand und Vorlageneinstellungen."
+  ],
+  "O estúdio salva cada modalidade neste navegador. Exporte um arquivo para guardar todas as séries, fotos, logos, placar e ajustes por template.": [
+    "The studio saves each sport in this browser. Export a file to back up all series, photos, logos, scoreboard and per-template settings.",
+    "El estudio guarda cada modalidad en este navegador. Exporta un archivo para respaldar todas las series, fotos, logos, marcador y ajustes por plantilla.",
+    "Le studio enregistre chaque sport dans ce navigateur. Exportez un fichier pour sauvegarder toutes les séries, photos, logos, score et réglages par modèle.",
+    "Das Studio speichert jede Sportart in diesem Browser. Exportieren Sie eine Datei für alle Serien, Fotos, Logos, Spielstand und Vorlageneinstellungen."
+  ],
+  "Nova corrida": [
+    "New race",
+    "Nueva carrera",
+    "Nouvelle course",
+    "Neues Rennen"
+  ],
+  "Nova etapa": [
+    "New stage",
+    "Nueva etapa",
+    "Nouvelle étape",
+    "Neue Etappe"
+  ],
+  "Nova série": [
+    "New series",
+    "Nueva serie",
+    "Nouvelle série",
+    "Neue Serie"
+  ],
+  "Ocultar no ar": [
+    "Hide on air",
+    "Ocultar al aire",
+    "Masquer à l'antenne",
+    "Auf Sendung ausblenden"
+  ],
+  "Exibir no ar": [
+    "Show on air",
+    "Mostrar al aire",
+    "Afficher à l'antenne",
+    "Auf Sendung zeigen"
+  ],
+  "Nenhum outro template personalizado": [
+    "No other customized template",
+    "Ninguna otra plantilla personalizada",
+    "Aucun autre modèle personnalisé",
+    "Keine andere angepasste Vorlage"
+  ],
+  "Modo demonstração ativado (fora do sinal ao vivo).": [
+    "Demo mode enabled (off live signal).",
+    "Modo demo activado (fuera de señal en vivo).",
+    "Mode démo activé (hors signal direct).",
+    "Demomodus aktiviert (außerhalb Live-Signal)."
+  ],
+  "MONITOR": [
+    "MONITOR",
+    "MONITOR",
+    "MONITEUR",
+    "MONITOR"
   ]
 }

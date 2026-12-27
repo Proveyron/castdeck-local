@@ -1,0 +1,10 @@
+﻿numero;nome;posicao;pais;idade;altura;peso;alcance;cartel;dado1;dado2;dado3
+01;Ribeiro;Pitcher;BRA;30;178;70,3;183;;.305;12;47
+02;Dantas;Catcher;BRA;30;178;70,3;183;;.305;12;47
+03;Bento;1B;BRA;30;178;70,3;183;;.305;12;47
+04;Moraes;2B;BRA;30;178;70,3;183;;.305;12;47
+05;Caio;3B;BRA;30;178;70,3;183;;.305;12;47
+06;Lima;Shortstop;BRA;30;178;70,3;183;;.305;12;47
+07;Garcia;LF;BRA;30;178;70,3;183;;.305;12;47
+08;Costa;CF;BRA;30;178;70,3;183;;.305;12;47
+09;Vieira;RF;BRA;30;178;70,3;183;;.305;12;47

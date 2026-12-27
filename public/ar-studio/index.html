@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cast AR · Esportes</title>
+<link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
+<link rel="stylesheet" href="sports.css">
+<link rel="stylesheet" href="context-menu.css">
+<script src="/js/i18n.js"></script></head><body>
+<header><div class="wrap bar">
+<div class="brand"><svg width="37" height="34" viewBox="0 0 42 36" fill="currentColor"><path d="M2 34 16 2h8L10 34zm12 0L28 2h12l-3.5 8H32L21.5 34zM28.3 19l3-6h5l-3 6z"/></svg><b>Cast <em>AR</em></b></div>
+<span class="brandline"></span><span class="sub">Esportes</span>
+<div class="spacer"></div>
+<button id="project" aria-label="Projeto"><i data-i="folder"></i><span class="wide">Projeto</span></button><button id="guide" class="quiet" title="Guia rápido" aria-label="Guia rápido"><i data-i="help"></i></button>
+<button id="clean" aria-label="Saída limpa"><i data-i="monitor"></i><span>Saída limpa</span></button>
+<button class="primary" id="rtc"><i data-i="radio"></i>WebRTC Alpha</button>
+</div></header>
+<main class="wrap">
+<div class="left">
+<section class="panel monitor">
+<div class="toolbar"><span class="pgm"><i></i>PROGRAMA</span><span class="separator"></span><span id="sourceLabel">Arena virtual</span><span id="sceneLabel"></span>
+<div class="spacer"></div><span class="spec" id="resolution">1280 × 720</span><span class="spec" id="fps">— FPS</span><button id="fullscreen" class="icon" title="Tela cheia" aria-label="Tela cheia"><i data-i="full"></i></button></div>
+<div class="stage" id="stage"><canvas width="1280" height="720" id="out" aria-label="Composição 3D ao vivo"></canvas><canvas width="1280" height="720" id="scope" aria-hidden="true"></canvas><span id="marker" hidden></span><span id="hint" hidden></span><div id="loading">Preparando o estúdio…</div></div>
+<div class="transport"><button class="icon" id="pause" title="Pausar animação" aria-label="Pausar animação"><i data-i="pause"></i></button><span id="clock">00:00:00</span><span class="separator"></span><button id="replay" class="quiet"><i data-i="repeat"></i><span class="wide">Repetir entrada</span></button><div class="spacer"></div>
+<button id="air"><i data-i="eye"></i><span>Ocultar grafismo</span><kbd>Espaço</kbd></button></div>
+</section>
+<section class="panel tracking-dock" aria-label="Controles de tracking">
+<div class="td-top">
+<h2 class="td-title"><i data-i="track"></i>Tracking <span id="status" class="chip">Simulado</span></h2>
+<div id="modes" class="tabs td-modes"><button data-mode="fixed" class="active">Fixo</button><button data-mode="plane">Área</button><button data-mode="point">Ponto</button><button data-mode="auto">Órbita</button></div>
+<div class="td-acts">
+<button id="allPlane" class="primary">Fixar quadro</button>
+<button id="box">Marcar área</button>
+<button id="quad">4 cantos</button>
+<button id="unpin" class="quiet">Desfazer</button>
+<button id="freezePose" class="quiet" disabled>Congelar</button>
+<button id="stopPick" class="quiet" hidden>Cancelar</button>
+</div>
+</div>
+<div id="planeTools">
+<div class="td-grid">
+<div class="planeMeter"><div class="line"><strong>Confiança</strong><span id="planeReadout">Clique em Fixar quadro para ativar</span></div><div class="meter"><div id="confidence"></div></div></div>
+<div class="td-ctl"><div class="range"><label for="damping">Suavização</label><input id="damping" type="range" min="0" max="92" value="32"><output id="dampingValue">32%</output></div></div>
+<div class="td-checks">
+<label class="line"><input id="persp" type="checkbox" checked>Perspectiva</label>
+<label class="line"><input id="viz" type="checkbox" checked>Pontos</label>
+<label class="line"><input id="keepHUD" type="checkbox" checked>HUD fixo</label>
+<label class="line"><input id="turf" type="checkbox">Só gramado</label>
+<label class="line"><input id="safeHide" type="checkbox" checked>Ocultar perda</label>
+</div>
+</div>
+<div id="turfCtl" hidden><div class="range"><label for="grassLevel">Verde</label><input id="grassLevel" type="range" min="1" max="80" value="14"><output id="grassValue">14</output></div>
+<p class="small">Use Logo 3D e marque 4 cantos no piso. A máscara por cor preserva objetos de outras cores. Camisas verdes também recebem a arte.</p></div>
+</div>
+<p class="small td-help" id="trackhelp">A câmera virtual se move em torno do grafismo.</p>
+</section>
+<div class="scene-head"><h2><i data-i="layers"></i>Templates</h2><span id="total"></span><div class="spacer"></div><button id="png" class="quiet"><i data-i="download"></i>Salvar PNG</button></div>
+<nav id="scenes" aria-label="Cenas"></nav>
+</div>
+<aside class="panel">
+<div class="sportsTop"><div class="line"><label for="sport">Modalidade</label><span id="saved">Local</span></div><select id="sport"></select></div>
+<div id="sideTabs" class="tabs"><button class="active" data-tab="match">Operação</button><button data-tab="brands">Marcas</button><button data-tab="video">Vídeo e 3D</button></div>
+<div class="tabpanel" id="match">
+<section id="cardsBar" class="cards-bar"></section>
+<section id="controls"></section>
+<section id="cast"></section>
+<section class="eventInfo"><h2><span id="evName"></span><span class="spacer"></span><button class="icon" id="eventEdit" title="Editar evento" aria-label="Editar evento"><i data-i="pen"></i></button></h2><span id="subName"></span></section>
+</div>
+<div class="tabpanel" id="brands" hidden>
+<section><h2>Logos e escudos</h2><div id="brandsList"></div>
+<p class="small">Use PNG ou WebP com transparência. Selecione a marca e clique em Exibir logo em 3D.</p></section>
+<section><h2>Logo em 3D</h2><div id="logoRanges"></div>
+<label class="line">Giro animado<input type="checkbox" id="motion"></label>
+<label class="line">Marca no canto<input type="checkbox" id="bug"></label>
+<button id="showLogo">Exibir logo em 3D</button>
+</section>
+</div>
+<div class="tabpanel" id="video" hidden>
+<section><h2><i data-i="video"></i>Entrada de vídeo</h2>
+<div class="tabs" id="src"><button data-src="cam"><i data-i="cam"></i>Câmera</button><button data-src="file"><i data-i="folder"></i>Arquivo</button><button class="active" data-src="demo" title="Simulação offline para testes"><i data-i="mountain"></i>Teste</button></div>
+<input type="file" accept="video/*,image/*" id="pick" hidden><input type="file" accept="image/*" id="bgpick" hidden>
+<div id="cameras" hidden><select id="camlist" aria-label="Dispositivo de vídeo"></select></div>
+<div class="line" id="bgline"><span id="bgname">Cenário</span><select id="back" aria-label="Cenário"><option value="stadium" selected>Arena virtual</option><option value="cage">Arena de luta</option><option value="studio">Estúdio azul</option><option value="upload">Importar imagem…</option></select></div>
+<div id="chroma" hidden><label class="line">Chroma key verde <input id="key" type="checkbox" role="switch"></label>
+<div class="line" id="tolrow" hidden><label for="tol">Corte</label><input type="range" id="tol" min="0" max="125" value="48"></div></div></section>
+<section class="adjust"><h2><i data-i="sliders"></i>Transformação <span class="spacer"></span><button id="reset" class="icon" aria-label="Restaurar ajustes" title="Restaurar ajustes"><i data-i="reset"></i></button></h2>
+<div id="ranges"></div>
+</section>
+</div><section class="palette"><h2><i data-i="drop"></i>Cor de destaque</h2><div id="swatches"></div></section>
+<div id="localBox" hidden><button id="dsk" class="primary"><i data-i="radio"></i>Vincular DSK do Cast Deck</button><p id="dskStatus" class="small"></p></div>
+</aside></main>
+<dialog id="modal"><div class="dialogtop"><h2 id="dialogtitle"></h2><span class="spacer"></span><button id="close" class="icon" aria-label="Fechar"><i data-i="close"></i></button></div><div id="body"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="sports.js"></script><script src="tracking.js"></script><script src="graphics.js"></script><script src="alpha.js"></script><script src="templates.js"></script><script src="planar.js"></script><script src="app.js"></script><script src="plane-ui.js"></script><script src="operator.js"></script><script src="context-menu.js"></script><script src="castdeck-bridge.js"></script>
+</body></html>

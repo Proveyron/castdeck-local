@@ -114,6 +114,7 @@ export class WhatsAppService {
     this.authDir = path.join(this.dataDir, AUTH_DIR);
     this.mediaDir = path.join(this.dataDir, 'media');
     this.file = path.join(this.dataDir, 'messages.jsonl');
+    this.deletedFile = path.join(this.dataDir, 'deleted.json');
     this.settingsFile = path.join(this.dataDir, 'settings.json');
     this.settings = { ...DEFAULT_SETTINGS };
     this.status = 'off';
@@ -122,6 +123,8 @@ export class WhatsAppService {
     this.account = null;
     this.messages = [];
     this.seen = new Set();
+    this.deleted = new Set();
+    this._writeLock = Promise.resolve();
     this.chats = new Map();
     this.sock = null;
     this.userClosed = false;
@@ -164,11 +167,19 @@ export class WhatsAppService {
       this.settings = this.normalizeSettings(raw);
     } catch {}
     try {
+      const raw = JSON.parse(await fs.readFile(this.deletedFile, 'utf8'));
+      if (Array.isArray(raw)) {
+        for (const id of raw.slice(-1000)) {
+          if (typeof id === 'string' && id) this.deleted.add(id);
+        }
+      }
+    } catch {}
+    try {
       const raw = await fs.readFile(this.file, 'utf8');
       for (const line of raw.split('\n').filter(Boolean).slice(-MAX_MESSAGES)) {
         try {
           const m = JSON.parse(line);
-          if (m?.id) {
+          if (m?.id && !this.deleted.has(m.id) && !this.seen.has(m.id)) {
             this.messages.push(m);
             this.seen.add(m.id);
           }
@@ -219,14 +230,56 @@ export class WhatsAppService {
     return { file, mime: m.mediaMime || 'application/octet-stream' };
   }
 
-  async append(m) {
-    try {
-      await fs.appendFile(this.file, JSON.stringify(m) + '\n', 'utf8');
-    } catch {}
+  _queueWrite(fn) {
+    const next = this._writeLock.then(fn, fn);
+    this._writeLock = next.catch(() => {});
+    return next;
+  }
+
+  append(m) {
+    return this._queueWrite(async () => {
+      try {
+        await fs.appendFile(this.file, JSON.stringify(m) + '\n', 'utf8');
+      } catch {}
+    });
+  }
+
+  _saveMessagesNow() {
+    return this._queueWrite(async () => {
+      const tmp = `${this.file}.${process.pid}.tmp`;
+      const ordered = this.messages.slice().sort((a, b) => (a.at || 0) - (b.at || 0));
+      const payload = ordered.length ? ordered.map((m) => JSON.stringify(m)).join('\n') + '\n' : '';
+      try {
+        await fs.writeFile(tmp, payload, 'utf8');
+        await fs.rename(tmp, this.file);
+      } catch {
+        await fs.rm(tmp, { force: true }).catch(() => {});
+      }
+    });
+  }
+
+  _saveDeletedNow() {
+    return this._queueWrite(async () => {
+      const tmp = `${this.deletedFile}.${process.pid}.tmp`;
+      const arr = [...this.deleted].slice(-1000);
+      try {
+        await fs.writeFile(tmp, JSON.stringify(arr), 'utf8');
+        await fs.rename(tmp, this.deletedFile);
+      } catch {
+        await fs.rm(tmp, { force: true }).catch(() => {});
+      }
+    });
+  }
+
+  _resolveMediaPath(mediaFile) {
+    if (!mediaFile || typeof mediaFile !== 'string') return null;
+    const file = path.resolve(this.mediaDir, mediaFile);
+    const root = path.resolve(this.mediaDir) + path.sep;
+    return file.startsWith(root) ? file : null;
   }
 
   add(msg) {
-    if (!msg?.id || this.seen.has(msg.id)) return;
+    if (!msg?.id || this.seen.has(msg.id) || this.deleted.has(msg.id)) return;
     this.seen.add(msg.id);
     this.messages.unshift(msg);
     if (this.messages.length > MAX_MESSAGES) {
@@ -250,6 +303,8 @@ export class WhatsAppService {
 
   async ingestMessage(m) {
     if (!m?.message || m.key?.fromMe) return;
+    const msgId = String(m.key?.id || '').slice(0, 120);
+    if (!msgId || this.seen.has(msgId) || this.deleted.has(msgId)) return;
     const jid = m.key?.remoteJid;
     if (!jid || jid === 'status@broadcast') return;
     const content = contentOf(m);
@@ -542,13 +597,38 @@ export class WhatsAppService {
     return this.info();
   }
 
+  async remove(rawId) {
+    const id = String(rawId || '').replace(/^wa:/, '').trim().slice(0, 120);
+    if (!id) return { ok: false, removed: false };
+    const idx = this.messages.findIndex((x) => x.id === id);
+    if (idx < 0) return { ok: true, removed: false, id };
+    const [removed] = this.messages.splice(idx, 1);
+    this.seen.delete(id);
+    this.deleted.add(id);
+    while (this.deleted.size > 1000) {
+      const oldest = this.deleted.values().next().value;
+      this.deleted.delete(oldest);
+    }
+    const mediaPath = this._resolveMediaPath(removed?.mediaFile);
+    await Promise.all([
+      this._saveMessagesNow(),
+      this._saveDeletedNow(),
+      mediaPath ? fs.rm(mediaPath, { force: true }).catch(() => {}) : Promise.resolve(),
+    ]);
+    return { ok: true, removed: true, id };
+  }
+
   async clear() {
     this.messages = [];
     this.seen.clear();
+    this.deleted.clear();
     this.chats.clear();
-    await fs.rm(this.file, { force: true }).catch(() => {});
-    await fs.rm(this.mediaDir, { recursive: true, force: true }).catch(() => {});
-    await fs.mkdir(this.mediaDir, { recursive: true }).catch(() => {});
+    await this._queueWrite(async () => {
+      await fs.rm(this.file, { force: true }).catch(() => {});
+      await fs.rm(this.deletedFile, { force: true }).catch(() => {});
+      await fs.rm(this.mediaDir, { recursive: true, force: true }).catch(() => {});
+      await fs.mkdir(this.mediaDir, { recursive: true }).catch(() => {});
+    });
     return this.info();
   }
 }

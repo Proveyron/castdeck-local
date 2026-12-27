@@ -2129,6 +2129,13 @@ async function main() {
   });
   api.post('/whatsapp/disconnect', async (req, res) => res.json(await whatsapp.disconnect()));
   api.post('/whatsapp/logout', async (req, res) => res.json(await whatsapp.logout()));
+  api.delete('/whatsapp/messages/:id', async (req, res) => {
+    try {
+      res.json(await whatsapp.remove(String(req.params.id || '')));
+    } catch (e) {
+      res.status(500).json({ error: e.message || 'Falha ao apagar a mensagem do WhatsApp.' });
+    }
+  });
   api.delete('/whatsapp/messages', async (req, res) => res.json(await whatsapp.clear()));
   // Diagnóstico para suporte: somente dados operacionais, sem chaves de transmissão nem credenciais TURN.
   api.get('/diagnostics', (req, res) => {

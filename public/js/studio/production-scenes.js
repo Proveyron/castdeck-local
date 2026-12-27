@@ -24,7 +24,7 @@ import { esc } from '../ui.js';
 const genId = () => 'sc-' + Math.random().toString(36).slice(2, 10);
 const genUid = () => 'u-' + Math.random().toString(36).slice(2, 9);
 const t = (s) => window.CDi18n?.t(s) ?? s;
-const KIND = { camera: 'Câmera', screen: 'Tela', media: 'Mídia', browser: 'Navegador', ndi: 'NDI', ingest: 'Rede', guest: 'Convidado', image: 'Imagem', audio: 'Áudio', music: 'Música', scene: 'Cena' };
+const KIND = { camera: 'Câmera', screen: 'Tela', media: 'Mídia', browser: 'Navegador', ndi: 'NDI', ingest: 'Rede', guest: 'Convidado', image: 'Imagem', audio: 'Áudio', music: 'Música', scene: 'Cena', ar: 'Cast AR' };
 const kindLabel = (k) => KIND[k] || 'Fonte';
 
 const ICO_EYE_ON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -3185,6 +3185,10 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     const dskChips = dskMod ? [0, 1].map((i) => `<span class="sw-ov-wrap"><button type="button" class="sw-ov-chip ${dskMod.isOn?.(i) ? 'on-dsk' : ''}" data-act="ov-dsk" data-dsk-i="${i}" title="${t('Alternar DSK')} ${i + 1} (${t('botão direito: configurar')})">DSK ${i + 1}</button>${bindBadgeHtml(`overlay.dsk.${i}`, { cls: 'sw-bind-micro', compact: true })}</span>`).join('') : '';
     const ccOn = !!ccMod?.isShow?.();
     const ccChip = ccMod ? `<span class="sw-ov-wrap"><button type="button" class="sw-ov-chip ${ccOn ? 'on' : ''}" data-act="ov-cc" title="${t('Mostrar/esconder legenda na tela')}">${t('Legenda')}</button>${bindBadgeHtml('overlay.cc', { cls: 'sw-bind-micro', compact: true })}</span>` : '';
+    const arMod = window.__castdeck?.castAr;
+    const arOpen = !!arMod?.isWindowOpen?.();
+    const arTally = arMod?.getTally?.() || { onAir: false, preview: false };
+    const arChip = arMod && arOpen ? `<span class="sw-ov-wrap"><button type="button" class="sw-ov-chip ${arTally.onAir ? 'on-ar' : 'on-ar-ready'}" data-act="ov-ar" title="${arTally.onAir ? t('Tirar Cast AR do ar') : t('Colocar Cast AR no ar')}">${arTally.onAir ? `● ${t('Cast AR · NO AR')}` : t('Cast AR')}</button></span>` : '';
     return `
       <div class="sw-obs-head">
         <div class="sw-obs-title"><b>${t('GCs & Gráficos')}</b><span class="sw-obs-cnt">${banners.length}</span></div>
@@ -3201,7 +3205,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       ${quickGcHistory.length ? `<div class="sw-qgc-hist" title="${t('Histórico rápido (últimos 5)')}">${quickGcHistory.map((h, i) => `<button type="button" class="sw-qgc-chip" data-act="qgc-hist" data-qgc-i="${i}" title="${esc(h.title)}${h.subtitle ? ' — ' + esc(h.subtitle) : ''}">${esc(h.title)}</button>`).join('')}</div>` : ''}
       <div class="sw-gc-list">${listHtml}</div>
       <div class="sw-ov-strip">
-        ${wgChips}${dskChips}${ccChip}
+        ${wgChips}${dskChips}${ccChip}${arChip}
         <span class="sw-ov-wrap"><button type="button" class="sw-ov-chip is-clear" data-act="ov-clear" title="${t('Limpar GCs, widgets e mensagens do ar')}">${t('Limpar ar')}</button>${bindBadgeHtml('overlay.clear', { cls: 'sw-bind-micro', compact: true })}</span>
       </div>`;
   }
@@ -3413,6 +3417,16 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         if (act === 'ov-wg') { e.stopPropagation(); gfx?.getWidgets?.()?.deckToggle?.(b.dataset.wgId); refreshGfx(); return; }
         if (act === 'ov-dsk') { e.stopPropagation(); gfx?.getDsk?.()?.toggle?.(+b.dataset.dskI, { cut: e.shiftKey }); refreshGfx(); return; }
         if (act === 'ov-cc') { e.stopPropagation(); gfx?.getCaptions?.()?.toggleShow?.(); refreshGfx(); return; }
+        if (act === 'ov-ar') {
+          e.stopPropagation();
+          const arMod = window.__castdeck?.castAr;
+          if (!arMod) return;
+          if (!arMod.isWindowOpen?.()) { arMod.open?.(); refreshGfx(); return; }
+          if (arMod.getTally?.()?.onAir) arMod.exitAr?.();
+          else arMod.cutToAr?.('composite', { auto: false });
+          refreshGfx();
+          return;
+        }
         if (act === 'ov-clear') { e.stopPropagation(); gfx?.clearOverlays?.(); refreshGfx(); return; }
         if (act === 'aud-open') { e.stopPropagation(); openAudioTab?.(); return; }
         if (act === 'aud-compact') { e.stopPropagation(); toggleAudCompact(); return; }

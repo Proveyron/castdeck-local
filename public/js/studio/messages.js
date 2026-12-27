@@ -552,7 +552,7 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
         if (!(await confirmDialog(wa ? 'Bloquear esta conversa do WhatsApp?\n\nAs mensagens desta conversa somem da lista nesta sessão.' : 'Bloquear este aparelho?\n\nAs mensagens dele somem da lista e as próximas serão ignoradas.', { ok: 'Bloquear', danger: true }))) return;
         blocked.add(m.sender);
         saveBlocked(blocked);
-        for (const x of list.filter((y) => y.sender === m.sender)) removeMsg(x, false);
+        for (const x of list.filter((y) => y.sender === m.sender)) removeMsg(x, false, { persist: false });
         paintList();
         toast(wa ? 'Conversa bloqueada' : 'Aparelho bloqueado', 'ok');
       }
@@ -560,11 +560,20 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     return el;
   }
 
-  function removeMsg(m, repaint = true) {
+  function removeMsg(m, repaint = true, { persist = true } = {}) {
     if (airMsg === m.id) hideMsg();
     const i = list.indexOf(m);
     if (i >= 0) list.splice(i, 1);
     if (m.src) revokeIfBlob(m.src);
+    if (persist && m.source === 'whatsapp' && api) {
+      const rawId = String(m.id || '').replace(/^wa:/, '');
+      if (rawId) {
+        api(`/whatsapp/messages/${encodeURIComponent(rawId)}`, { method: 'DELETE' }).catch((e) => {
+          console.warn('[messages] falha ao apagar mensagem do WhatsApp:', e?.message || e);
+          toast?.('Não foi possível apagar do servidor. Reinicie o CastDeck se atualizou agora.', 'warn');
+        });
+      }
+    }
     if (repaint) {
       for (const el of $$(`.msg-item[data-id="${CSS.escape(String(m.id))}"]`)) el.remove();
       if (!list.some(matches)) paintList();
@@ -733,10 +742,19 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
         }),
     );
     $('#mb-clear', p).onclick = async () => {
-      if (!list.length || !(await confirmDialog('Apagar todas as mensagens da lista?', { ok: 'Apagar', danger: true }))) return;
+      const hasWa = list.some((m) => m.source === 'whatsapp');
+      const msg = hasWa ? 'Apagar todas as mensagens da lista (inclui as recebidas do WhatsApp)?' : 'Apagar todas as mensagens da lista?';
+      if (!list.length || !(await confirmDialog(msg, { ok: 'Apagar', danger: true }))) return;
       if (airMsg) hideMsg();
-      for (const m of list.splice(0)) if (m.src) URL.revokeObjectURL(m.src);
+      for (const m of list.splice(0)) if (m.src) revokeIfBlob(m.src);
+      if (hasWa && api) {
+        api('/whatsapp/messages', { method: 'DELETE' }).catch((e) => {
+          console.warn('[messages] falha ao limpar mensagens do WhatsApp:', e?.message || e);
+        });
+      }
       paintList();
+      paintCount();
+      emit();
     };
   }
 

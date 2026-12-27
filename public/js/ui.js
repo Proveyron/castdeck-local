@@ -44,6 +44,7 @@ export const icons = {
   stop: P('<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>'),
   folder: P('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
   film: P('<rect x="2" y="2" width="20" height="20" rx="2"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/>'),
+  ar: P('<path d="M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2L12 2.5Z"/><path d="M12 12 20.5 7.2M12 12v9.5M12 12 3.5 7.2"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>'),
   user: P('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>'),
   x: P('<path d="M18 6L6 18M6 6l12 12"/>'),
   up: P('<path d="M12 19V5M5 12l7-7 7 7"/>'),
