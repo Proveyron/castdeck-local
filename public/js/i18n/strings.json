@@ -41056,5 +41056,251 @@
     "Slide ←",
     "Slide ←",
     "Slide ←"
+  ],
+  "Ao terminar": [
+    "On end",
+    "Al terminar",
+    "À la fin",
+    "Am Ende"
+  ],
+  "Voltar p/ cena": [
+    "Return to scene",
+    "Volver a la escena",
+    "Revenir à la scène",
+    "Zur Szene zurück"
+  ],
+  "Pré-escuta no fone (não entra no PGM)": [
+    "Pre-listen in headphones (never enters PGM)",
+    "Preescucha en auriculares (no entra al PGM)",
+    "Pré-écoute au casque (hors PGM)",
+    "Vorhören im Kopfhörer (nicht im PGM)"
+  ],
+  "Marcar ponto de entrada (IN) na posição atual": [
+    "Mark IN point at current position",
+    "Marcar entrada (IN) en la posición actual",
+    "Marquer le point IN à la position actuelle",
+    "IN-Punkt an aktueller Position setzen"
+  ],
+  "Marcar ponto de saída (OUT) na posição atual": [
+    "Mark OUT point at current position",
+    "Marcar salida (OUT) en la posición actual",
+    "Marquer le point OUT à la position actuelle",
+    "OUT-Punkt an aktueller Position setzen"
+  ],
+  "Limpar marcas IN/OUT": [
+    "Clear IN/OUT marks",
+    "Limpiar marcas IN/OUT",
+    "Effacer les repères IN/OUT",
+    "IN/OUT-Marken löschen"
+  ],
+  "Filtrar fila…": [
+    "Filter queue…",
+    "Filtrar cola…",
+    "Filtrer la file…",
+    "Warteschlange filtern…"
+  ],
+  "Tempo restante estimado da fila": [
+    "Estimated remaining queue time",
+    "Tiempo restante estimado de la cola",
+    "Temps restant estimé de la file",
+    "Geschätzte Restzeit der Warteschlange"
+  ],
+  "OUT precisa ser depois do IN.": [
+    "OUT must be after IN.",
+    "OUT debe ser posterior a IN.",
+    "OUT doit être après IN.",
+    "OUT muss nach IN liegen."
+  ],
+  "Resetar tamanho dos painéis": [
+    "Reset panel sizes",
+    "Restablecer tamaño de los paneles",
+    "Réinitialiser la taille des panneaux",
+    "Panelgrößen zurücksetzen"
+  ],
+  "Tamanho dos painéis restaurado": [
+    "Panel sizes restored",
+    "Tamaño de paneles restaurado",
+    "Taille des panneaux restaurée",
+    "Panelgrößen wiederhergestellt"
+  ],
+  "Completo": [
+    "Expanded",
+    "Completo",
+    "Complet",
+    "Erweitert"
+  ],
+  "Modo compacto (M/S/PGM/MON)": [
+    "Compact mode (M/S/PGM/MON)",
+    "Modo compacto (M/S/PGM/MON)",
+    "Mode compact (M/S/PGM/MON)",
+    "Kompaktmodus (M/S/PGM/MON)"
+  ],
+  "Mostrar controles completos (CC/IFB/A–G)": [
+    "Show full controls (CC/IFB/A–G)",
+    "Mostrar controles completos (CC/IFB/A–G)",
+    "Afficher tous les contrôles (CC/IFB/A–G)",
+    "Alle Regler anzeigen (CC/IFB/A–G)"
+  ],
+  "Mostrar/esconder faixa de volumes dos buses A–G": [
+    "Show/hide A–G bus volume strip",
+    "Mostrar/ocultar barra de buses A–G",
+    "Afficher/masquer la barre des bus A–G",
+    "A–G-Bus-Lautstärkeleiste ein-/ausblenden"
+  ],
+  "Mutado pela cena atual": [
+    "Muted by active scene",
+    "Silenciado por la escena actual",
+    "Coupé par la scène active",
+    "Durch aktuelle Szene stummgeschaltet"
+  ],
+  "Mutar bus": [
+    "Mute bus",
+    "Silenciar bus",
+    "Couper le bus",
+    "Bus stummschalten"
+  ],
+  "Volume bus": [
+    "Bus volume",
+    "Volumen del bus",
+    "Volume du bus",
+    "Bus-Lautstärke"
+  ],
+  "Swipe ↑": [
+    "Swipe ↑",
+    "Swipe ↑",
+    "Swipe ↑",
+    "Swipe ↑"
+  ],
+  "Swipe ↓": [
+    "Swipe ↓",
+    "Swipe ↓",
+    "Swipe ↓",
+    "Swipe ↓"
+  ],
+  "Slide →": [
+    "Slide →",
+    "Slide →",
+    "Slide →",
+    "Slide →"
+  ],
+  "Slide ↑": [
+    "Slide ↑",
+    "Slide ↑",
+    "Slide ↑",
+    "Slide ↑"
+  ],
+  "Slide ↓": [
+    "Slide ↓",
+    "Slide ↓",
+    "Slide ↓",
+    "Slide ↓"
+  ],
+  "Luma Barra": [
+    "Luma Bar",
+    "Luma Barra",
+    "Luma Barre",
+    "Luma-Balken"
+  ],
+  "Luma Cortina": [
+    "Luma Barn Door",
+    "Luma Cortina",
+    "Luma Rideau",
+    "Luma-Vorhang"
+  ],
+  "Luma Diagonal": [
+    "Luma Diagonal",
+    "Luma Diagonal",
+    "Luma Diagonale",
+    "Luma-Diagonal"
+  ],
+  "Filtrar atalhos por nome, tecla ou ação…": [
+    "Filter shortcuts by name, key, or action…",
+    "Filtrar atajos por nombre, tecla o acción…",
+    "Filtrer les raccourcis par nom, touche ou action…",
+    "Kürzel nach Name, Taste oder Aktion filtern…"
+  ],
+  "Nenhum atalho encontrado.": [
+    "No shortcuts found.",
+    "No se encontraron atajos.",
+    "Aucun raccourci trouvé.",
+    "Keine Tastenkürzel gefunden."
+  ],
+  "Pad: Parar tudo": [
+    "Pad: Stop all",
+    "Pad: Detener todo",
+    "Pad : Tout arrêter",
+    "Pad: Alle stoppen"
+  ],
+  "Pad: Pausar / retomar": [
+    "Pad: Pause / resume",
+    "Pad: Pausar / reanudar",
+    "Pad : Pause / reprendre",
+    "Pad: Pause / fortsetzen"
+  ],
+  "Pad: Repetir último": [
+    "Pad: Replay last",
+    "Pad: Repetir último",
+    "Pad : Rejouer le dernier",
+    "Pad: Letztes wiederholen"
+  ],
+  "Converter para MP4 (compatível)": [
+    "Convert to MP4 (compatible)",
+    "Convertir a MP4 (compatible)",
+    "Convertir en MP4 (compatible)",
+    "In MP4 konvertieren (kompatibel)"
+  ],
+  "✕ Tirar QR do WhatsApp do ar": [
+    "✕ Hide WhatsApp QR",
+    "✕ Quitar QR de WhatsApp",
+    "✕ Masquer le QR WhatsApp",
+    "✕ WhatsApp-QR ausblenden"
+  ],
+  "Nenhuma imagem válida foi enviada": [
+    "No valid images were uploaded",
+    "No se envió ninguna imagen válida",
+    "Aucune image valide n’a été envoyée",
+    "Keine gültigen Bilder hochgeladen"
+  ],
+  "Limpar toda a configuração e imagens deste DSK?": [
+    "Clear all settings and images from this DSK?",
+    "¿Limpiar toda la configuración e imágenes de este DSK?",
+    "Effacer toute la configuration et les images de ce DSK ?",
+    "Alle Einstellungen und Bilder dieses DSK löschen?"
+  ],
+  "Todos os grupos": [
+    "All groups",
+    "Todos los grupos",
+    "Tous les groupes",
+    "Alle Gruppen"
+  ],
+  "Template Studio no ar": [
+    "Template Studio live",
+    "Template Studio al aire",
+    "Template Studio en direct",
+    "Template Studio live"
+  ],
+  "Comentários, enquetes, widgets e GCs acima do DSK 1/2 (desligado = atrás).": [
+    "Comments, polls, widgets, and titles above DSK 1/2 (off = behind).",
+    "Comentarios, encuestas, widgets y GCs sobre DSK 1/2 (apagado = detrás).",
+    "Commentaires, sondages, widgets et titrages au-dessus du DSK 1/2 (désactivé = derrière).",
+    "Kommentare, Umfragen, Widgets und Bauchbinden über DSK 1/2 (aus = dahinter)."
+  ],
+  "Adicione arquivos na aba Mídia ou use Breaks Comerciais.": [
+    "Add files in the Media tab or use Commercial Breaks.",
+    "Añade archivos en la pestaña Medios o usa Cortes Comerciales.",
+    "Ajoutez des fichiers dans Médias ou utilisez les coupures pub.",
+    "Dateien im Tab Medien hinzufügen oder Werbepausen nutzen."
+  ],
+  "Pausar ou retomar o efeito atual": [
+    "Pause or resume current effect",
+    "Pausar o reanudar el efecto actual",
+    "Mettre en pause ou reprendre l’effet actuel",
+    "Aktuellen Effekt pausieren oder fortsetzen"
+  ],
+  "Stinger (!)": [
+    "Stinger (!)",
+    "Stinger (!)",
+    "Stinger (!)",
+    "Stinger (!)"
   ]
 }

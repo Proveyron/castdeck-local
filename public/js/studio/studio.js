@@ -123,7 +123,7 @@ const S = {
   status: null,
   local: { cam: null, mic: null, camOn: true, micOn: true, screen: null, name: 'Host' },
   mediaCount: 0,
-  playlist: { on: false, loop: false, follow: true, order: [], itemLoops: [] },
+  playlist: { on: false, loop: false, follow: true, endAction: 'pause', order: [], itemLoops: [], marks: {} },
   outKey: '',
   remoteKey: '',
   intercomKey: '',
@@ -1256,18 +1256,26 @@ async function buildStudio() {
         if (!l.length) return;
         const s = S.sources.get(deckSel) || l[0];
         const wasPlaying = s && !s.el.paused;
-        const n = (l.findIndex((x) => x.id === s.id) + dir + l.length) % l.length;
+        let n = l.findIndex((x) => x.id === s.id) + (dir || 1);
+        if (n < 0 || n >= l.length) {
+          if (!S.playlist.loop) {
+            toast?.(dir > 0 ? 'Fim da fila' : 'Início da fila', 'info');
+            return;
+          }
+          n = (n + l.length) % l.length;
+        }
         if (wasPlaying && s) {
           s.el.pause();
-          l[n].el.currentTime = 0;
+          safeSeek(l[n].el, mediaMarkOf(l[n].id)?.inSec || 0);
           playMedia(l[n].id);
         }
         deckSel = l[n].id;
+        deckPickT = Date.now();
         tickDeck();
       },
       seek: (id, time) => {
         const s = S.sources.get(id || deckSel);
-        if (s?.el && Number.isFinite(time)) {
+        if (s?.el && Number.isFinite(time) && safeSeek(s.el, time)) {
           s.el.currentTime = time;
         }
       },
@@ -1803,12 +1811,17 @@ async function buildStudio() {
     }
     if (queue.length) {
       add('playout.start', 'playout', 'Iniciar playout', 'toca a fila do começo/selecionado', () => playlistStart(), { aliases: 'playout fila iniciar play' });
-      add('playout.next', 'playout', 'Próximo do playout', 'avança a fila', () => playlistStep(S.playlist.current, 1), { aliases: 'playout proximo next' });
-      add('playout.prev', 'playout', 'Anterior do playout', 'volta a fila', () => playlistStep(S.playlist.current, -1), { aliases: 'playout anterior prev' });
+      add('playout.next', 'playout', 'Próximo do playout', 'avança a fila', () => playlistStep(playoutCurrent(), 1), { aliases: 'playout proximo next' });
+      add('playout.prev', 'playout', 'Anterior do playout', 'volta a fila', () => playlistStep(playoutCurrent(), -1), { aliases: 'playout anterior prev' });
       add('playout.stop', 'playout', 'Parar mídias', 'pausa tudo que estiver tocando', () => {
         for (const s of S.sources.values()) if (s.kind === 'media') { try { s.el?.pause(); } catch { } }
         toast?.('Mídias paradas.', 'info');
       }, { aliases: 'playout parar stop pausar' });
+    }
+    if (music) {
+      add('pad.stopAll', 'audio', 'Pad: Parar tudo', 'para todos os efeitos e overlays do Pad', () => music.stopAllPads?.(), { aliases: 'pad parar stop tudo sfx vinheta' });
+      add('pad.pause', 'audio', 'Pad: Pausar / retomar', 'pausa ou retoma o efeito atual do Pad', () => music.togglePadPause?.(), { aliases: 'pad pausar retomar pause sfx' });
+      add('pad.replay', 'audio', 'Pad: Repetir último', 'toca novamente o último efeito disparado', () => music.replayLastPad?.(), { aliases: 'pad repetir ultimo replay sfx' });
     }
 
     for (const g of TAB_GROUPS) {
@@ -2390,21 +2403,26 @@ async function buildStudio() {
   function openHotkeyEditor() {
     const CAT = { pgm: 'PGM / Mesa', audio: 'Áudio / Mixer', cenas: 'Cenas', fontes: 'Fontes', transform: 'Transformação', layouts: 'Layouts', gcs: 'GCs', playout: 'Playout', paineis: 'Painéis', acoes: 'Ações ao vivo', midi: 'MIDI' };
     const ORDER = ['pgm', 'audio', 'cenas', 'fontes', 'transform', 'layouts', 'gcs', 'playout', 'paineis', 'acoes', 'midi'];
+    let hkFilter = '';
     const draw = () => {
-      const actions = shortcutActions().filter((a) => !a.disabled && !a.continuous);
-      return ORDER.map((cat) => {
+      const q = hkFilter.trim().toLowerCase();
+      const allActions = shortcutActions().filter((a) => !a.disabled && !a.continuous);
+      const actions = q ? allActions.filter((a) => `${a.label} ${a.hint || ''} ${a.id} ${a.aliases || ''} ${actionKey(a)}`.toLowerCase().includes(q)) : allActions;
+      const html = ORDER.map((cat) => {
         const list = actions.filter((a) => a.cat === cat);
         if (!list.length) return '';
         return `<div class="sc-hk-group"><b>${esc(CAT[cat] || cat)}</b>${list.map((a) => {
           const tok = actionKey(a);
-          const conflicts = hotkeyMap[a.id] ? findHotkeyConflicts(hotkeyMap[a.id], a.id, actions) : [];
+          const conflicts = hotkeyMap[a.id] ? findHotkeyConflicts(hotkeyMap[a.id], a.id, allActions) : [];
           return `<div class="sc-hk-row ${conflicts.length ? 'has-conflict' : ''}"><span class="grow"><span>${esc(a.label)}${conflicts.length ? ` <em class="sc-hk-warn" title="${esc('Conflito: ' + conflicts.join(', '))}">⚠ ${esc(conflicts[0])}</em>` : ''}</span><small>${esc(a.hint || a.id)}</small></span><kbd>${esc(hotkeyPretty(tok) || '—')}</kbd><button type="button" class="btn sm ghost" data-hk-set="${esc(a.id)}">Definir</button><button type="button" class="btn sm ghost icon" data-hk-clr="${esc(a.id)}" ${hotkeyMap[a.id] ? '' : 'disabled'} title="Remover tecla personalizada">✕</button></div>`;
         }).join('')}</div>`;
       }).join('');
+      return html || '<div class="empty">Nenhum atalho encontrado.</div>';
     };
     modal(`<div class="sc-hotkeys-editor"><h3>Teclas e atalhos</h3>
       <p class="sub">Personalize como no OBS/vMix. As teclas definidas aqui substituem os atalhos fixos e valem fora de campos de texto. Para volumes/faders contínuos, use <b>MIDI…</b></p>
       <div class="sc-profile-row"><span class="hint grow">Perfis rápidos:</span><button type="button" class="btn sm" data-hk-profile="castdeck">CastDeck</button><button type="button" class="btn sm" data-hk-profile="obs">OBS</button><button type="button" class="btn sm" data-hk-profile="vmix">vMix</button><button type="button" class="btn sm primary" id="sc-hk-midi">MIDI…</button></div>
+      <input type="search" class="input sm" id="sc-hk-search" placeholder="Filtrar atalhos por nome, tecla ou ação…" style="margin:6px 0 8px;width:100%">
       <div id="sc-hk-list">${draw()}</div>
       <p class="hint" style="margin:8px 0 0">Dica: clique em Definir e pressione a tecla. Esc cancela. Evite combinar com Ctrl+K, F8–F10 (Replay) e atalhos do navegador.</p>
       <div class="modal-actions"><button class="btn" data-close>Fechar</button></div></div>`, {
@@ -2452,6 +2470,12 @@ async function buildStudio() {
             bind();
           }));
         };
+        m.querySelector('#sc-hk-search')?.addEventListener('input', (e) => {
+          hkFilter = e.target.value || '';
+          const list = m.querySelector('#sc-hk-list');
+          if (list) list.innerHTML = draw();
+          bind();
+        });
         m.querySelector('#sc-hk-midi')?.addEventListener('click', () => midiCtrl?.open?.());
         m.querySelectorAll('[data-hk-profile]').forEach((b) => b.addEventListener('click', () => {
           applyHotkeyProfile(b.dataset.hkProfile);
@@ -2715,6 +2739,7 @@ async function buildStudio() {
       { id: 'act:templates', title: 'Templates de Estúdio (Podcast, Jornal, Igreja, Game)', hint: 'Ação · Início rápido', kw: 'template modelo pronto podcast jornal igreja game esporte', run: () => openTemplatesModal({ S, $, esc, toast, modal, confirmDialog, saveStudio, onApplied: () => { productionScenes?.render?.(); }, openVertical: () => { if (!S.brand?.vOn) $('#btn-vertical')?.click(); } }) },
       { id: 'act:prompter', title: 'Abrir Teleprompter / Pauta', hint: 'Ação · Apresentador', kw: 'teleprompter pauta roteiro texto apresentador', run: () => prompterMod?.open?.() },
       { id: 'act:stinger', title: 'Configurar Stinger de transição', hint: 'Ação · Transições', kw: 'stinger vinheta transicao webm mov alpha gif png', run: () => stingerMod?.openModal?.() },
+      { id: 'act:reset-dock', title: 'Resetar tamanho dos painéis', hint: 'Ação · Layout', kw: 'resetar restaurar tamanho paineis dock cenas fontes mixer', run: () => productionScenes?.resetDockSizes?.() },
       { id: 'act:diag', title: 'Exportar Diagnóstico (.txt)', hint: 'Ação · Suporte', kw: 'diagnostico log suporte txt erros', run: () => onAir.exportDiagnosticTxt?.() },
     ].map((a) => ({ ...a, grupo: 'Ações' }));
 
@@ -3571,7 +3596,7 @@ function applySideForMode(sw) {
   // totalmente escondido: basta clicar para expandir e ver as abas.
   if (!sideBootstrapped) {
     setSideClosed(false, { save: false });
-    setSideMini(true, { save: true });
+    if (v == null) setSideMini(true, { save: true });
     sideBootstrapped = true;
   } else if (sw) {
     setSideClosed(false, { save: false });
@@ -4186,6 +4211,14 @@ function removeSource(id) {
   S.sources.delete(id);
   productionScenes?.pruneSource?.(id);
   if (s.kind === 'media') {
+    if (Array.isArray(S.playlist.itemLoops)) S.playlist.itemLoops = S.playlist.itemLoops.filter((x) => x !== id);
+    if (S.playlist.marks && typeof S.playlist.marks === 'object') delete S.playlist.marks[id];
+    if (Array.isArray(S.brand.breaks)) {
+      for (const b of S.brand.breaks) {
+        if (Array.isArray(b.items)) b.items = b.items.filter((it) => it.sourceId !== id && it.id !== id);
+      }
+    }
+    if (cueMediaId === id) stopCueMedia();
     normalizeQueue();
     if (deckSel === id) deckSel = null;
   }
@@ -4312,7 +4345,7 @@ function syncMediaProgramRoutes() {
     if (mixer.hasManualProgram?.(m.id)) continue;
     if (S.brand.pip?.enabled && S.brand.pip?.muted && S.brand.pip?.id === m.id) continue;
     const auto = S.brand.mediaAudioAuto !== false;
-    const onAirMedia = S.stage.includes(m.id) || S.take === m.id || !!(dsk?.airIds?.() || []).includes(m.id);
+    const onAirMedia = (S.switcher && S.take !== null ? S.take === m.id : S.stage.includes(m.id)) || !!(dsk?.airIds?.() || []).includes(m.id);
     // Auto ligado: força PGM. Auto desligado: bloqueia o áudio automático dessas
     // mídias; o operador libera manualmente pelo botão PGM do canal.
     const desired = auto ? (onAirMedia ? true : null) : (onAirMedia ? false : null);
@@ -6812,7 +6845,9 @@ function addMediaFile(file, opts = {}) {
   // arquivo que o navegador não decodifica: avisa em vez de ficar preto/sem som sem explicação
   el.onerror = () => {
     if (!S.sources.has(id)) return;
-    toast(`“${label}” não abriu no navegador (${describeFormat(s.format || {})}). Use "Converter" na lista de mídia.`, 'err');
+    toast(`“${label}” não abriu no navegador (${describeFormat(s.format || {})}). Use "Converter para MP4" no menu da mídia.`, 'err');
+    if (breaks?.onMediaError?.(id)) return;
+    if (S.playlist.on) playlistStep(id, 1, { auto: true });
   };
   el.onplay = el.onpause = () => {
     renderTiles();
@@ -6824,13 +6859,27 @@ function addMediaFile(file, opts = {}) {
     if (breaks?.onMediaEnded(id)) return;
     const markedLoops = Array.isArray(S.playlist.itemLoops) ? S.playlist.itemLoops : [];
     if (markedLoops.includes(id)) {
-      try { el.currentTime = 0; } catch { }
+      safeSeek(el, mediaMarkOf(id)?.inSec || 0);
       playMedia(id);
       renderTiles();
       if (tabOpen('playout')) renderPlayoutPanel();
       return;
     }
-    if (S.playlist.on && !el.loop) playlistStep(id, 1, { auto: true });
+    const endAct = S.playlist.endAction || 'pause';
+    if (S.playlist.on && !el.loop) {
+      playlistStep(id, 1, { auto: true });
+      return;
+    }
+    if (endAct === 'loop') {
+      safeSeek(el, mediaMarkOf(id)?.inSec || 0);
+      playMedia(id);
+    } else if (endAct === 'next') {
+      playlistStep(id, 1, { auto: true });
+    } else if (endAct === 'scene') {
+      endPlaylist(mediaAir || mediaAirContext(id));
+    }
+    renderTiles();
+    if (tabOpen('playout')) renderPlayoutPanel();
   };
   renderTiles();
   // Rede de segurança: alguns links entregues pelo YouTube vêm em container de vídeo com apenas
@@ -6848,7 +6897,7 @@ function addMediaFile(file, opts = {}) {
   // só carrega: não entra no palco nem reproduz sozinho. O host usa "Palco" ou Tocar (ou a playlist)
   el.load();
   s.file = file;
-  el.addEventListener('play', () => { if (!s.checked) { s.checked = true; if (!s.converted) ensureMediaAudio(s, file); } });
+  el.addEventListener('play', () => { if (!s.checked && !s.converted) ensureMediaAudio(s, file); });
   extras?.mediaAdded(s, file);
   if (opts.silent) return s;
   if (tabOpen('media')) renderMediaPanel();
@@ -7098,9 +7147,11 @@ function playMedia(id, { followOnPlay = true } = {}) {
       setStage(arr);
     } else if (!S.stage.includes(id)) setStage([id, ...S.stage]);
   }
-  if (s.el.ended) s.el.currentTime = 0;
+  const mk = mediaMarkOf(id);
+  if (s.el.ended) safeSeek(s.el, mk?.inSec || 0);
+  else if (mk?.inSec > 0 && s.el.currentTime < mk.inSec - 0.1) safeSeek(s.el, mk.inSec);
   if (s.el.preload !== 'auto') s.el.preload = 'auto';
-  s.el.play().catch(() => { });
+  if (s.el.paused || s.el.ended) s.el.play().catch(() => { });
   // Qualquer mídia no palco ou no take vai ao PGM; só-áudio também fica monitorada.
   if (s.kind === 'media' && (S.stage.includes(id) || S.take === id) && !mixer.hasManualProgram?.(id) && !(S.brand.pip?.enabled && S.brand.pip?.muted && S.brand.pip?.id === id)) {
     try {
@@ -7164,6 +7215,7 @@ async function ensureMediaAudio(s, file) {
   const el = s.el;
   await new Promise((r) => setTimeout(r, 1800));
   if (!S.sources.has(s.id) || el.paused || el.currentTime < 0.3) return;
+  s.checked = true;
   if (typeof el.webkitAudioDecodedByteCount !== 'number' || el.webkitAudioDecodedByteCount > 0) return;
   const label = s.label;
   toast(`Convertendo o áudio de “${label}” (formato não suportado pelo navegador)…`);
@@ -7175,6 +7227,9 @@ async function ensureMediaAudio(s, file) {
     if (!S.sources.has(s.id)) return;
     const t = el.currentTime;
     const wasPaused = el.paused;
+    if (s.url && String(s.url).startsWith('blob:')) { try { URL.revokeObjectURL(s.url); } catch {} }
+    s.url = j.url;
+    s.converted = true;
     el.src = j.url;
     el.addEventListener(
       'loadedmetadata',
@@ -7661,7 +7716,8 @@ function renderMediaPanel() {
   p.ondragover = (e) => e.preventDefault();
   p.ondrop = (e) => {
     e.preventDefault();
-    [...(e.dataTransfer?.files || [])].filter((f) => /^(image|video|audio)\//.test(f.type)).forEach(addMediaFile);
+    const files = [...(e.dataTransfer?.files || [])].filter((f) => /^(image|video|audio)\//.test(f.type) || LIB_MEDIA_RE.test(f.name || ''));
+    if (files.length) addMediaEntries(files);
   };
   $('#m-names', p).onchange = (e) => setBrand({ showMediaNames: e.target.checked });
   $('#pl-open', p).onclick = () => openSideTab('playout');
@@ -7812,14 +7868,104 @@ function paintPlayoutThumb(cv, s) {
   ctx.fillText('♪', W / 2, H / 2 + 2);
 }
 
+let playoutSearch = '';
+let cueMediaId = null;
+let cuePrevRoute = null;
+
+function safeSeek(el, sec) {
+  if (!el) return false;
+  const dur = Number(el.duration);
+  const target = Math.max(0, Number(sec) || 0);
+  const clamped = Number.isFinite(dur) && dur > 0 ? Math.min(target, Math.max(0, dur - 0.02)) : target;
+  if (el.readyState === 0) return false;
+  try {
+    el.currentTime = clamped;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function mediaMarkOf(id) {
+  const m = S.playlist?.marks?.[id];
+  if (!m || typeof m !== 'object') return null;
+  const inSec = Number(m.inSec) || 0;
+  const outSec = Number(m.outSec) || 0;
+  return (inSec > 0 || outSec > 0) ? { inSec, outSec } : null;
+}
+
+function stopCueMedia() {
+  if (!cueMediaId) return;
+  const id = cueMediaId;
+  const prev = cuePrevRoute;
+  cueMediaId = null;
+  cuePrevRoute = null;
+  const s = S.sources.get(id);
+  if (s?.el && S.take !== id && !S.stage.includes(id) && S.solo !== id) {
+    try { s.el.pause(); } catch {}
+  }
+  if (prev && mixer?.sources?.has?.(id)) {
+    try { mixer.setRoute(id, prev); } catch {}
+  }
+}
+
+function toggleCueMedia(id) {
+  const s = S.sources.get(id);
+  if (!s) return;
+  if (cueMediaId === id) {
+    stopCueMedia();
+    if (tabOpen('playout')) renderPlayoutPanel();
+    return;
+  }
+  stopCueMedia();
+  if (S.take === id || S.stage.includes(id) || S.solo === id) {
+    toast?.('Este item já está no palco/ar.', 'info');
+    return;
+  }
+  const ch = mixer?.sources?.get?.(id);
+  cuePrevRoute = ch?.route ? { program: ch.route.program, monitor: ch.route.monitor } : { program: null, monitor: true };
+  cueMediaId = id;
+  try { mixer.setRoute(id, { program: false, monitor: true }); } catch {}
+  const mk = mediaMarkOf(id);
+  if (mk?.inSec > 0 && s.el.currentTime < mk.inSec) safeSeek(s.el, mk.inSec);
+  s.el.preload = 'auto';
+  s.el.play().catch(() => {});
+  toast?.(`Pré-escuta (CUE): ${s.label || 'mídia'} apenas no fone.`, 'info');
+  if (tabOpen('playout')) renderPlayoutPanel();
+}
+
+function preloadNextMedia(curId) {
+  const nxt = queueNext(curId, 1);
+  if (nxt?.el && nxt.el.preload !== 'auto') nxt.el.preload = 'auto';
+}
+
+function queueEtaSeconds(curId, list) {
+  const idx = list.findIndex((x) => x.id === curId);
+  if (idx < 0) return 0;
+  let total = 0;
+  for (let i = idx; i < list.length; i++) {
+    const s = list[i];
+    const d = Number(s.el?.duration);
+    if (!Number.isFinite(d) || d <= 0) continue;
+    const mk = mediaMarkOf(s.id);
+    const end = mk?.outSec > 0 ? Math.min(d, mk.outSec) : d;
+    if (i === idx) total += Math.max(0, end - (Number(s.el.currentTime) || 0));
+    else total += Math.max(0, end - (mk?.inSec || 0));
+  }
+  return total;
+}
+
 function replayPlayoutItem(id) {
   const s = S.sources.get(id);
   if (!s) return;
   const loops = Array.isArray(S.playlist.itemLoops) ? S.playlist.itemLoops : [];
   const on = loops.includes(id);
   S.playlist.itemLoops = on ? loops.filter((x) => x !== id) : [...loops, id];
+  // Fonte única da verdade para loop: mantém el.loop=false para que onended dispare
+  if (s.el) s.el.loop = false;
   saveStudio?.();
-  renderPlayoutPanel();
+  if (tabOpen('media')) updateMediaRows();
+  if (tabOpen('playout')) renderPlayoutPanel();
   toast?.(on ? 'Loop desmarcado: ' + (s.label || 'item') : 'Loop marcado: ' + (s.label || 'item') + ' repete ao terminar', 'ok');
 }
 
@@ -7851,8 +7997,15 @@ function renderPlayoutPanel() {
 
   if (!list.length && playoutSubTab === 'queue') {
     playoutSig = '';
-    p.innerHTML = `<div class="pl-empty"><b>Nenhum vídeo ou áudio na fila</b><span>Adicione arquivos na aba Mídia para começar.</span><div class="pl-empty-acts"><button class="btn primary" id="pl-open-media">Abrir Mídia</button><button class="btn sm ghost" id="pl-detach" title="Abrir o Playout em uma janela separada">⧉ Janela</button><button class="btn sm ghost" id="pl-qr" title="Abrir o Playout no celular (QR)">📱 QR</button></div></div>`;
+    p.innerHTML = `
+      <div class="pl-subtabs" role="tablist" aria-label="Visões do Playout">
+        <button type="button" class="pl-subtab active" data-pl-sub="queue">▶ Fila / Ao Vivo</button>
+        <button type="button" class="pl-subtab ${brkSt.active ? 'live' : ''}" data-pl-sub="breaks">📺 Breaks (${brkList.length})</button>
+      </div>
+      <div class="pl-empty"><b>Nenhum vídeo ou áudio na fila</b><span>Adicione arquivos na aba Mídia ou use Breaks Comerciais.</span><div class="pl-empty-acts"><button class="btn primary" id="pl-open-media">Abrir Mídia</button><button class="btn sm ghost" id="pl-open-breaks">📺 Breaks</button><button class="btn sm ghost" id="pl-detach" title="Abrir o Playout em uma janela separada">⧉ Janela</button><button class="btn sm ghost" id="pl-qr" title="Abrir o Playout no celular (QR)">📱 QR</button></div></div>`;
     $('#pl-open-media', p).onclick = () => openSideTab('media');
+    $('#pl-open-breaks', p)?.addEventListener('click', () => { playoutSubTab = 'breaks'; renderPlayoutPanel(); });
+    $$('[data-pl-sub]', p).forEach((b) => { b.onclick = () => { playoutSubTab = b.dataset.plSub; renderPlayoutPanel(); }; });
     $('#pl-detach', p)?.addEventListener('click', () => {
       if (floatWins?.has?.('playout')) floatWins.close('playout');
       else detachCurrent('playout');
@@ -7903,18 +8056,31 @@ function renderPlayoutPanel() {
             <span class="pl-now-rem" id="pl-now-rem">-${duration}</span>
           </div>
           <b id="pl-now-title">${esc(cur?.label || '')}</b>
-          <div class="pl-prog" id="pl-prog" title="Clique para buscar"><i></i></div>
+          <div class="pl-prog" id="pl-prog" role="slider" tabindex="0" aria-label="Posição da mídia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="Clique ou arraste para buscar"><i></i></div>
           <div class="pl-now-row">
             <span id="pl-now-time">0:00 / ${duration}</span>
             <span class="grow"></span>
             <button class="btn sm icon" id="pl-prev" title="Anterior na fila">⏮</button>
             <button class="btn sm icon" id="pl-play" title="Tocar/Pausar no player">▶</button>
             <button class="btn sm icon" id="pl-next" title="Próximo na fila">⏭</button>
-            <input type="range" class="pl-vol" id="pl-vol" min="0" max="1" step="0.01" title="Volume" aria-label="Volume">
+            <input type="range" class="pl-vol" id="pl-vol" min="0" max="2" step="0.01" title="Volume (0–200%)" aria-label="Volume">
+          </div>
+          <div class="pl-marks-row">
+            <button type="button" class="btn sm ghost ${mediaMarkOf(curId)?.inSec > 0 ? 'on' : ''}" id="pl-mark-in" title="Marcar ponto de entrada (IN) na posição atual">IN${mediaMarkOf(curId)?.inSec > 0 ? ' ' + fmtClock(mediaMarkOf(curId).inSec) : ''}</button>
+            <button type="button" class="btn sm ghost ${mediaMarkOf(curId)?.outSec > 0 ? 'on' : ''}" id="pl-mark-out" title="Marcar ponto de saída (OUT) na posição atual">OUT${mediaMarkOf(curId)?.outSec > 0 ? ' ' + fmtClock(mediaMarkOf(curId).outSec) : ''}</button>
+            ${mediaMarkOf(curId) ? '<button type="button" class="btn sm ghost icon" id="pl-mark-clr" title="Limpar marcas IN/OUT">✕</button>' : ''}
+            <span class="grow"></span>
+            <button type="button" class="btn sm ${cueMediaId === curId ? 'onair' : 'ghost'}" id="pl-cue" title="Pré-escuta no fone (não entra no PGM)">${cueMediaId === curId ? '🎧 CUE' : 'CUE'}</button>
           </div>
           <div class="pl-loop-row">
-            <span class="pl-loop-lbl">Repetição</span>
-            <button class="btn sm ${S.playlist.loop ? 'onair' : 'ghost'} pl-loop-btn" id="pl-loop-quick" title="${S.playlist.loop ? 'A lista repete ao chegar no fim. Clique para tocar uma vez.' : 'Toca uma vez e para no fim. Clique para repetir a lista.'}">${S.playlist.loop ? '🔁 Lista em loop' : '1× Tocar uma vez'}</button>
+            <span class="pl-loop-lbl">Ao terminar</span>
+            <select class="input sm pl-end-sel" id="pl-end-action" aria-label="Ação ao terminar">
+              <option value="pause" ${(S.playlist.endAction || 'pause') === 'pause' ? 'selected' : ''}>Pausar</option>
+              <option value="scene" ${S.playlist.endAction === 'scene' ? 'selected' : ''}>Voltar p/ cena</option>
+              <option value="next" ${S.playlist.endAction === 'next' ? 'selected' : ''}>Próximo</option>
+              <option value="loop" ${S.playlist.endAction === 'loop' ? 'selected' : ''}>Loop</option>
+            </select>
+            <button class="btn sm ${S.playlist.loop ? 'onair' : 'ghost'} pl-loop-btn" id="pl-loop-quick" title="${S.playlist.loop ? 'A lista repete ao chegar no fim. Clique para tocar uma vez.' : 'Toca uma vez e para no fim. Clique para repetir a lista.'}">${S.playlist.loop ? '🔁 Loop' : '1×'}</button>
           </div>
           <div class="pl-now-air-row">
             <button class="btn ${curOnAir ? 'danger' : 'primary'} grow pl-air-btn" id="pl-air">${S.switcher ? (curOnAir ? '✕ Tirar do PGM' : '▶ Entrar no PGM') : (curOnAir ? '✕ Tirar do solo' : '▶ Solo')}</button>
@@ -7922,10 +8088,11 @@ function renderPlayoutPanel() {
           </div>
         </div>
       </section>
-      <div class="pl-nextup"><span>Próximo a entrar</span><b id="pl-nextup-title">${next ? esc(next.label) : 'Fim da fila'}</b></div>
+      <div class="pl-nextup"><span>Próximo a entrar</span><b id="pl-nextup-title">${next ? esc(next.label) : 'Fim da fila'}</b><span class="pl-eta" id="pl-eta" title="Tempo restante estimado da fila"></span></div>
       <section class="pl-queue">
         <div class="pl-queue-head"><b>Programação (${list.length})</b><span class="hint">arraste para ordenar</span></div>
-        <div class="pl-list" id="pl-list">${list.map((s, i) => {
+        <input type="search" class="input sm pl-search" id="pl-search" value="${esc(playoutSearch)}" placeholder="Filtrar fila…" aria-label="Filtrar fila do Playout">
+        <div class="pl-list" id="pl-list">${(playoutSearch.trim() ? list.filter((x) => (x.label || '').toLowerCase().includes(playoutSearch.trim().toLowerCase())) : list).map((s, i) => {
           const onAir = S.take === s.id || S.solo === s.id;
           const onStage = S.stage.includes(s.id);
           const playing = !s.el.paused && !s.el.ended;
@@ -7934,7 +8101,7 @@ function renderPlayoutPanel() {
           return `<div class="pl-item ${s.id === curId ? 'current' : ''} ${onAir ? 'on-air' : onStage ? 'on-stage' : ''} ${playing ? 'playing' : ''} ${itemLoop ? 'item-loop' : ''}" data-plid="${esc(s.id)}" draggable="true">
           <span class="pl-idx">${i + 1}</span>
           <canvas class="pl-item-thumb" width="128" height="72" data-plthumb></canvas>
-          <div class="pl-item-info"><b>${esc(String(s.label).replace(/^[^\p{L}\p{N}]+/u, ''))}</b><small>${onAir ? '● No ar' : onStage ? 'No palco' : playing ? 'Tocando' : fmtClock(s.el.duration)}${itemLoop ? ' · LOOP' : ''}</small></div>
+          <div class="pl-item-info"><b>${esc(String(s.label).replace(/^[^\p{L}\p{N}]+/u, ''))}</b><small>${onAir ? '● No ar' : onStage ? 'No palco' : playing ? 'Tocando' : fmtClock(s.el.duration)}${itemLoop ? ' · LOOP' : ''}${mediaMarkOf(s.id) ? ' · IN/OUT' : ''}</small></div>
           <button class="btn sm icon pl-replay ${itemLoop ? 'on' : ''}" data-plreplay aria-pressed="${itemLoop}" title="${itemLoop ? 'Parar loop deste item' : 'Deixar este item em loop até desligar'}" aria-label="${itemLoop ? 'Parar loop' : 'Ativar loop'} de ${esc(String(s.label).replace(/^[^\p{L}\p{N}]+/u, ''))}">${itemLoop ? '🔁' : '↻'}</button>
           <button class="btn sm icon" data-plgo title="Entrar no ar agora">▶</button>
           <button class="btn sm icon" data-plmore title="Mais ações">⋯</button>
@@ -8005,8 +8172,56 @@ function renderPlayoutPanel() {
     }
     renderPlayoutPanel();
   };
+  preloadNextMedia(curId);
+  $('#pl-cue', p)?.addEventListener('click', () => {
+    const s = S.sources.get(playoutCurrent());
+    if (s) toggleCueMedia(s.id);
+  });
+  $('#pl-mark-in', p)?.addEventListener('click', () => {
+    const id = playoutCurrent();
+    const s = S.sources.get(id);
+    if (!s?.el) return;
+    S.playlist.marks ||= {};
+    const cur = S.playlist.marks[id] || {};
+    const t = Math.max(0, Number(s.el.currentTime) || 0);
+    S.playlist.marks[id] = { ...cur, inSec: t, outSec: cur.outSec > t ? cur.outSec : 0 };
+    saveStudio?.();
+    renderPlayoutPanel();
+  });
+  $('#pl-mark-out', p)?.addEventListener('click', () => {
+    const id = playoutCurrent();
+    const s = S.sources.get(id);
+    if (!s?.el) return;
+    S.playlist.marks ||= {};
+    const cur = S.playlist.marks[id] || {};
+    const t = Math.max(0, Number(s.el.currentTime) || 0);
+    if (t <= (cur.inSec || 0)) return toast?.('OUT precisa ser depois do IN.', 'warn');
+    S.playlist.marks[id] = { ...cur, outSec: t };
+    saveStudio?.();
+    renderPlayoutPanel();
+  });
+  $('#pl-mark-clr', p)?.addEventListener('click', () => {
+    const id = playoutCurrent();
+    if (S.playlist.marks) delete S.playlist.marks[id];
+    saveStudio?.();
+    renderPlayoutPanel();
+  });
+  $('#pl-end-action', p)?.addEventListener('change', (e) => {
+    S.playlist.endAction = e.target.value || 'pause';
+    saveStudio?.();
+  });
+  $('#pl-search', p)?.addEventListener('input', (e) => {
+    playoutSearch = e.target.value || '';
+    const q = playoutSearch.trim().toLowerCase();
+    p.querySelectorAll('#pl-list [data-plid]').forEach((row) => {
+      const s = S.sources.get(row.dataset.plid);
+      row.hidden = !!q && !String(s?.label || '').toLowerCase().includes(q);
+    });
+  });
   $('#pl-loop-quick', p).onclick = () => {
     S.playlist.loop = !S.playlist.loop;
+    const chk = $('#pl-loop', p);
+    if (chk) chk.checked = !!S.playlist.loop;
     saveStudio?.();
     tickDeck?.();
     toast?.(S.playlist.loop ? 'Lista em loop: repete ao chegar no fim' : 'Tocar uma vez: para no fim da lista', 'ok');
@@ -8023,12 +8238,40 @@ function renderPlayoutPanel() {
     const s = S.sources.get(playoutCurrent());
     if (s) mixer.setVolume(s.id, +e.target.value);
   };
-  $('#pl-prog', p).onclick = (e) => {
-    const s = S.sources.get(playoutCurrent());
-    if (!s?.el?.duration) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    s.el.currentTime = ((e.clientX - r.left) / r.width) * s.el.duration;
-  };
+  const progEl = $('#pl-prog', p);
+  if (progEl) {
+    const seekByEvent = (ev) => {
+      const s = S.sources.get(playoutCurrent());
+      if (!s?.el?.duration) return;
+      const r = progEl.getBoundingClientRect();
+      if (!(r.width > 0)) return;
+      const pct = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      safeSeek(s.el, pct * s.el.duration);
+      const bar = $('i', progEl);
+      if (bar) bar.style.width = `${pct * 100}%`;
+    };
+    progEl.onpointerdown = (ev) => {
+      ev.preventDefault();
+      progEl.setPointerCapture?.(ev.pointerId);
+      seekByEvent(ev);
+      const mv = (e2) => seekByEvent(e2);
+      const up = () => {
+        progEl.removeEventListener('pointermove', mv);
+        progEl.removeEventListener('pointerup', up);
+        progEl.removeEventListener('pointercancel', up);
+      };
+      progEl.addEventListener('pointermove', mv);
+      progEl.addEventListener('pointerup', up);
+      progEl.addEventListener('pointercancel', up);
+    };
+    progEl.onkeydown = (ev) => {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      const s = S.sources.get(playoutCurrent());
+      if (!s?.el) return;
+      ev.preventDefault();
+      safeSeek(s.el, (Number(s.el.currentTime) || 0) + (ev.key === 'ArrowRight' ? 5 : -5));
+    };
+  }
   $('#pl-start', p).onclick = () => {
     playlistStart();
     renderPlayoutPanel();
@@ -8037,6 +8280,14 @@ function renderPlayoutPanel() {
     const el = $('#' + id, p);
     if (el) el.onchange = (e) => {
       S.playlist[key] = e.target.checked;
+      if (key === 'loop') {
+        const qb = $('#pl-loop-quick', p);
+        if (qb) {
+          qb.className = `btn sm ${S.playlist.loop ? 'onair' : 'ghost'} pl-loop-btn`;
+          qb.textContent = S.playlist.loop ? '🔁 Loop' : '1×';
+        }
+      }
+      saveStudio?.();
       tickDeck();
     };
   }
@@ -8048,6 +8299,7 @@ function renderPlayoutPanel() {
     row.onclick = (e) => {
       if (e.target.closest('button[data-plmore], button[data-plgo], button[data-plreplay]')) return;
       deckSel = s.id;
+      deckPickT = Date.now();
       tickDeck();
       renderPlayoutPanel();
     };
@@ -8117,16 +8369,30 @@ function updatePlayout() {
   const pos = queuePosition(curId);
   const cv = $('#pl-thumb', p);
   if (cv) paintPlayoutThumb(cv, cur);
+  const curMk = mediaMarkOf(curId);
+  if (curMk?.outSec > 0 && !el.paused && !el.ended && el.currentTime >= curMk.outSec) {
+    el.pause();
+    if (typeof el.onended === 'function') el.onended();
+  }
   const remEl = $('#pl-now-rem', p);
   if (remEl) {
     const d = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
-    remEl.textContent = d ? `-${fmtClock(Math.max(0, d - el.currentTime))}` : fmtClock(el.currentTime);
+    const end = curMk?.outSec > 0 && d ? Math.min(d, curMk.outSec) : d;
+    const rem = end ? Math.max(0, end - el.currentTime) : 0;
+    remEl.textContent = end ? `-${fmtClock(rem)}` : fmtClock(el.currentTime);
+    remEl.classList.toggle('warn', end > 0 && rem <= 10 && rem > 5);
+    remEl.classList.toggle('crit', end > 0 && rem <= 5);
+  }
+  const etaEl = $('#pl-eta', p);
+  if (etaEl) {
+    const eta = queueEtaSeconds(curId, list);
+    etaEl.textContent = eta > 0 ? `Fila: ${fmtClock(eta)}` : '';
   }
   $('#pl-now-title', p).textContent = cur.label || '';
   $('#pl-now-time', p).textContent = `${fmtClock(el.currentTime)} / ${fmtClock(el.duration)}`;
   const isAir = S.take === cur.id || S.solo === cur.id || S.stage.includes(cur.id);
-  $('#pl-now-badge', p).textContent = isAir ? '● NO AR' : 'PRONTO';
-  $('#pl-now-badge', p).className = 'pl-now-badge' + (isAir ? ' live' : '');
+  $('#pl-now-badge', p).textContent = isAir ? '● NO AR' : cueMediaId === cur.id ? '🎧 CUE' : 'PRONTO';
+  $('#pl-now-badge', p).className = 'pl-now-badge' + (isAir ? ' live' : cueMediaId === cur.id ? ' cue' : '');
   const airBtn = $('#pl-air', p);
   if (airBtn) {
     airBtn.textContent = S.switcher ? (isAir ? '✕ Tirar do PGM' : '▶ Entrar no PGM') : (isAir ? '✕ Tirar do solo' : '▶ Solo');
@@ -8134,8 +8400,11 @@ function updatePlayout() {
   }
   const brkStop = $('#pl-brk-qstop', p);
   if (brkStop && breaks?.isActive?.()) brkStop.textContent = `⏹ Voltar (${fmtClock(breaks.remainingSeconds())})`;
+  const pct = el.duration ? Math.min(100, Math.max(0, (el.currentTime / el.duration) * 100)) : 0;
   const prog = $('#pl-prog i', p);
-  if (prog) prog.style.width = el.duration ? `${Math.min(100, (el.currentTime / el.duration) * 100)}%` : '0%';
+  if (prog) prog.style.width = `${pct}%`;
+  const progWrap = $('#pl-prog', p);
+  if (progWrap) progWrap.setAttribute('aria-valuenow', String(Math.round(pct)));
   const play = $('#pl-play', p);
   if (play) play.textContent = el.ended ? '↻' : el.paused ? '▶' : '⏸';
   const vol = $('#pl-vol', p);
@@ -8143,17 +8412,24 @@ function updatePlayout() {
   const stage = $('#pl-stage', p);
   if (stage) stage.textContent = S.take === cur.id ? 'No ar' : S.stage.includes(cur.id) ? 'No palco' : 'Palco';
   const nxt = queueNext(curId, 1);
+  if (nxt?.el && nxt.el.preload !== 'auto') nxt.el.preload = 'auto';
   $('#pl-nextup-title', p).textContent = nxt ? nxt.label : 'Fim da fila';
+  const loops = Array.isArray(S.playlist.itemLoops) ? S.playlist.itemLoops : [];
   const rows = p.querySelectorAll('[data-plid]');
   rows.forEach((row) => {
     const s = S.sources.get(row.dataset.plid);
     if (!s) return;
+    const onAir = S.take === s.id || S.solo === s.id;
+    const onStage = S.stage.includes(s.id);
+    const playing = !s.el.paused && !s.el.ended;
+    const itemLoop = loops.includes(s.id);
     row.classList.toggle('current', s.id === curId);
-    row.classList.toggle('on-air', S.take === s.id);
-    row.classList.toggle('on-stage', S.stage.includes(s.id));
-    row.classList.toggle('playing', !s.el.paused && !s.el.ended);
+    row.classList.toggle('on-air', onAir);
+    row.classList.toggle('on-stage', onStage);
+    row.classList.toggle('playing', playing);
+    row.classList.toggle('item-loop', itemLoop);
     const st = $('small', row);
-    if (st) st.textContent = S.take === s.id ? 'No ar' : S.stage.includes(s.id) ? 'No palco' : !s.el.paused && !s.el.ended ? 'Tocando' : fmtClock(s.el.duration);
+    if (st) st.textContent = `${onAir ? '● No ar' : onStage ? 'No palco' : playing ? 'Tocando' : fmtClock(s.el.duration)}${itemLoop ? ' · LOOP' : ''}${mediaMarkOf(s.id) ? ' · IN/OUT' : ''}`;
   });
 }
 
@@ -8195,11 +8471,12 @@ async function openMediaMenu(s) {
      <p class="sub">${s.camOff ? 'Áudio' : 'Vídeo'}${el?.duration ? ` · ${fmtClock(el.duration)}` : ''}${S.take === s.id ? ' · NO AR' : on ? ' · NO PALCO' : ''}</p>
      <div class="m-menu-list">
        <button class="btn mm-restart">↺ Reiniciar</button>
-       <button class="btn mm-loop">${el?.loop ? '✓ ' : ''}Repetir este item</button>
+       <button class="btn mm-loop">${(S.playlist.itemLoops || []).includes(s.id) ? '✓ ' : ''}Repetir este item</button>
+       ${s.file && !s.converted ? '<button class="btn mm-convert">⚙ Converter para MP4 (compatível)</button>' : ''}
        <button class="btn mm-rename">✎ Renomear</button>
        <button class="btn mm-move">▲▼ Mover na playlist</button>
      </div>
-     <label class="field" style="margin-top:12px"><span>Volume</span><input type="range" id="mm-vol" min="0" max="1" step="0.01" value="${mixer.sources.get(s.id)?.volume ?? 1}"></label>
+     <label class="field" style="margin-top:12px"><span>Volume</span><input type="range" id="mm-vol" min="0" max="2" step="0.01" value="${mixer.sources.get(s.id)?.volume ?? 1}"></label>
      <div class="m-menu-list danger">
        <button class="btn danger mm-remove">Remover da playlist</button>
        <button class="btn danger mm-delete">Apagar arquivo do disco</button>
@@ -8214,10 +8491,33 @@ async function openMediaMenu(s) {
           close();
         };
         $('.mm-loop', m).onclick = () => {
-          el.loop = !el.loop;
+          replayPlayoutItem(s.id);
           close();
-          updateMediaRows();
         };
+        $('.mm-convert', m)?.addEventListener('click', async () => {
+          close();
+          if (!s.file) return;
+          toast(`Convertendo “${name}” para MP4 (H.264/AAC)…`);
+          try {
+            const r = await fetch('/api/media/convert', { method: 'POST', body: s.file });
+            const j = await r.json();
+            if (!r.ok) throw new Error(j.error || 'falha na conversão');
+            if (!S.sources.has(s.id)) return;
+            const t = Number(el.currentTime) || 0;
+            const wasPaused = el.paused;
+            if (s.url && String(s.url).startsWith('blob:')) { try { URL.revokeObjectURL(s.url); } catch {} }
+            s.url = j.url;
+            s.converted = true;
+            el.src = j.url;
+            el.addEventListener('loadedmetadata', () => {
+              safeSeek(el, t);
+              if (!wasPaused) el.play().catch(() => {});
+            }, { once: true });
+            toast(`“${name}” convertido para MP4.`, 'ok');
+          } catch (e) {
+            toast('Falha ao converter: ' + e.message, 'err');
+          }
+        });
         $('.mm-rename', m).onclick = () => {
           close();
           renameSource(s.id);
@@ -9384,7 +9684,7 @@ function setBrand(patch) {
       const s = S.sources.get(bgVideoId);
       if (s?.kind === 'media') {
         try { s.el.pause(); } catch { }
-        if (S.playlist.current === bgVideoId) S.playlist.current = null;
+        if (deckSel === bgVideoId) deckSel = null;
       }
     }
     normalizeQueue();
@@ -10377,7 +10677,7 @@ function renderBannersPanel() {
             <div class="gc-layerbar ${android ? 'is-disabled' : ''}" title="Comentários, enquetes e banners: atrás ou acima do DSK 1/2">
               <div class="gc-layerbar-t">
                 <strong>Overlays sobre o DSK</strong>
-                <small>${android ? 'Indisponível no Android — o DSK não é renderizado aqui.' : 'Comentários, enquetes e GCs: atrás (padrão) ou acima do DSK.'}</small>
+                <small>${android ? 'Indisponível no Android — o DSK não é renderizado aqui.' : 'Comentários, enquetes, widgets e GCs acima do DSK 1/2 (desligado = atrás).'}</small>
               </div>
               <label class="switch" aria-label="Colocar comentários, enquetes e banners acima do DSK">
                 <input type="checkbox" id="gcl-front" ${layers.aboveDsk ? 'checked' : ''} ${android ? 'disabled' : ''}>
@@ -10554,7 +10854,15 @@ async function editBanner(id) {
     },
   );
   if (!res) return;
+  const prevStyle = bn.style;
+  const prevGt = bn.gt;
   Object.assign(bn, res.f);
+  if (prevStyle === 'gt' && prevGt) {
+    bn.style = 'gt';
+    bn.gt = prevGt;
+  } else if (prevStyle === 'tpl' || Array.isArray(bn.layers)) {
+    bn.style = 'tpl';
+  }
   if ((bn.style === 'tpl' || Array.isArray(bn.layers)) && bn.data) {
     bn.data.name = res.f.title;
     if ('headline' in bn.data) bn.data.headline = res.f.title;
@@ -10691,6 +10999,7 @@ function renderGcBar() {
   const selOn = !!gcSel && S.activeBanner === gcSel;
   $('.deck-gc-body', bar).innerHTML = `
     <button class="btn danger sm gc-off-btn" id="gc-off" title="${on ? 'Tira o GC/banner da tela agora' : 'Nada no ar agora'}" ${on ? '' : 'disabled'}><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span class="deck-txt">Tirar</span></button>
+    ${S.activeBanner === 'gc:air' ? `<span class="gc-pill on gc-air-tpl" title="Template Studio no ar"><i></i><span>${esc(S.activeBannerTitle || 'Template no ar')}</span></span>` : ''}
     ${pick.length
       ? `<div class="gc-strip-pills" role="list" aria-label="GCs cadastrados">${pick.map((b) => {
         const isOn = S.activeBanner === b.id;
@@ -10757,8 +11066,10 @@ function tickDeck() {
     focused = staged.find((id) => S.sources.get(id)?.el && !S.sources.get(id).el.paused) || staged[0] || null;
   }
   focused ||= mediaId(S.pvw);
-  if (focused) deckSel = focused;
-  else if (Date.now() - deckPickT > 10000 && playing) deckSel = playing.id;
+  if (Date.now() - deckPickT > 10000) {
+    if (focused) deckSel = focused;
+    else if (playing) deckSel = playing.id;
+  }
   if (!list.some((x) => x.id === deckSel)) deckSel = list[0]?.id || null;
   const sig = list.map((x) => x.id + '|' + x.label).join(',');
   if (sig !== deckSig) {
@@ -10770,7 +11081,7 @@ function tickDeck() {
          <button class="btn sm icon" id="dm-next" title="Próximo">⏭</button>
          <div class="dm-prog" id="dm-prog" title="Clique para ir a um ponto"><i></i></div>
          <span class="dm-time" id="dm-time">0:00</span>
-         <input type="range" class="dm-vol" id="dm-vol" min="0" max="1" step="0.01" orient="vertical" title="Volume">
+         <input type="range" class="dm-vol is-vert" id="dm-vol" min="0" max="2" step="0.01" aria-orientation="vertical" title="Volume (0–200%)">
          <button class="btn sm" id="dm-stage" title="Colocar/tirar do palco"></button>`
       : `<span class="hint deck-empty">Nenhum vídeo ou áudio</span><button class="btn sm" id="dm-add" title="Adicionar vídeos, áudios ou imagens"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg><span>Adicionar</span></button>`;
     if (!list.length) {
@@ -10811,7 +11122,7 @@ function tickDeck() {
     $('#dm-prog', box).onclick = (e) => {
       const s = cur();
       const r = e.currentTarget.getBoundingClientRect();
-      if (s?.el.duration) s.el.currentTime = ((e.clientX - r.left) / r.width) * s.el.duration;
+      if (s?.el.duration && r.width > 0) safeSeek(s.el, ((e.clientX - r.left) / r.width) * s.el.duration);
     };
     $('#dm-stage', box).onclick = () => {
       const s = cur();
@@ -13613,7 +13924,10 @@ async function importRecordingFromLibrary(name) {
   const audio = /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(name);
   const type = blob.type || (audio ? 'audio/mpeg' : 'video/mp4');
   const file = new File([blob], name, { type });
-  return addMediaFile(file, { recordingName: name, silent: true });
+  const added = await addMediaFile(file, { recordingName: name, silent: true });
+  normalizeQueue();
+  if (tabOpen('playout')) renderPlayoutPanel();
+  return added;
 }
 
 async function openMediaLibrary() {

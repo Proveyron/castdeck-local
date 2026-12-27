@@ -37,6 +37,21 @@ const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', m
 const fmtDur = (s) => `${Math.floor((s || 0) / 60)}:${String(Math.round(s || 0) % 60).padStart(2, '0')}`;
 
 // data URL → blob: URL (não guarda strings enormes no DOM nem na memória da lista)
+const revokeIfBlob = (u) => {
+  if (typeof u === 'string' && u.startsWith('blob:')) {
+    try { URL.revokeObjectURL(u); } catch {}
+  }
+};
+const BLOCKED_KEY = 'castdeck.msgBlocked';
+function loadBlocked() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(BLOCKED_KEY) || '[]');
+    return new Set(Array.isArray(arr) ? arr.slice(0, 500).map(String) : []);
+  } catch { return new Set(); }
+}
+function saveBlocked(set) {
+  try { localStorage.setItem(BLOCKED_KEY, JSON.stringify([...set].slice(-500))); } catch {}
+}
 function dataToBlobUrl(d) {
   const i = d.indexOf(',');
   const mime = d.slice(5, i).split(';')[0] || 'audio/webm';
@@ -58,7 +73,7 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     try { saveStudio?.(); } catch {}
   }
   const list = []; // mais nova primeiro
-  const blocked = new Set(); // aparelhos bloqueados nesta sessão
+  const blocked = loadBlocked(); // aparelhos bloqueados (persistidos localmente)
   const listeners = new Set(); // outras abas (WhatsApp) que mostram os mesmos cartões
   let emitT = 0;
   function emit() {
@@ -152,8 +167,9 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     // limite da lista: descarta as mais antigas (menos a que está no ar)
     while (list.length > MAX_LIST) {
       const i = list.findLastIndex((x) => x.id !== airMsg);
+      if (i < 0) break;
       const [gone] = list.splice(i, 1);
-      if (gone?.src) URL.revokeObjectURL(gone.src);
+      if (gone?.src) revokeIfBlob(gone.src);
     }
     const viewing = S.tab === 'messages' && !document.hidden && $('#mb-list');
     if (viewing) fresh.forEach((m) => (m.read = true));
@@ -535,9 +551,10 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
         const wa = m.source === 'whatsapp';
         if (!(await confirmDialog(wa ? 'Bloquear esta conversa do WhatsApp?\n\nAs mensagens desta conversa somem da lista nesta sessão.' : 'Bloquear este aparelho?\n\nAs mensagens dele somem da lista e as próximas serão ignoradas.', { ok: 'Bloquear', danger: true }))) return;
         blocked.add(m.sender);
+        saveBlocked(blocked);
         for (const x of list.filter((y) => y.sender === m.sender)) removeMsg(x, false);
         paintList();
-        toast(wa ? 'Conversa bloqueada nesta sessão' : 'Aparelho bloqueado', 'ok');
+        toast(wa ? 'Conversa bloqueada' : 'Aparelho bloqueado', 'ok');
       }
     };
     return el;
@@ -547,7 +564,7 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     if (airMsg === m.id) hideMsg();
     const i = list.indexOf(m);
     if (i >= 0) list.splice(i, 1);
-    if (m.src) URL.revokeObjectURL(m.src);
+    if (m.src) revokeIfBlob(m.src);
     if (repaint) {
       for (const el of $$(`.msg-item[data-id="${CSS.escape(String(m.id))}"]`)) el.remove();
       if (!list.some(matches)) paintList();
@@ -592,7 +609,7 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
     const q = $('#mb-qr');
     if (q) {
       q.className = `btn sm ${airQr ? 'danger' : 'primary'}`;
-      q.textContent = airQr ? '✕ Tirar QR do ar' : '▦ Mostrar QR no ar';
+      q.textContent = airQr ? (externalQr ? '✕ Tirar QR do WhatsApp do ar' : '✕ Tirar QR do ar') : '▦ Mostrar QR no ar';
     }
     paintWarn();
     if (!list.length) paintList();
@@ -758,7 +775,7 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
       const i = list.findLastIndex((x) => x.id !== airMsg);
       if (i < 0) break;
       const [gone] = list.splice(i, 1);
-      if (gone?.src) URL.revokeObjectURL(gone.src);
+      if (gone?.src) revokeIfBlob(gone.src);
     }
     if ($('#mb-list')) {
       paintList();
@@ -804,7 +821,7 @@ export function createMessages({ S, comp, $, $$, esc, toast, icons, modal, saveS
       if (airMsg === m.id) hideMsg();
       const i = list.indexOf(m);
       if (i >= 0) list.splice(i, 1);
-      if (m.src) URL.revokeObjectURL(m.src);
+      if (m.src) revokeIfBlob(m.src);
       n++;
     }
     if (n) {

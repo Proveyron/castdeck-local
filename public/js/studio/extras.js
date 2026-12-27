@@ -400,7 +400,11 @@ export function createExtras(ctx) {
         const stage = (ses.stage || []).filter((id) => S.sources.has(id) && id !== bgVideoId);
         if (stage.length) ctx.setStage(stage);
         if (ses.solo && S.sources.has(ses.solo)) ctx.setSolo(ses.solo);
-        if (ses.playlist) Object.assign(S.playlist, ses.playlist);
+        if (ses.playlist) {
+          Object.assign(S.playlist, ses.playlist);
+          // Nunca rearmar autoplay de fila sozinho ao reabrir o estúdio (MEDIA-AUTOSWITCH-EGM §3.5)
+          S.playlist.on = false;
+        }
       }
     } finally {
       ready = true;

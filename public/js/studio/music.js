@@ -431,9 +431,15 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
     } catch {}
   }
 
+  function hasActivePadMotion() {
+    for (const p of activePadPlays.values()) {
+      if (!p.paused && !p.held) return true;
+    }
+    return false;
+  }
+
   function syncAmbientDucking() {
-    const tocando = [...activePadPlays.values()].filter((p) => !p.paused).length;
-    const shouldDuck = padDucking && tocando > 0;
+    const shouldDuck = padDucking && hasActivePadMotion();
     if (shouldDuck === padDucked) return;
     padDucked = shouldDuck;
     const target = shouldDuck ? volume * 0.22 : volume;
@@ -471,7 +477,7 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
   function startPadTick() {
     if (padTickTimer) return;
     padTickTimer = setInterval(() => {
-      if (!activePadPlays.size) {
+      if (!hasActivePadMotion()) {
         clearInterval(padTickTimer);
         padTickTimer = null;
         return;
@@ -481,7 +487,7 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
   }
 
   function stopPadTickIfIdle() {
-    if (!activePadPlays.size && padTickTimer) {
+    if (!hasActivePadMotion() && padTickTimer) {
       clearInterval(padTickTimer);
       padTickTimer = null;
     }
@@ -682,7 +688,7 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
   function syncFromMixer() {
     const s = mixer?.sources?.get(CHANNEL);
     if (!s) return;
-    if (!padDucked) volume = clamp01(s.volume);
+    volume = padDucked ? clamp01((Number(s.volume) || 0) / 0.22) : clamp01(s.volume);
     muted = !!s.muted;
     if (s.route) hostMon = s.route.monitor !== false;
     persist();
@@ -1055,11 +1061,14 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
   }
 
   // ---------- Gestão de Grupos do Pad ----------
-  function addPadGroup({ name, icon = '🎵', color = 'blue' } = {}) {
+  function addPadGroup({ id: givenId, name, icon = '🎵', color = 'blue' } = {}) {
     const label = String(name || '').trim().slice(0, 40);
     if (!label) return null;
     const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 18) || 'grp';
-    const id = `${slug}-${Date.now().toString(36).slice(-4)}`;
+    const cleanGiven = typeof givenId === 'string' ? givenId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) : '';
+    const id = cleanGiven && !padGroups.some((g) => g.id === cleanGiven)
+      ? cleanGiven
+      : `${slug}-${Date.now().toString(36).slice(-4)}`;
     const group = { id, name: label, icon: String(icon || '🎵').slice(0, 4), color: String(color || 'blue') };
     padGroups.push(group);
     removedDefaultGroups.delete(id);
@@ -1278,7 +1287,7 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
       const vid = document.createElement('video');
       vid.playsInline = true;
       vid.preload = 'auto';
-      vid.crossOrigin = 'anonymous';
+      if (!/^(blob|data):/i.test(String(sample.url || ''))) vid.crossOrigin = 'anonymous';
       vid.loop = mode === 'loop';
       vid.src = sample.url;
       let mediaNode = null;
@@ -1294,15 +1303,16 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
         duration: sample.duration || 0,
       };
       let stopped = false;
+      const vstate = { paused: false, held: false, playGen: 0 };
       const cleanup = () => {
         if (stopped) return;
         stopped = true;
+        vstate.playGen++;
         activeVideoOverlays.delete(playId);
         activePadPlays.delete(playId);
-        try { vid.onended = null; vid.pause(); vid.removeAttribute('src'); vid.load(); } catch {}
+        try { vid.onended = null; vid.onerror = null; vid.pause(); vid.removeAttribute('src'); vid.load(); } catch {}
         try { mediaNode?.disconnect(); } catch {}
       };
-      const vstate = { paused: false };
       const entry = {
         playId,
         sampleId: sample.id,
@@ -1315,11 +1325,40 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
           try {
             const lim = Number.isFinite(vid.duration) && vid.duration > 0 ? Math.max(0, vid.duration - 0.02) : t;
             vid.currentTime = Math.max(0, Math.min(lim, t));
+            if (vstate.held && t < lim - 0.05) {
+              vstate.held = false;
+              ovEntry.held = false;
+              if (!vstate.paused) {
+                const g = ++vstate.playGen;
+                vid.play()?.catch?.((err) => { if (!stopped && g === vstate.playGen && !isPlayInterrupted(err)) console.warn('[pad overlay seek]', err); });
+              }
+              startPadTick();
+              syncAmbientDucking();
+            }
           } catch {}
         },
         get paused() { return vstate.paused; },
-        pause: () => { try { vid.pause(); vstate.paused = true; } catch {} },
-        resume: () => { try { vstate.paused = false; vid.play()?.catch?.((err) => { if (!stopped && !isPlayInterrupted(err)) console.warn('[pad overlay resume]', err); }); } catch {} },
+        get held() { return vstate.held; },
+        pause: () => {
+          vstate.paused = true;
+          vstate.playGen++;
+          try { vid.pause(); } catch {}
+          stopPadTickIfIdle();
+        },
+        resume: () => {
+          vstate.paused = false;
+          vstate.held = false;
+          ovEntry.held = false;
+          const g = ++vstate.playGen;
+          try {
+            vid.play()?.catch?.((err) => {
+              if (!stopped && g === vstate.playGen && !vstate.paused && !isPlayInterrupted(err)) {
+                console.warn('[pad overlay resume]', err);
+              }
+            });
+            startPadTick();
+          } catch {}
+        },
         setGain: (v) => { try { if (!mediaNode) vid.volume = clamp01(v); } catch {} },
         stop: cleanup,
       };
@@ -1327,8 +1366,10 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
       activeVideoOverlays.set(playId, ovEntry);
       try {
         await mixer?.resume?.();
+        if (stopped || vstate.paused) return;
         const busInfo = ensurePadBus();
         if (busInfo?.ctx?.state === 'suspended') await busInfo.ctx.resume().catch(() => {});
+        if (stopped || vstate.paused) return;
         if (busInfo?.ctx && busInfo?.dest) {
           mediaNode = busInfo.ctx.createMediaElementSource(vid);
           mediaNode.connect(busInfo.dest);
@@ -1342,9 +1383,19 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
             sample.duration = vid.duration;
           }
         };
+        vid.onerror = () => {
+          if (stopped) return;
+          cleanup();
+          syncAmbientDucking();
+          stopPadTickIfIdle();
+          toast(`Erro ao carregar overlay "${sample.name}"`, 'err');
+          if (panel && viewMode === 'pad') paint();
+          emitPadState();
+        };
         vid.onended = () => {
-          if (!activeVideoOverlays.has(playId)) return;
+          if (stopped || !activeVideoOverlays.has(playId)) return;
           if (mode === 'hold') {
+            vstate.held = true;
             ovEntry.held = true;
             try {
               vid.pause();
@@ -1362,31 +1413,33 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
           if (panel && viewMode === 'pad') paint();
           emitPadState();
         };
-        if (stopped) return;
-        await vid.play();
-        if (stopped) return;
-        // seek inicial (clicar na barra de um padrão parado começa naquele ponto)
+        // seek inicial antes do play() para evitar flash do frame 0
         if (startAt > 0) {
           await new Promise((res) => {
             if (stopped || vid.readyState >= 1) return res();
-            vid.addEventListener('loadedmetadata', res, { once: true });
-            setTimeout(res, 2500);
+            const done = () => res();
+            vid.addEventListener('loadedmetadata', done, { once: true });
+            setTimeout(done, 1500);
           });
-          if (stopped) return;
+          if (stopped || vstate.paused) return;
           try {
             const lim = Number.isFinite(vid.duration) && vid.duration > 0 ? Math.max(0, vid.duration - 0.05) : startAt;
             vid.currentTime = Math.min(startAt, lim);
           } catch {}
         }
-        if (stopped) return;
+        if (stopped || vstate.paused) return;
+        const g = ++vstate.playGen;
+        await vid.play();
+        if (stopped || g !== vstate.playGen || vstate.paused) return;
         syncAmbientDucking();
         startPadTick();
         if (panel && viewMode === 'pad') paint();
         emitPadState();
       } catch (e) {
-        const wasStopped = stopped || isPlayInterrupted(e) || !activeVideoOverlays.has(playId);
-        cleanup();
+        const wasStopped = stopped || vstate.paused || isPlayInterrupted(e) || !activeVideoOverlays.has(playId);
+        if (!vstate.paused) cleanup();
         syncAmbientDucking();
+        stopPadTickIfIdle();
         if (!wasStopped) toast(`Erro ao reproduzir overlay "${sample.name}": ${e?.message || e}`, 'err');
         emitPadState();
       }
@@ -1419,28 +1472,57 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
         if (cancelled || !activePadPlays.has(playId)) return;
         const ctx = busInfo.ctx;
         const dur = buffer.duration || 0;
-        // Fonte reiniciável: o seek para este caminho (WebAudio) recria o nó no ponto pedido.
+        // Fonte reiniciável com micro fade-out (40 ms) para evitar clique ao parar/pausar.
         let node = null;
+        let nodeGain = null;
         let base = 0; // offset (s) do trecho atual
         let ctxStart = ctx.currentTime;
+        const stopWithFade = (n, g, immediate = false) => {
+          if (!n) return;
+          n.onended = null;
+          if (immediate || !g || ctx.state !== 'running') {
+            try { n.stop(0); } catch {}
+            try { n.disconnect(); } catch {}
+            try { g?.disconnect(); } catch {}
+            return;
+          }
+          const now = ctx.currentTime;
+          try {
+            g.gain.cancelScheduledValues(now);
+            g.gain.setValueAtTime(Math.max(0.0001, g.gain.value || 1), now);
+            g.gain.linearRampToValueAtTime(0.0001, now + 0.04);
+            n.stop(now + 0.045);
+          } catch {
+            try { n.stop(0); } catch {}
+          }
+          setTimeout(() => {
+            try { n.disconnect(); } catch {}
+            try { g.disconnect(); } catch {}
+          }, 70);
+        };
         const startNodeAt = (t) => {
           const lim = dur > 0 ? Math.max(0, dur - 0.01) : t;
           base = Math.max(0, Math.min(lim, t));
-          try { if (node) { node.onended = null; node.stop(0); node.disconnect(); } } catch {}
-          node = ctx.createBufferSource();
-          node.buffer = buffer;
-          node.connect(busInfo.dest);
-          node.onended = () => {
-            if (!activePadPlays.has(playId)) return;
+          if (node) { stopWithFade(node, nodeGain, true); node = null; nodeGain = null; }
+          const curNode = ctx.createBufferSource();
+          const curGain = ctx.createGain();
+          curGain.gain.value = 1;
+          curNode.buffer = buffer;
+          curNode.connect(curGain);
+          curGain.connect(busInfo.dest);
+          node = curNode;
+          nodeGain = curGain;
+          curNode.onended = () => {
+            if (node !== curNode || !activePadPlays.has(playId)) return;
             activePadPlays.delete(playId);
-            try { node?.disconnect(); } catch {}
+            try { curNode.disconnect(); curGain.disconnect(); } catch {}
             syncAmbientDucking();
             stopPadTickIfIdle();
             if (panel && viewMode === 'pad') paint();
             emitPadState();
           };
           ctxStart = ctx.currentTime;
-          node.start(0, base);
+          curNode.start(0, base);
         };
         let pausedAt = 0;
         const wstate = { paused: false };
@@ -1459,7 +1541,9 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
           pause: () => {
             if (wstate.paused) return;
             pausedAt = Math.max(0, Math.min(dur, base + Math.max(0, ctx.currentTime - ctxStart)));
-            try { if (node) { node.onended = null; node.stop(0); node.disconnect(); } } catch {}
+            stopWithFade(node, nodeGain);
+            node = null;
+            nodeGain = null;
             wstate.paused = true;
           },
           resume: () => {
@@ -1468,7 +1552,9 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
             startNodeAt(pausedAt);
           },
           stop: () => {
-            try { if (node) { node.onended = null; node.stop(0); node.disconnect(); } } catch {}
+            stopWithFade(node, nodeGain);
+            node = null;
+            nodeGain = null;
           },
         };
         activePadPlays.set(playId, entry);
@@ -1883,7 +1969,7 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
       playingCount: activePadPlays.size,
       nowPlaying: lastPlay,
       activeSamples: Object.fromEntries(activeBySample.entries()),
-      samples: padSamples.map(({ id, name, category, color, fav, builtin, duration, kind, overlayMode, thumb }) => ({ id, name, category, color, fav, builtin, duration, kind: kind || 'audio', overlayMode: overlayMode || 'once', thumb: thumb || '' })),
+      samples: padSamples.map(({ id, name, category, color, fav, builtin, duration, kind, overlayMode, vSend, thumb }) => ({ id, name, category, color, fav, builtin, duration, kind: kind || 'audio', overlayMode: overlayMode || 'once', vSend: vSend !== false, thumb: thumb || '' })),
       lastSampleId: lastPadSampleId || padSamples[0]?.id || '',
       lastSampleName: (padSamples.find((s) => s.id === lastPadSampleId) || padSamples[0])?.name || '',
       ambientPlaying: playing(),
@@ -2020,7 +2106,11 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
       const durLbl = tile.querySelector('.pad-mini-dur');
       if (durLbl) {
         const item = padSamples.find((x) => x.id === tile.dataset.padId);
-        durLbl.textContent = item?.duration ? fmtDur(item.duration) : 'MP3';
+        const isV = item?.kind === 'video';
+        const md = PAD_OVERLAY_MODES.includes(item?.overlayMode) ? item.overlayMode : 'once';
+        durLbl.textContent = item?.duration
+          ? `${fmtDur(item.duration)}${isV ? ` · ${PAD_OVERLAY_LABEL[md]}` : ''}`
+          : (isV ? `VID · ${PAD_OVERLAY_LABEL[md]}` : 'MP3');
       }
     });
     const escSel = (id) => (globalThis.CSS?.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&'));
@@ -2036,7 +2126,11 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
         if (st.duration > 0) durLbl.textContent = `${fmtPadClock(st.elapsed)} / -${fmtPadClock(st.remaining)}`;
         else {
           const item = padSamples.find((x) => x.id === id);
-          durLbl.textContent = item?.duration ? fmtDur(item.duration) : 'MP3';
+          const isV = item?.kind === 'video';
+          const md = PAD_OVERLAY_MODES.includes(item?.overlayMode) ? item.overlayMode : 'once';
+          durLbl.textContent = item?.duration
+            ? `${fmtDur(item.duration)}${isV ? ` · ${PAD_OVERLAY_LABEL[md]}` : ''}`
+            : (isV ? `VID · ${PAD_OVERLAY_LABEL[md]}` : 'MP3');
         }
       }
     }
@@ -2118,11 +2212,12 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
     }
 
     const vis = filteredPadSamples();
+    const visMapped = vis.filter((x) => !!padMidi.getMapping?.(x.id)).length;
     bar.innerHTML = `<div class="pad-midi-row">
       <button type="button" class="btn sm ${st.active && st.inputs.length ? 'pad-midi-ok' : 'primary'}" id="pm-conn" title="${esc(tr('Ativar ou reconectar controlador USB MIDI'))}">${st.active ? (st.inputs.length ? `● ${st.inputs.length}` : esc(tr('Sem USB'))) : esc(tr('Ativar'))}</button>
       <button type="button" class="btn sm" id="pm-auto" ${vis.length ? '' : 'disabled'} title="${esc(tr('Guiar pelos áudios visíveis: aperte um pad por som'))}">${esc(tr('Auto-mapear'))} (${vis.length})</button>
       <button type="button" class="btn sm ghost" id="pm-ch1" ${vis.length ? '' : 'disabled'} title="${esc(tr('Preencher os áudios visíveis com Notas sequenciais em CH 1 (36+)'))}">${esc(tr('CH 1'))}</button>
-      <button type="button" class="btn sm ghost" id="pm-clear" ${st.mappedCount ? '' : 'disabled'} title="${esc(tr('Limpar mapeamentos MIDI dos áudios visíveis'))}">${esc(tr('Limpar'))}</button>
+      <button type="button" class="btn sm ghost" id="pm-clear" ${visMapped ? '' : 'disabled'} title="${esc(tr('Limpar mapeamentos MIDI dos áudios visíveis'))}">${esc(tr('Limpar'))} (${visMapped})</button>
       <button type="button" class="btn sm ghost danger" id="pm-clear-all" title="${esc(tr('Limpar TODOS os mapeamentos MIDI (globais + Pad)'))}">${esc(tr('Limpar tudo'))}</button>
     </div>
     <div class="pad-midi-hint">
@@ -2328,7 +2423,7 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
           <button type="button" class="pad-cat ${padCategory === 'all' ? 'on' : ''}" data-pad-cat="all">🎛️ Todos <small>${padSamples.length}</small></button>
           <button type="button" class="pad-cat ${padCategory === 'fav' ? 'on' : ''}" data-pad-cat="fav">★ <small>${padSamples.filter((s) => s.fav).length}</small></button>
           <select class="input sm pad-cat-select" id="pad-cat-select" aria-label="Escolher grupo do Pad">
-            <option value="">Grupos…</option>
+            <option value="all" ${padCategory === 'all' ? 'selected' : ''}>Todos os grupos</option>
             ${padGroups.map((g) => `<option value="${esc(g.id)}" ${padCategory === g.id ? 'selected' : ''}>${esc(g.name)} (${padSamples.filter((s) => s.category === g.id).length})</option>`).join('')}
           </select>
         </div>
@@ -2367,7 +2462,7 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
       $('#pad-vol', panel)?.addEventListener('input', (e) => setPadVolume(Number(e.target.value) / 100));
       $('#pad-search', panel)?.addEventListener('input', (e) => setPadSearch(e.target.value));
       $('#pad-cat-select', panel)?.addEventListener('change', (e) => {
-        if (e.target.value) setPadCategory(e.target.value);
+        setPadCategory(e.target.value || 'all');
       });
       panel.querySelectorAll('[data-pad-cat]').forEach((b) => {
         b.onclick = () => setPadCategory(b.dataset.padCat);
@@ -2781,8 +2876,15 @@ export function createMusic({ studioId = 'local', mixer = null, onChange, getStu
       }
       if (d.type === 'cmd' && BRIDGE_OPS.has(d.op) && typeof api[d.op] === 'function') {
         try {
-          await api[d.op](...(Array.isArray(d.args) ? d.args : []));
-        } catch {}
+          const out = await api[d.op](...(Array.isArray(d.args) ? d.args : []));
+          if (d.reqId) {
+            try { bridgeBc.postMessage({ type: 'ack', reqId: d.reqId, studioId, ok: true, result: typeof out === 'number' || typeof out === 'boolean' ? out : null }); } catch {}
+          }
+        } catch (err) {
+          if (d.reqId) {
+            try { bridgeBc.postMessage({ type: 'ack', reqId: d.reqId, studioId, ok: false, error: err?.message || String(err) }); } catch {}
+          }
+        }
       }
     };
   }

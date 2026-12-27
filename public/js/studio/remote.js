@@ -114,17 +114,27 @@ export function createRemote({ S, comp, mixer, getSig, studioId, getSwitcher, ge
     const au = getAuto();
     const mediaList = mediaApi ? mediaApi.list() : [];
     const deckSel = mediaApi?.getDeckSel?.();
-    const medias = mediaList.map((s) => ({
-      id: s.id,
-      label: s.label || '',
-      isAudio: !!s.camOff,
-      paused: !!s.el?.paused,
-      currentTime: s.el?.currentTime || 0,
-      duration: s.el?.duration || 0,
-      onStage: S.stage.includes(s.id),
-      volume: mixer.sources.get(s.id)?.volume ?? 1,
-      muted: !!mixer.sources.get(s.id)?.muted,
-    }));
+    const itemLoops = Array.isArray(S.playlist?.itemLoops) ? S.playlist.itemLoops : [];
+    const medias = mediaList.map((s) => {
+      const dur = Number.isFinite(s.el?.duration) ? s.el.duration : 0;
+      const cur = Number(s.el?.currentTime) || 0;
+      return {
+        id: s.id,
+        label: s.label || '',
+        isAudio: !!s.camOff,
+        paused: !!s.el?.paused,
+        ended: !!s.el?.ended,
+        error: !!s.el?.error,
+        currentTime: cur,
+        duration: dur,
+        remaining: dur > 0 ? Math.max(0, dur - cur) : 0,
+        onStage: S.stage.includes(s.id),
+        onAir: S.take === s.id || S.solo === s.id,
+        itemLoop: itemLoops.includes(s.id),
+        volume: mixer.sources.get(s.id)?.volume ?? 1,
+        muted: !!mixer.sources.get(s.id)?.muted,
+      };
+    });
     return {
       name: S.studio?.name || '',
       allowVideo,
@@ -177,7 +187,13 @@ export function createRemote({ S, comp, mixer, getSig, studioId, getSwitcher, ge
       })),
       medias,
       activeMedia: deckSel || medias.find((m) => !m.paused)?.id || medias[0]?.id || null,
-      playlist: { on: !!S.playlist?.on, loop: !!S.playlist?.loop },
+      playlist: {
+        on: !!S.playlist?.on,
+        loop: !!S.playlist?.loop,
+        follow: S.playlist?.follow !== false,
+        endAction: S.playlist?.endAction || 'pause',
+        itemLoops: [...itemLoops],
+      },
       messages: (getMessages?.()?.items?.() || [])
         .filter((m) => m.text || m.audio)
         .slice(0, 8)

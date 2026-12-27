@@ -545,14 +545,23 @@ function replayTab() {
 function playoutTab() {
   const medias = st?.medias || [];
   const active = st?.activeMedia;
+  const pl = st?.playlist || {};
   if (!medias.length) return '<div class="empty"><b>Nenhum item no Playout</b><small>Adicione vídeos/áudios na aba Mídia do estúdio.</small></div>';
-  return `<h2>Playout <span class="tag">${medias.length} itens</span></h2>
+  const cur = medias.find((m) => m.id === active) || null;
+  return `<h2>Playout <span class="tag">${medias.length} itens${pl.loop ? ' · LOOP' : ''}</span></h2>
+    ${cur && cur.duration > 0 ? `<div class="pl-mob-seek-wrap">
+      <small>${fmtTime(cur.currentTime || 0)} / -${fmtTime(cur.remaining || Math.max(0, cur.duration - (cur.currentTime || 0)))}</small>
+      <input type="range" class="pl-mob-seek" data-plseek="${esc(cur.id)}" min="0" max="${Math.floor(cur.duration)}" step="1" value="${Math.floor(cur.currentTime || 0)}" aria-label="Posição da mídia">
+    </div>` : ''}
     <div class="pl-mob-list">
-      ${medias.map((m, i) => `<div class="pl-mob-item ${m.id === active ? 'on' : ''}" data-plitem="${esc(m.id)}">
+      ${medias.map((m, i) => {
+        const stLbl = m.error ? 'erro' : m.onAir ? '● NO AR' : m.ended ? 'encerrado' : m.paused ? 'pausado' : 'tocando';
+        return `<div class="pl-mob-item ${m.id === active ? 'on' : ''} ${m.onAir ? 'live' : ''}" data-plitem="${esc(m.id)}">
         <span class="pl-mob-i">${i + 1}</span>
-        <div class="pl-mob-info"><b>${esc(m.label || 'Item')}</b><small>${fmtTime(m.duration || 0)}${m.paused ? ' · pausado' : ' · tocando'}${m.onStage ? ' · palco' : ''}</small></div>
+        <div class="pl-mob-info"><b>${esc(m.label || 'Item')}</b><small>${fmtTime(m.duration || 0)} · ${stLbl}${m.onStage && !m.onAir ? ' · palco' : ''}${m.itemLoop ? ' · LOOP' : ''}</small></div>
         <button type="button" class="pl-mob-play" data-plitem="${esc(m.id)}" aria-label="${m.paused ? 'Tocar' : 'Pausar'}">${m.paused ? '▶' : '⏸'}</button>
-      </div>`).join('')}
+      </div>`;
+      }).join('')}
     </div>
     <div class="pl-mob-actions">
       <button type="button" class="btn ghost" data-act="media-prev">⏮</button>
@@ -561,6 +570,12 @@ function playoutTab() {
 }
 
 const RENDER = { mesa, audio, replay: replayTab, playout: playoutTab, conteudo, mais };
+
+document.addEventListener('change', (e) => {
+  const plSeek = e.target.closest?.('[data-plseek]');
+  if (!plSeek) return;
+  cmd({ op: 'media-seek', id: plSeek.dataset.plseek, time: Number(plSeek.value) || 0 });
+});
 
 // ---------- mini player estilo app de música ----------
 function updateMiniPlayer() {
@@ -734,6 +749,10 @@ document.addEventListener('click', (e) => {
     render();
     return;
   }
+
+  // Seek no Playout pelo celular
+  const plSeek = e.target.closest?.('[data-plseek]');
+  if (plSeek) return;
 
   // Fila do Playout no celular
   const plItem = e.target.closest('[data-plitem]');

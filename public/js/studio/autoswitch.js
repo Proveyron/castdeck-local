@@ -233,7 +233,7 @@ export function createAutoVoice({ S, comp, mixer, switcher, $, toast, setSolo, o
     lastVoice = performance.now();
     expect = curTake();
     $('.studio')?.classList.toggle('sw-voice-on', on);
-    if (!on) for (const el of document.querySelectorAll('#sw-bus .sw-talk')) el.classList.remove('sw-talk');
+    if (!on) for (const el of document.querySelectorAll('.sw-talk')) el.classList.remove('sw-talk');
     if (on) toast?.(S.switcher ? t('DIRETOR AUTO ligado: quem fala (ou vídeo com som) vai para o ar. Corte manual pausa por 10 s.') : t('DIRETOR AUTO ligado: quem fala fica em tela cheia; silêncio ou conversa volta ao layout normal.'), 'ok');
     paint();
     return true;
@@ -524,8 +524,11 @@ export function createAutoVoice({ S, comp, mixer, switcher, $, toast, setSolo, o
       }
       if (st && now - st.last <= GAP_MS) speaking.push(id);
     }
-    // destaque de quem está falando na barra de fontes (anel verde, como o tally de áudio)
-    for (const el of document.querySelectorAll('#sw-bus [data-src]')) el.classList.toggle('sw-talk', speaking.includes(el.dataset.src));
+    // destaque de quem está falando nas cenas/fontes visíveis (anel verde, como o tally de áudio)
+    for (const el of document.querySelectorAll('#sw-bus [data-src], .osc-src[data-id], .sw-sc-card[data-id], #dock-src-list [data-id], .tile[data-id]')) {
+      const k = el.dataset.src || el.dataset.id;
+      el.classList.toggle('sw-talk', !!k && speaking.includes(k));
+    }
 
     const paused = now < pausedUntil;
     paint(paused ? 'paused' : 'on');

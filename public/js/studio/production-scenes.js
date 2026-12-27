@@ -49,6 +49,8 @@ const ICO_AUD_H = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" s
 const AUD_BUS_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 const AUD_MODE_KEY = 'castdeck.obsDock.audMode.v1';
 const AUD_ACTIVE_KEY = 'castdeck.obsDock.audActiveOnly.v1';
+const AUD_COMPACT_KEY = 'castdeck.obsDock.audCompact.v1';
+const AUD_BUSES_KEY = 'castdeck.obsDock.audBuses.v1';
 const ALLOWED_TRANS_KINDS = new Set(['cut', 'mix', 'swipe', 'slide', 'luma', 'color', 'stinger']);
 const SCENE_TRANS_OPTS = [
   { id: 'default', label: 'Padrão da mesa', val: null },
@@ -58,12 +60,31 @@ const SCENE_TRANS_OPTS = [
   { id: 'mix1000', label: 'Dissolve 1s', val: { kind: 'mix', ms: 1000 } },
   { id: 'swipeL', label: 'Swipe ←', val: { kind: 'swipe', ms: 500, opts: { dir: 'left' } } },
   { id: 'swipeR', label: 'Swipe →', val: { kind: 'swipe', ms: 500, opts: { dir: 'right' } } },
+  { id: 'swipeU', label: 'Swipe ↑', val: { kind: 'swipe', ms: 500, opts: { dir: 'up' } } },
+  { id: 'swipeD', label: 'Swipe ↓', val: { kind: 'swipe', ms: 500, opts: { dir: 'down' } } },
   { id: 'slideL', label: 'Slide ←', val: { kind: 'slide', ms: 500, opts: { dir: 'left' } } },
+  { id: 'slideR', label: 'Slide →', val: { kind: 'slide', ms: 500, opts: { dir: 'right' } } },
+  { id: 'slideU', label: 'Slide ↑', val: { kind: 'slide', ms: 500, opts: { dir: 'up' } } },
+  { id: 'slideD', label: 'Slide ↓', val: { kind: 'slide', ms: 500, opts: { dir: 'down' } } },
   { id: 'lumaCircle', label: 'Luma Círculo', val: { kind: 'luma', ms: 600, opts: { mask: 'circle', softness: 0.12 } } },
   { id: 'lumaClock', label: 'Luma Relógio', val: { kind: 'luma', ms: 600, opts: { mask: 'clock', softness: 0.12 } } },
+  { id: 'lumaBar', label: 'Luma Barra', val: { kind: 'luma', ms: 600, opts: { mask: 'bar', softness: 0.12 } } },
+  { id: 'lumaBarn', label: 'Luma Cortina', val: { kind: 'luma', ms: 600, opts: { mask: 'barn', softness: 0.12 } } },
+  { id: 'lumaDiag', label: 'Luma Diagonal', val: { kind: 'luma', ms: 600, opts: { mask: 'diag', softness: 0.12 } } },
   { id: 'colorBlk', label: 'Fade para cor', val: { kind: 'color', ms: 600, opts: { color: '#000000' } } },
   { id: 'stinger', label: 'Stinger', val: { kind: 'stinger', ms: 0 } },
 ];
+const sameOptsObj = (a, b) => {
+  const ka = a && typeof a === 'object' ? Object.keys(a).sort() : [];
+  const kb = b && typeof b === 'object' ? Object.keys(b).sort() : [];
+  if (ka.length !== kb.length) return false;
+  return ka.every((k, i) => k === kb[i] && a[k] === b[k]);
+};
+const sameSceneTrans = (a, b) => {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a.kind === b.kind && Number(a.ms || 0) === Number(b.ms || 0) && sameOptsObj(a.opts || null, b.opts || null);
+};
 
 const audDbPos = (db) => (db <= -60 ? 0 : db >= 0 ? 1 : db < -20 ? ((db + 60) / 40) * 0.4 : 0.4 + ((db + 20) / 20) * 0.6);
 
@@ -257,10 +278,21 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     if (!learnMode) return;
     const bar = dock.querySelector('#sw-learn-bar');
     if (bar) {
-      const tmp = document.createElement('div');
-      tmp.innerHTML = learnBarHtml();
-      const nextBar = tmp.firstElementChild;
-      if (nextBar) bar.replaceWith(nextBar);
+      const mst = controls?.getMidi?.()?.status?.() || {};
+      const wantWiz = !!mst.inlineWiz;
+      const barKey = `${learnKind}|${wantWiz ? `w:${mst.inlineWiz.idx}:${mst.inlineWiz.total}` : 'n'}|${mst.active ? 1 : 0}|${(mst.inputs || []).length}|${mst.conflictsCount || 0}|${(mst.totalMappedCount || 0) > 0 ? 1 : 0}`;
+      if (bar.dataset.barKey === barKey) {
+        const sigSpan = bar.querySelector('[data-lb-sig] span');
+        if (sigSpan) sigSpan.textContent = mst.lastSignal || t('Aguardando sinal');
+      } else {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = learnBarHtml();
+        const nextBar = tmp.firstElementChild;
+        if (nextBar) {
+          nextBar.dataset.barKey = barKey;
+          bar.replaceWith(nextBar);
+        }
+      }
     }
     dock.querySelectorAll('[data-act="bind"]').forEach((btn) => {
       const id = btn.dataset.bindId;
@@ -809,6 +841,8 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         }
       }
     }
+    const dockEl = $('#sw-obs-dock');
+    if (dockEl) tickDockAudio(dockEl);
   }
 
   function toggleSceneMute(sc) {
@@ -1244,12 +1278,16 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
 
   function duplicate(sc) {
     ensureUids(sc);
+    const deep = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
     const copy = {
       ...sc,
+      isStage: false,
       id: genId(),
       name: `${sc.name} (cópia)`,
-      stage: (sc.stage || []).map((x) => ({ ...x, uid: genUid() })),
-      slots: (sc.slots || []).map((s) => ({ ...s })),
+      trans: deep(sc.trans || null),
+      bg: deep(sc.bg || null),
+      stage: (sc.stage || []).map((x) => ({ ...deep(x), uid: genUid() })),
+      slots: (sc.slots || []).map((sl) => deep(sl)),
     };
     list().splice(list().indexOf(sc) + 1, 0, copy);
     S.previewSceneId = copy.id;
@@ -1922,7 +1960,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       })] : []),
     ];
     const transSubmenu = SCENE_TRANS_OPTS.map((opt) => {
-      const same = (!opt.val && !sc.trans) || (!!opt.val && !!sc.trans && sc.trans.kind === opt.val.kind && Number(sc.trans.ms || 0) === Number(opt.val.ms || 0) && JSON.stringify(sc.trans.opts || null) === JSON.stringify(opt.val.opts || null));
+      const same = sameSceneTrans(opt.val, sc.trans);
       return { label: `${same ? '✓ ' : ''}${t(opt.label)}`, run: () => setSceneTrans(sc, opt.val) };
     });
     showCtxMenu(e.clientX, e.clientY, [
@@ -2185,7 +2223,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     const headHtml = swOn ? `
       <div class="osc-trans">
         <button class="btn danger osc-cut-btn" data-act="cut" ${ready ? '' : 'disabled'} title="${t('Corte seco: a prévia entra no ar na hora (Espaço)')}">CORTE<small>Espaço</small></button>
-        <button class="btn primary osc-auto-btn" data-act="auto" ${ready ? '' : 'disabled'} title="${t('Dissolve suave da prévia para o programa (T)')}">AUTO<small>T</small></button>
+        <button class="btn primary osc-auto-btn" data-act="auto" ${ready ? '' : 'disabled'} title="${esc(`${t('Transição')} (${S.transType || 'mix'}) ${t('da prévia para o programa')} (T)`)}">AUTO<small>T</small></button>
       </div>` : `
       <button class="btn primary osc-enable-sw" data-act="enable-sw" title="${t('Ativar monitores PRÉVIA + PROGRAMA lado a lado (como no OBS Studio Mode)')}">${t('Ativar modo PGM (Prévia + Corte)')}</button>`;
 
@@ -2281,9 +2319,25 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     const dock = $('#sw-obs-dock');
     if (!dock) return;
     if (!S.switcher) {
+      if (thumbObserver) { try { thumbObserver.disconnect(); } catch {} thumbObserver = null; }
+      thumbViews.clear();
+      visibleThumbs.clear();
       dock.hidden = true;
       return;
     }
+    const prevQgc = dock.querySelector('#sw-qgc-inp');
+    const savedQgc = prevQgc ? {
+      val: prevQgc.value,
+      focused: document.activeElement === prevQgc,
+      selS: prevQgc.selectionStart,
+      selE: prevQgc.selectionEnd,
+    } : null;
+    const savedScroll = {
+      sc: dock.querySelector('.sw-sc-grid')?.scrollTop || 0,
+      src: dock.querySelector('.sw-obs-src-list')?.scrollTop || 0,
+      gfx: dock.querySelector('.sw-gfx-list')?.scrollTop || 0,
+      aud: dock.querySelector('.sw-aud-list, .sw-aud-vlist')?.scrollTop || 0,
+    };
     syncStageSceneFromStudio();
     pruneThumbs();
     const arr = list();
@@ -2375,7 +2429,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       <div class="sw-obs-rz-col" id="rz-obs-gfx" role="separator" aria-orientation="vertical" tabindex="0" title="${t('Arraste para redimensionar Fontes × GCs & Gráficos (duplo clique restaura)')}" aria-label="${t('Redimensionar Fontes e GCs')}"></div>
       <div class="sw-obs-pane sw-obs-gfx" id="sw-obs-gfx">${gfxPaneInnerHtml(sel)}</div>
       <div class="sw-obs-rz-col" id="rz-obs-aud" role="separator" aria-orientation="vertical" tabindex="0" title="${t('Arraste para redimensionar GCs × Mixer de Áudio (duplo clique restaura)')}" aria-label="${t('Redimensionar GCs e Mixer de Áudio')}"></div>
-      <div class="sw-obs-pane sw-obs-aud ${audMode === 'vertical' ? 'is-vertical' : ''}" id="sw-obs-audio">${audioPaneInnerHtml()}</div>`;
+      <div class="sw-obs-pane sw-obs-aud ${audMode === 'vertical' ? 'is-vertical' : ''} ${audCompact ? 'is-compact' : ''}" id="sw-obs-audio">${audioPaneInnerHtml()}</div>`;
 
     // Reanexa os canvas existentes (sem flicker ao trocar seleção ou fonte)
     for (const sc of arr) {
@@ -2389,6 +2443,25 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     bindObsDockResizers(dock);
     bind(dock);
     invalidateDockCaches();
+    // Restaura scroll e digitação em #sw-qgc-inp
+    const scGrid = dock.querySelector('.sw-sc-grid');
+    if (scGrid && savedScroll.sc) scGrid.scrollTop = savedScroll.sc;
+    const srcList = dock.querySelector('.sw-obs-src-list');
+    if (srcList && savedScroll.src) srcList.scrollTop = savedScroll.src;
+    const gfxList = dock.querySelector('.sw-gfx-list');
+    if (gfxList && savedScroll.gfx) gfxList.scrollTop = savedScroll.gfx;
+    const audList = dock.querySelector('.sw-aud-list, .sw-aud-vlist');
+    if (audList && savedScroll.aud) audList.scrollTop = savedScroll.aud;
+    if (savedQgc) {
+      const nextQgc = dock.querySelector('#sw-qgc-inp');
+      if (nextQgc) {
+        nextQgc.value = savedQgc.val;
+        if (savedQgc.focused) {
+          nextQgc.focus({ preventScroll: true });
+          try { if (savedQgc.selS != null) nextQgc.setSelectionRange(savedQgc.selS, savedQgc.selE ?? savedQgc.selS); } catch {}
+        }
+      }
+    }
   }
 
   function setupThumbObserver(dock) {
@@ -2421,13 +2494,45 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     try { localStorage.setItem(DOCK_SIZE_KEY, JSON.stringify(sizes)); } catch {}
   };
   const clampNum = (v, min, max) => Math.max(min, Math.min(max, v));
+  let resizeRaf = 0;
+  function emitDockResize() {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0;
+      window.dispatchEvent(new Event('resize'));
+    });
+  }
+  function cappedDockWidths(dock, sz) {
+    const out = { srcW: sz.srcW || 0, gfxW: sz.gfxW || 0, audW: sz.audW || 0 };
+    const total = dock?.clientWidth || 0;
+    if (!total || total < 640) return out;
+    const maxSum = Math.max(480, Math.round(total * 0.78));
+    const curSum = (out.srcW || 240) + (out.gfxW || 250) + (out.audW || 270);
+    if (curSum > maxSum) {
+      const ratio = maxSum / curSum;
+      if (out.srcW) out.srcW = Math.max(150, Math.round(out.srcW * ratio));
+      if (out.gfxW) out.gfxW = Math.max(165, Math.round(out.gfxW * ratio));
+      if (out.audW) out.audW = Math.max(185, Math.round(out.audW * ratio));
+    }
+    return out;
+  }
   function applyObsDockSizes(dock) {
     if (!dock) return;
     const sz = loadObsDockSizes();
-    dock.style.setProperty('--obs-src-w', sz.srcW ? `${sz.srcW}px` : '');
-    dock.style.setProperty('--obs-gfx-w', sz.gfxW ? `${sz.gfxW}px` : '');
-    dock.style.setProperty('--obs-aud-w', sz.audW ? `${sz.audW}px` : '');
+    const w = cappedDockWidths(dock, sz);
+    dock.style.setProperty('--obs-src-w', w.srcW ? `${w.srcW}px` : '');
+    dock.style.setProperty('--obs-gfx-w', w.gfxW ? `${w.gfxW}px` : '');
+    dock.style.setProperty('--obs-aud-w', w.audW ? `${w.audW}px` : '');
     dock.style.setProperty('--obs-dock-h', sz.h ? `${sz.h}px` : '');
+  }
+  function resetDockSizes() {
+    try { localStorage.removeItem(DOCK_SIZE_KEY); } catch {}
+    const dock = $('#sw-obs-dock');
+    if (dock) {
+      applyObsDockSizes(dock);
+      emitDockResize();
+    }
+    toast?.(t('Tamanho dos painéis restaurado'), 'info');
   }
   function bindObsDockResizers(dock) {
     if (!dock) return;
@@ -2436,9 +2541,16 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       const update = (val) => {
         const sz = loadObsDockSizes();
         sz[key] = Math.round(clampNum(val, min(), max()));
+        if (axis === 'col' && dock.clientWidth >= 640) {
+          const others = (key === 'srcW' ? (dock.querySelector('.sw-obs-gfx')?.getBoundingClientRect().width || 250) + (dock.querySelector('.sw-obs-aud')?.getBoundingClientRect().width || 270)
+            : key === 'gfxW' ? (dock.querySelector('.sw-obs-sources')?.getBoundingClientRect().width || 240) + (dock.querySelector('.sw-obs-aud')?.getBoundingClientRect().width || 270)
+              : (dock.querySelector('.sw-obs-sources')?.getBoundingClientRect().width || 240) + (dock.querySelector('.sw-obs-gfx')?.getBoundingClientRect().width || 250));
+          const maxAllowed = Math.max(min(), Math.round(dock.clientWidth * 0.78) - others);
+          sz[key] = Math.min(sz[key], maxAllowed);
+        }
         saveObsDockSizes(sz);
         applyObsDockSizes(dock);
-        window.dispatchEvent(new Event('resize'));
+        emitDockResize();
       };
       el.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
@@ -2468,7 +2580,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         delete sz[key];
         saveObsDockSizes(sz);
         applyObsDockSizes(dock);
-        window.dispatchEvent(new Event('resize'));
+        emitDockResize();
         toast?.(`${label}: ${t('tamanho restaurado')}`, 'info');
       });
       el.addEventListener('keydown', (e) => {
@@ -2528,6 +2640,14 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     try { return localStorage.getItem(AUD_ACTIVE_KEY) === '1'; }
     catch { return false; }
   })();
+  let audCompact = (() => {
+    try { return localStorage.getItem(AUD_COMPACT_KEY) === '1'; }
+    catch { return false; }
+  })();
+  let audShowBuses = (() => {
+    try { return localStorage.getItem(AUD_BUSES_KEY) === '1'; }
+    catch { return false; }
+  })();
   const setAudMode = (next) => {
     audMode = next === 'vertical' ? 'vertical' : 'horizontal';
     try { localStorage.setItem(AUD_MODE_KEY, audMode); } catch {}
@@ -2538,13 +2658,24 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     try { localStorage.setItem(AUD_ACTIVE_KEY, audActiveOnly ? '1' : '0'); } catch {}
     refreshAudio();
   };
+  const toggleAudCompact = () => {
+    audCompact = !audCompact;
+    try { localStorage.setItem(AUD_COMPACT_KEY, audCompact ? '1' : '0'); } catch {}
+    refreshAudio();
+  };
+  const toggleAudBuses = () => {
+    audShowBuses = !audShowBuses;
+    try { localStorage.setItem(AUD_BUSES_KEY, audShowBuses ? '1' : '0'); } catch {}
+    refreshAudio();
+  };
+  const isChanMuted = (id, s) => (id === 'host:mic' ? (!S.local?.micOn || sceneMutedChannels.has('host:mic')) : !!s?.muted);
   function visibleAudioDockChannels() {
     const all = audioDockChannels();
     if (!audActiveOnly) return all;
     const mx = getMixer?.();
     return all.filter((r) => {
       const s = mx?.sources?.get(r.id);
-      const muted = r.id === 'host:mic' ? !S.local?.micOn : !!s?.muted;
+      const muted = isChanMuted(r.id, s);
       return !muted || !!s?.solo;
     });
   }
@@ -2587,21 +2718,22 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     const pgmLocked = typeof s?.route?.program === 'boolean';
     const monOn = !!s && !!mx?.isMonitored?.(r.id);
     const solo = !!s?.solo;
-    const muted = r.id === 'host:mic' ? !S.local?.micOn : !!s?.muted;
+    const scMutedMic = r.id === 'host:mic' && sceneMutedChannels.has('host:mic');
+    const muted = isChanMuted(r.id, s);
     const hasCc = !isAmbient && typeof mx?.ccOf === 'function';
     const ccOn = hasCc && !!mx.ccOf(r.id);
     const ifb = mx?.ifbState?.(r.id) || { active: false, manual: false, program: false, available: false };
-    const sends = AUD_BUS_IDS.map((b) => `<span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-send ${s && mx?.getSend?.(r.id, b) ? 'on' : ''}" data-act="aud-send" data-aud-id="${esc(r.id)}" data-aud-bus="${b}" ${s ? '' : 'disabled'} title="${t('Enviar para o bus')} ${b}">${b}</button>${bindBadgeHtml(`audio.ch.send.${r.id}.${b}`, { cls: 'sw-bind-micro', compact: true })}</span>`).join('');
+    const sends = audCompact ? '' : AUD_BUS_IDS.map((b) => `<span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-send ${s && mx?.getSend?.(r.id, b) ? 'on' : ''}" data-act="aud-send" data-aud-id="${esc(r.id)}" data-aud-bus="${b}" ${s ? '' : 'disabled'} title="${t('Enviar para o bus')} ${b}">${b}</button>${bindBadgeHtml(`audio.ch.send.${r.id}.${b}`, { cls: 'sw-bind-micro', compact: true })}</span>`).join('');
     return `
       <div class="sw-aud-routes">
         <span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-pgm ${pgmOn ? 'on' : ''} ${pgmLocked ? 'locked' : ''}" data-act="aud-pgm" data-aud-id="${esc(r.id)}" ${s ? '' : 'disabled'} aria-pressed="${pgmOn}" title="${isAmbient ? t('Ligar ou tirar do PGM') : t('Forçar PGM (duplo clique: segue o palco)')}">PGM</button>${bindBadgeHtml(`audio.ch.pgm.${r.id}`, { cls: 'sw-bind-micro', compact: true })}</span>
         <span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-mon ${monOn ? 'on' : ''}" data-act="aud-mon" data-aud-id="${esc(r.id)}" ${s ? '' : 'disabled'} aria-pressed="${monOn}" title="${t('Monitoramento no fone (MON)')}">MON</button>${bindBadgeHtml(`audio.ch.mon.${r.id}`, { cls: 'sw-bind-micro', compact: true })}</span>
         <span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-solo ${solo ? 'on' : ''}" data-act="aud-solo" data-aud-id="${esc(r.id)}" ${s ? '' : 'disabled'} aria-pressed="${solo}" title="${t('Solo no fone')}">S</button>${bindBadgeHtml(`audio.ch.solo.${r.id}`, { cls: 'sw-bind-micro', compact: true })}</span>
-        <span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-mute ${muted ? 'on' : ''}" data-act="aud-mute" data-aud-id="${esc(r.id)}" aria-pressed="${muted}" title="${muted ? t('Ativar som') : t('Silenciar canal')}">M</button>${bindBadgeHtml(muteActionId(r.id), { cls: 'sw-bind-micro', compact: true })}</span>
-        ${hasCc ? `<span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-cc ${ccOn ? 'on' : ''} ${mx?.captionOn ? '' : 'idle'}" data-act="aud-cc" data-aud-id="${esc(r.id)}" aria-pressed="${ccOn}" title="${t('Enviar para legenda (duplo clique: só este)')}">CC</button>${bindBadgeHtml(`audio.ch.cc.${r.id}`, { cls: 'sw-bind-micro', compact: true })}</span>` : ''}
-        <span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-ifb ${ifb.active ? 'on' : ''} ${ifb.manual ? 'manual' : ''} ${ifb.program ? 'program' : ''} ${ifb.available ? '' : 'unavail'}" data-act="aud-ifb" data-aud-id="${esc(r.id)}" ${s ? '' : 'disabled'} aria-pressed="${ifb.active}" title="${t('Enviar para IFB / comunicação')}">IFB</button>${bindBadgeHtml(`audio.ch.ifb.${r.id}`, { cls: 'sw-bind-micro', compact: true })}</span>
+        <span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-mute ${muted ? 'on' : ''} ${scMutedMic ? 'by-scene' : ''}" data-act="aud-mute" data-aud-id="${esc(r.id)}" aria-pressed="${muted}" title="${scMutedMic ? t('Mutado pela cena atual') : muted ? t('Ativar som') : t('Silenciar canal')}">M</button>${bindBadgeHtml(muteActionId(r.id), { cls: 'sw-bind-micro', compact: true })}</span>
+        ${!audCompact && hasCc ? `<span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-cc ${ccOn ? 'on' : ''} ${mx?.captionOn ? '' : 'idle'}" data-act="aud-cc" data-aud-id="${esc(r.id)}" aria-pressed="${ccOn}" title="${t('Enviar para legenda (duplo clique: só este)')}">CC</button>${bindBadgeHtml(`audio.ch.cc.${r.id}`, { cls: 'sw-bind-micro', compact: true })}</span>` : ''}
+        ${!audCompact ? `<span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-ifb ${ifb.active ? 'on' : ''} ${ifb.manual ? 'manual' : ''} ${ifb.program ? 'program' : ''} ${ifb.available ? '' : 'unavail'}" data-act="aud-ifb" data-aud-id="${esc(r.id)}" ${s ? '' : 'disabled'} aria-pressed="${ifb.active}" title="${t('Enviar para IFB / comunicação')}">IFB</button>${bindBadgeHtml(`audio.ch.ifb.${r.id}`, { cls: 'sw-bind-micro', compact: true })}</span>` : ''}
       </div>
-      <div class="sw-aud-sends" title="${t('Enviar para buses A–G')}">${sends}</div>`;
+      ${audCompact ? '' : `<div class="sw-aud-sends" title="${t('Enviar para buses A–G')}">${sends}</div>`}`;
   }
 
   function audioPaneInnerHtml() {
@@ -2609,7 +2741,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     const allRows = audioDockChannels();
     const rows = audActiveOnly ? visibleAudioDockChannels() : allRows;
     const isV = audMode === 'vertical';
-    lastAudSig = `${audMode}|${audActiveOnly ? 1 : 0}|` + rows.map((r) => `${r.id}:${r.name}`).join('|');
+    lastAudSig = `${audMode}|${audActiveOnly ? 1 : 0}|${audCompact ? 1 : 0}|${audShowBuses ? 1 : 0}|` + rows.map((r) => `${r.id}:${r.name}`).join('|');
     const mVol = mx?.master ?? 1;
     const mPct = Math.round(mVol * 100);
     const mFill = Math.max(0, Math.min(100, (mPct / 150) * 100)).toFixed(1);
@@ -2622,7 +2754,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         const vol = s?.volume ?? 1;
         const pct = Math.round(vol * 100);
         const fill = Math.max(0, Math.min(100, (pct / r.max) * 100)).toFixed(1);
-        const muted = r.id === 'host:mic' ? !S.local?.micOn : !!s?.muted;
+        const muted = isChanMuted(r.id, s);
         const solo = !!s?.solo;
         const onAir = !!s && !!mx?.isOnAir?.(r.id);
         if (isV) {
@@ -2698,15 +2830,32 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
           <input type="range" class="sw-aud-fader is-master" min="0" max="150" step="1" value="${mPct}" data-aud-fader="__master" style="--fpct:${mFill}%" title="${t('Volume Master (duplo clique: 100%)')}" aria-label="Master">
         </div>`;
 
+    const busesHtml = audShowBuses && mx?.getBus
+      ? `<div class="sw-aud-bus-strip" aria-label="${t('Buses A–G')}">
+          ${AUD_BUS_IDS.map((bid) => {
+            const b = mx.getBus(bid);
+            const lvl = Math.round((b?.level ?? 1) * 100);
+            const bMute = !!b?.mute;
+            return `<div class="sw-aud-bus-it ${bMute ? 'muted' : ''}">
+              <button type="button" class="sw-aud-rt is-bus-m ${bMute ? 'on' : ''}" data-act="aud-bus-mute" data-aud-bus="${bid}" title="${t('Mutar bus')} ${bid}">${bid}</button>
+              <input type="range" class="sw-aud-bus-fader" min="0" max="150" step="1" value="${lvl}" data-aud-bus-fader="${bid}" title="${t('Volume bus')} ${bid}">
+              <small>${lvl}%</small>
+            </div>`;
+          }).join('')}
+        </div>`
+      : '';
     return `
       <div class="sw-obs-head">
         <div class="sw-obs-title"><b>${t('Áudio')}</b><span class="sw-obs-cnt">${audActiveOnly ? `${rows.length}/${allRows.length}` : rows.length}</span></div>
         <div class="osc-scene-tools">
+          <button type="button" class="sw-aud-act-btn ${audCompact ? 'active' : ''}" data-act="aud-compact" aria-pressed="${audCompact}" title="${audCompact ? t('Mostrar controles completos (CC/IFB/A–G)') : t('Modo compacto (M/S/PGM/MON)')}">${audCompact ? t('Compacto') : t('Completo')}</button>
+          <button type="button" class="sw-aud-act-btn ${audShowBuses ? 'active' : ''}" data-act="aud-buses" aria-pressed="${audShowBuses}" title="${t('Mostrar/esconder faixa de volumes dos buses A–G')}">A–G</button>
           <button type="button" class="sw-aud-act-btn ${audActiveOnly ? 'active' : ''}" data-act="aud-active" aria-pressed="${audActiveOnly}" title="${t('Mostrar só canais ativos (desmutados ou no ar)')}">${t('Só ativos')}</button>
           <button type="button" class="${isV ? 'active' : ''}" data-act="aud-mode" title="${isV ? t('Voltar para modo horizontal') : t('Mudar para mesa vertical')}" aria-pressed="${isV}" aria-label="${isV ? t('Modo horizontal') : t('Modo vertical')}">${isV ? ICO_AUD_H : ICO_AUD_V}</button>
           <button type="button" data-act="aud-open" title="${t('Abrir mesa completa de áudio')}" aria-label="${t('Abrir mesa completa de áudio')}">${ICO_SLIDERS}</button>
         </div>
       </div>
+      ${busesHtml}
       ${isV ? `<div class="sw-aud-vwrap">${masterHtml}<div class="sw-aud-vlist">${chHtml}</div></div>` : `${masterHtml}<div class="sw-aud-list">${chHtml}</div>`}`;
   }
 
@@ -2715,6 +2864,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     const pane = dock?.querySelector('#sw-obs-audio');
     if (!pane) return;
     pane.classList.toggle('is-vertical', audMode === 'vertical');
+    pane.classList.toggle('is-compact', audCompact);
     pane.innerHTML = audioPaneInnerHtml();
     audDomCache = null;
     audSigAt = 0;
@@ -2797,9 +2947,10 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     if (now - audSigAt >= 500) {
       audSigAt = now;
       const rows = visibleAudioDockChannels();
-      const sig = `${audMode}|${audActiveOnly ? 1 : 0}|` + rows.map((r) => `${r.id}:${r.name}`).join('|');
+      const sig = `${audMode}|${audActiveOnly ? 1 : 0}|${audCompact ? 1 : 0}|${audShowBuses ? 1 : 0}|` + rows.map((r) => `${r.id}:${r.name}`).join('|');
       if (sig !== lastAudSig && !c.pane.contains(document.activeElement)) {
         c.pane.classList.toggle('is-vertical', audMode === 'vertical');
+        c.pane.classList.toggle('is-compact', audCompact);
         c.pane.innerHTML = audioPaneInnerHtml();
         audRowsCache = rows;
         audDomCache = null;
@@ -2841,7 +2992,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       const r = ch.r;
       const L = ch.last;
       const s = mx.sources.get(r.id);
-      const muted = r.id === 'host:mic' ? !S.local?.micOn : !!s?.muted;
+      const muted = isChanMuted(r.id, s);
       const solo = !!s?.solo;
       const onAir = !!s && !!mx.isOnAir?.(r.id);
       const pgmOn = !!s && !!mx.isInProgram?.(r.id);
@@ -2985,11 +3136,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     }
     if (S.activeBanner && S.activeBanner !== bn.id) toggleBanner(S.activeBanner);
     if (S.activeBanner !== bn.id) toggleBanner(bn.id);
-    else {
-      // força redesenho imediato se já estava no ar
-      toggleBanner(bn.id);
-      toggleBanner(bn.id);
-    }
+    else if (comp?.showBanner) comp.showBanner(bn);
     pushQuickGcHistory(title, subtitle);
     saveStudio();
     refreshGfx();
@@ -3118,6 +3265,16 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         }
       });
       box.addEventListener('input', (e) => {
+        const bf = e.target.closest('[data-aud-bus-fader]');
+        if (bf) {
+          const mx = getMixer?.();
+          const bid = bf.dataset.audBusFader;
+          const pct = Math.max(0, Math.min(150, Math.round(+bf.value || 0)));
+          mx?.setBusLevel?.(bid, pct / 100);
+          const lbl = bf.parentElement?.querySelector('small');
+          if (lbl) lbl.textContent = `${pct}%`;
+          return;
+        }
         const f = e.target.closest('[data-aud-fader]');
         if (!f) return;
         const mx = getMixer?.();
@@ -3258,6 +3415,20 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         if (act === 'ov-cc') { e.stopPropagation(); gfx?.getCaptions?.()?.toggleShow?.(); refreshGfx(); return; }
         if (act === 'ov-clear') { e.stopPropagation(); gfx?.clearOverlays?.(); refreshGfx(); return; }
         if (act === 'aud-open') { e.stopPropagation(); openAudioTab?.(); return; }
+        if (act === 'aud-compact') { e.stopPropagation(); toggleAudCompact(); return; }
+        if (act === 'aud-buses') { e.stopPropagation(); toggleAudBuses(); return; }
+        if (act === 'aud-bus-mute') {
+          e.stopPropagation();
+          const mx = getMixer?.();
+          const bid = b.dataset.audBus;
+          const bus = mx?.getBus?.(bid);
+          if (bus) {
+            mx.setBusMute?.(bid, !bus.mute);
+            b.classList.toggle('on', !!bus.mute);
+            b.closest('.sw-aud-bus-it')?.classList.toggle('muted', !!bus.mute);
+          }
+          return;
+        }
         if (act === 'aud-active') { e.stopPropagation(); toggleAudActiveOnly(); return; }
         if (act === 'aud-mode') { e.stopPropagation(); setAudMode(audMode === 'vertical' ? 'horizontal' : 'vertical'); return; }
         if (act === 'aud-dim') {
@@ -3375,22 +3546,22 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         else if (act === 'addsrc') addSource(sel);
         else if (act === 'eye') {
           const row = e.target.closest('.osc-src');
-          if (row && +row.dataset.idx >= 0) toggleItemHidden(sel, +row.dataset.idx);
+          if (row && +row.dataset.idx >= 0) { pushUndo(sel); toggleItemHidden(sel, +row.dataset.idx); }
         } else if (act === 'lock') {
           const row = e.target.closest('.osc-src');
-          if (row && +row.dataset.idx >= 0) toggleItemLocked(sel, +row.dataset.idx);
+          if (row && +row.dataset.idx >= 0) { pushUndo(sel); toggleItemLocked(sel, +row.dataset.idx); }
         } else if (act === 'shadow') {
           const row = e.target.closest('.osc-src');
-          if (row && +row.dataset.idx >= 0) toggleItemShadow(sel, +row.dataset.idx);
+          if (row && +row.dataset.idx >= 0) { pushUndo(sel); toggleItemShadow(sel, +row.dataset.idx); }
         } else if (act === 'remsrc') {
           const row = e.target.closest('.osc-src');
-          if (row && +row.dataset.idx >= 0) removeSourceAt(sel, +row.dataset.idx);
+          if (row && +row.dataset.idx >= 0) { pushUndo(sel); removeSourceAt(sel, +row.dataset.idx); }
         } else if (act === 'dupsrc') {
           const row = e.target.closest('.osc-src');
-          if (row && +row.dataset.idx >= 0) duplicateSource(sel, +row.dataset.idx);
+          if (row && +row.dataset.idx >= 0) { pushUndo(sel); duplicateSource(sel, +row.dataset.idx); }
         } else if (act === 'up' || act === 'down') {
           const row = e.target.closest('.osc-src');
-          if (row && +row.dataset.idx >= 0) moveSource(sel, +row.dataset.idx, act === 'up' ? 1 : -1);
+          if (row && +row.dataset.idx >= 0) { pushUndo(sel); moveSource(sel, +row.dataset.idx, act === 'up' ? 1 : -1); }
         } else if (sel) {
           if (act === 'rename') rename(sel);
           else if (act === 'bg') openSceneBgPicker(sel);
@@ -3682,23 +3853,12 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       scheduleRender();
       return;
     }
-    const oldSlots = new Map();
-    if (sc.layout === 'free' && Array.isArray(sc.slots)) {
-      (sc.stage || []).forEach((item, i) => {
-        if (sc.slots[i]) oldSlots.set(item.id, { ...sc.slots[i] });
-      });
-    }
     const newStage = (S.stage || []).map((id) => {
-      const s = S.sources.get(id);
-      return { uid: genUid(), id, label: s?.label || '', kind: s?.kind || '' };
+      const src = S.sources.get(id);
+      return { uid: genUid(), id, label: src?.label || '', kind: src?.kind || '' };
     });
     sc.stage = newStage;
-    if (sc.layout === 'free') {
-      sc.slots = newStage.map((item, i) => oldSlots.get(item.id) || newFreeSlot(i));
-      const payload = scenePayload(sc);
-      comp.setSceneFree(payload.sceneSlots, payload.sceneIds, { kind: 'cut', ms: 0, keys: payload.sceneKeys });
-      comp.setNoShadowIds?.(payload.noShadowIds);
-    } else if (S.layout && !String(S.layout).startsWith('c-')) {
+    if (S.layout && !String(S.layout).startsWith('c-')) {
       sc.layout = S.layout;
     }
     sc.solo = S.solo || null;
@@ -3780,7 +3940,10 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     window.addEventListener('pointerdown', (e) => {
       if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
     }, true);
-    window.addEventListener('scroll', closeCtxMenu, true);
+    window.addEventListener('scroll', (e) => {
+      if (ctxMenuEl && ctxMenuEl.contains(e.target)) return;
+      closeCtxMenu();
+    }, true);
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && ctxMenuEl) { closeCtxMenu(); return; }
       if (e.defaultPrevented) return;
@@ -3897,21 +4060,11 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     syncStageSceneFromStudio,
     wouldCycle,
     selectedScene,
-    cutScene,
-    autoScene,
+    resetDockSizes,
     getPreviewPayload: () => scenePayload(findById(S.previewSceneId) || selectedScene()),
     getProgramPayload: () => scenePayload(findById(S.programSceneId)),
     getPayloadById: (id) => scenePayload(findById(id)),
     getProgramName: () => nameOf(S.programSceneId),
-    list,
-    preview,
-    activateById: (id, { cut = false } = {}) => {
-      const sc = findById(id);
-      if (!sc) return false;
-      if (cut) cutScene(sc);
-      else autoScene(sc);
-      return true;
-    },
     getEditableScene,
     ensureFreeForDirectEdit,
     updateSlotLive,

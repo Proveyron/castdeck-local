@@ -2590,8 +2590,26 @@ async function main() {
     const src = path.join(MEDIA_CACHE, `${id}.src`);
     const out = path.join(MEDIA_CACHE, `${id}.mp4`);
     const modo = String(req.query.mode || 'audio').toLowerCase() === 'media' ? 'media' : 'audio';
+    let activeProc = null;
+    let clientClosed = false;
+    const onReqClose = () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+        try { activeProc?.kill('SIGKILL'); } catch { }
+      }
+    };
+    req.on('close', onReqClose);
     try {
       await fs.mkdir(MEDIA_CACHE, { recursive: true });
+      if (typeof fs.statfs === 'function') {
+        try {
+          const st = await fs.statfs(MEDIA_CACHE);
+          const free = Number(st.bavail || st.bfree || 0) * Number(st.bsize || 4096);
+          if (free > 0 && free < 250 * 1024 * 1024) {
+            return res.status(507).json({ error: 'Espaço insuficiente em disco para converter mídia (mínimo 250 MB livres).' });
+          }
+        } catch { }
+      }
       const ff = ffmpegInfo.path || 'ffmpeg';
       const { createWriteStream } = await import('node:fs');
       const { pipeline } = await import('node:stream/promises');
@@ -2608,12 +2626,13 @@ async function main() {
       const runFf = (args) =>
         new Promise((resolve) => {
           const p = trackChild(spawn(ff, args, { windowsHide: true }));
+          activeProc = p;
           let err = '';
           p.stderr.on('data', (d) => { if (err.length < 128 * 1024) err += d; });
           const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch { } }, 15 * 60 * 1000);
           timer.unref?.();
-          p.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, err: e.message }); });
-          p.on('close', (code) => { clearTimeout(timer); resolve({ code, err }); });
+          p.on('error', (e) => { clearTimeout(timer); activeProc = null; resolve({ code: -1, err: e.message }); });
+          p.on('close', (code) => { clearTimeout(timer); activeProc = null; resolve({ code, err }); });
         });
       const probe = (await runFf(['-hide_banner', '-i', src])).err;
       const hasAudio = /Stream #\d+:\d+.*: Audio:/.test(probe);
@@ -2643,11 +2662,21 @@ async function main() {
       args.push('-movflags', '+faststart', out);
       const r = await runFf(args);
       await fs.unlink(src).catch(() => { });
-      if (r.code !== 0) throw new Error(r.err.trim().split('\n').slice(-2).join(' ') || 'falha no FFmpeg');
+      if (clientClosed) {
+        await fs.unlink(out).catch(() => { });
+        return;
+      }
+      if (r.code !== 0) {
+        await fs.unlink(out).catch(() => { });
+        throw new Error(r.err.trim().split('\n').slice(-2).join(' ') || 'falha no FFmpeg');
+      }
       res.json({ url: `/media-cache/${id}.mp4`, vcodec, acodec, mode: modo });
     } catch (e) {
       await fs.unlink(src).catch(() => { });
-      res.status(500).json({ error: e.message });
+      await fs.unlink(out).catch(() => { });
+      if (!res.headersSent) res.status(500).json({ error: e.message });
+    } finally {
+      req.off?.('close', onReqClose);
     }
   });
 

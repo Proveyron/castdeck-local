@@ -2766,3 +2766,12 @@ button, input, select, textarea, .hint, .sub, .field, .pill, .db-tab,
 .studio.is-mobile #gcbar.deck .deck-row {
   display: contents !important;
 }
+
+/* === Lote 3: Pad popout video opts & mobile playout seek === */
+.pad-card-vid-opts { display: flex; gap: 4px; justify-content: center; padding: 0 6px 6px; position: relative; z-index: 2; }
+.pad-card-vid-opts .pad-mini-act { font-size: 10px; padding: 2px 6px; border-radius: 4px; }
+.pad-card-vid-opts .pad-v-act.on { background: rgba(124, 92, 255, 0.3); border-color: #7c5cff; color: #fff; }
+.pl-mob-seek-wrap { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.04); }
+.pl-mob-seek-wrap small { font-variant-numeric: tabular-nums; opacity: 0.85; }
+.pl-mob-seek { width: 100%; accent-color: #7c5cff; }
+.pl-mob-item.live { border-color: rgba(239, 68, 68, 0.65); }

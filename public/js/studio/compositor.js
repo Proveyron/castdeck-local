@@ -481,7 +481,7 @@ export class Compositor {
       v.loop = true;
       v.playsInline = true;
       v.preload = 'auto';
-      v.crossOrigin = 'anonymous';
+      if (!/^blob:/i.test(src)) v.crossOrigin = 'anonymous';
       v.src = src;
       v.play().catch(() => { });
       this.bgVideos.set(id, v);
@@ -1200,7 +1200,9 @@ export class Compositor {
 
   showBanner(b) {
     if (!b) return this.hideBanner();
-    if (b.style === 'gt' && b.gt) return this.showGt(b);
+    if (b.style === 'gt' && (b.document || b.gt)) return this.showGt({ ...b, document: b.document || b.gt });
+    // Banner comum e GT Title ocupam o mesmo slot de GC (não sobrepor os dois!)
+    this.gt = null;
     this.banner = { ...b, t0: performance.now(), hiding: false };
   }
   showGt(g) {
@@ -1920,8 +1922,8 @@ export class Compositor {
       // Título GT importado ocupa o mesmo slot de GC, mas é desenhado no canvas inteiro.
       if (this.gt) {
         const g = this.gt;
-        const elapsed = now - g.t0;
-        const out = g.hiding ? Math.min(1, Math.max(0, (now - (g.t1 || now)) / 500)) : 0;
+        const elapsed = g.hiding ? Math.max(0, now - (g.t1 || now)) : Math.max(0, now - g.t0);
+        const out = g.hiding ? Math.min(1, elapsed / 500) : 0;
         try {
           drawGt(this.ctx, g.document, g.values || {}, {
             W, H, vertical: this.vertical, elapsed, phase: g.hiding ? 'out' : 'in',

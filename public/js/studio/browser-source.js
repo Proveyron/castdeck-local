@@ -198,7 +198,7 @@ export function createBrowserSources({ S, comp, mixer, api, addVideoSource, remo
 
   function playPcm(item, bytes) {
     const ctx = mixer.ctx;
-    if (!ctx || bytes.byteLength < 4) return;
+    if (!ctx || ctx.state !== 'running' || bytes.byteLength < 4) return;
     if (!item.audio) {
       const gain = ctx.createGain();
       const dest = ctx.createMediaStreamDestination();
@@ -390,7 +390,11 @@ export function createBrowserSources({ S, comp, mixer, api, addVideoSource, remo
   async function restore() {
     const list = Array.isArray(S.brand.browserSources) ? S.brand.browserSources : [];
     for (const b of list.slice(0, 2)) {
-      try { await create({ label: b.label, url: b.url, id: b.id, adblock: b.adblock !== false, transparent: !!b.transparent }); } catch { }
+      try {
+        await create({ label: b.label, url: b.url, id: b.id, adblock: b.adblock !== false, transparent: !!b.transparent });
+      } catch (e) {
+        toast?.(`Browser "${b.label || b.url}": ${e?.message || e}`, 'err');
+      }
     }
   }
 
@@ -482,14 +486,20 @@ export function createBrowserSources({ S, comp, mixer, api, addVideoSource, remo
     const u = String(url || '').trim();
     if (!/^https?:\/\//i.test(u)) throw new Error('Use uma URL http(s).');
     const p = preset();
-    await api(`/${item.backend === 'cef' ? 'cef' : 'dsk'}/${encodeURIComponent(item.key)}`, {
-      method: 'PUT',
-      body: item.backend === 'cef'
-        ? { url: u, width: item.canvas.width, height: item.canvas.height, fps: 60, lang: locale(), adblock: item.adblock }
-        : dskBody(item, u, item.canvas.width, item.canvas.height, p, true),
-    });
-    item.url = u;
+    const prevAdblock = item.adblock;
     if (isYouTube(u)) item.adblock = false;
+    try {
+      await api(`/${item.backend === 'cef' ? 'cef' : 'dsk'}/${encodeURIComponent(item.key)}`, {
+        method: 'PUT',
+        body: item.backend === 'cef'
+          ? { url: u, width: item.canvas.width, height: item.canvas.height, fps: 60, lang: locale(), adblock: item.adblock }
+          : dskBody(item, u, item.canvas.width, item.canvas.height, p, true),
+      });
+    } catch (e) {
+      item.adblock = prevAdblock;
+      throw e;
+    }
+    item.url = u;
     item.pending = null;
     persist();
     return true;

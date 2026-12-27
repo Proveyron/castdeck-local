@@ -202,9 +202,12 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
     if (transOptsBtn) {
       let popEl = null;
       const closePop = () => {
-        if (popEl) { popEl.remove(); popEl = null; }
-        document.removeEventListener('pointerdown', onOut, true);
+      if (popEl) { popEl.remove(); popEl = null; }
+      document.removeEventListener('pointerdown', onOut, true);
+      document.removeEventListener('keydown', onPopKey, true);
+      window.removeEventListener('resize', closePop);
       };
+      const onPopKey = (ev) => { if (ev.key === 'Escape') closePop(); };
       const onOut = (ev) => {
         if (popEl && !popEl.contains(ev.target) && ev.target !== transOptsBtn && !transOptsBtn.contains(ev.target)) closePop();
       };
@@ -220,7 +223,8 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
         popEl = document.createElement('div');
         popEl.className = 'sw-trans-pop';
         popEl.style.left = Math.max(8, Math.min(window.innerWidth - 252, r.left - 108)) + 'px';
-        popEl.style.top = Math.max(8, Math.min(window.innerHeight - 240, r.top - 12)) + 'px';
+        popEl.style.top = '8px';
+        popEl.style.visibility = 'hidden';
         const isDir = S.transType === 'swipe' || S.transType === 'slide';
         const isLuma = S.transType === 'luma';
         const isCol = S.transType === 'color';
@@ -262,7 +266,13 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
           window.__castdeck?.stinger?.openModal?.({ section: 'scene' });
         };
         document.body.appendChild(popEl);
+        const ph = popEl.getBoundingClientRect().height || 180;
+        const topAbove = r.top - ph - 8;
+        popEl.style.top = Math.max(8, Math.min(window.innerHeight - ph - 8, topAbove >= 8 ? topAbove : r.bottom + 8)) + 'px';
+        popEl.style.visibility = '';
         document.addEventListener('pointerdown', onOut, true);
+        document.addEventListener('keydown', onPopKey, true);
+        window.addEventListener('resize', closePop);
       };
     }
     bindTbar();
@@ -335,18 +345,17 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
         toast(`Mesa desligada: "${label(prev)}" saiu do ar; o PGM voltou para a ${label(null)}.`, 'ok');
       }
     } else {
-      dockMode = 'scenes';
-      saveDock();
-      studio?.classList.toggle('sw-dock-scenes', true);
-      studio?.classList.toggle('sw-dock-cams', false);
-      if (dock) dock.hidden = false;
+      // Respeita a preferência salva em castdeck.swDock (Cenas ou Fontes)
+      studio?.classList.toggle('sw-dock-scenes', dockMode === 'scenes');
+      studio?.classList.toggle('sw-dock-cams', dockMode === 'cams');
+      if (dock) dock.hidden = dockMode !== 'scenes';
       for (const b of document.querySelectorAll('#sw-dock-seg [data-dock]')) {
-        const active = b.dataset.dock === 'scenes';
+        const active = b.dataset.dock === dockMode;
         b.classList.toggle('active', active);
         b.setAttribute('aria-pressed', String(active));
       }
       const learnBtn = $('#sw-learn-btn');
-      if (learnBtn) learnBtn.hidden = false;
+      if (learnBtn) learnBtn.hidden = dockMode !== 'scenes';
       const pvwSc = getScenePreview?.();
       if (pvwSc) {
         S.pvw = null;
@@ -503,7 +512,8 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
         }
         return;
       }
-      // Fallback sem arquivo de stinger: faz mix normal
+      // Fallback sem arquivo de stinger: avisa o operador e faz mix normal
+      toast?.(t('Nenhum arquivo de stinger configurado — clique em ⚙ para enviar. Usando Mix.'), 'warn');
       swap('mix', effMs, effOpts);
     } else {
       swap(effKind, effMs, effOpts);
@@ -678,13 +688,22 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
     }
     if (auto) {
       auto.disabled = !ready;
-      auto.title = ready ? 'Transição suave (dissolve) da prévia para o ar (T)' : 'AUTO indisponível durante a transição ou sem prévia diferente';
+      const tType = S.transType || 'mix';
+      const stgOk = !!(window.__castdeck?.stinger?.getCfg?.()?.url && window.__castdeck.stinger.getCfg().enabled !== false);
+      const tName = tType === 'stinger' ? (stgOk ? 'Stinger' : 'Stinger (sem arquivo → Mix)') : tType;
+      auto.title = ready ? `Transição ${tName} da prévia para o ar (T)` : 'AUTO indisponível durante a transição ou sem prévia diferente';
+    }
+    const tsEl = $('#sw-trans-type');
+    if (tsEl) {
+      const stgOpt = tsEl.querySelector('option[value="stinger"]');
+      const stgOk = !!(window.__castdeck?.stinger?.getCfg?.()?.url && window.__castdeck.stinger.getCfg().enabled !== false);
+      if (stgOpt) stgOpt.textContent = stgOk ? t('Stinger') : `${t('Stinger')} (!)` ;
     }
     const scene = $('#sw-scene');
     if (scene) {
       const pvwName = getScenePreview?.()?.name;
       scene.classList.toggle('active', S.pvwMode === 'scene');
-      scene.textContent = pvwName ? `Cena` : 'Cena';
+      scene.textContent = 'Cena';
       scene.title = pvwName ? `Prévia da cena "${pvwName}" (duplo clique corta para o ar)` : 'Cena: prévia do palco/layout; duplo clique corta para a Cena';
     }
   }

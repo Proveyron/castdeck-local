@@ -268,7 +268,7 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
     }
     save();
     wiz = null;
-    learnActionId = null;
+    setLearnId(null);
     updateModalStatus();
     renderAutoPanel();
     renderModalList();
@@ -285,7 +285,7 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
     }
     autoPanelOpen = true;
     wiz = { queue, idx: 0, mapped: 0, lastKey: '', lastAt: 0 };
-    learnActionId = queue[0].id;
+    setLearnId(queue[0].id);
     renderAutoPanel();
     renderModalList();
     scrollCurrentRowIntoView();
@@ -295,7 +295,7 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
     if (!wiz) return;
     const mapped = wiz.mapped;
     wiz = null;
-    learnActionId = null;
+    setLearnId(null);
     renderAutoPanel();
     renderModalList();
     if (!silent) toast?.(`${t('Assistente concluído')}: ${mapped} ${t('mapeado(s).')}`, mapped ? 'ok' : 'info');
@@ -310,7 +310,7 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
       return;
     }
     wiz.idx = next;
-    learnActionId = wiz.queue[next].id;
+    setLearnId(queue[next].id);
     renderAutoPanel();
     renderModalList();
     scrollCurrentRowIntoView();

@@ -374,9 +374,12 @@ export function gtPages(doc) {
 function animsFor(doc, phase, page, hiddenSet) {
   const list = [];
   const add = (arr) => list.push(...(arr || []));
-  add(doc.animations.enter);
-  add(doc.animations.continuous);
-  if (phase === 'out') add(doc.animations.out);
+  if (phase === 'out') {
+    add(doc.animations.out);
+  } else {
+    add(doc.animations.enter);
+    add(doc.animations.continuous);
+  }
   if (page >= 0 && doc.animations.pages?.[page]) add(doc.animations.pages[page].anims);
   return list;
 }

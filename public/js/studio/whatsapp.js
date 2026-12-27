@@ -25,16 +25,17 @@ const RECEIVE_FIELDS = [
 
 
 function drawQr(canvas, text) {
-  if (!canvas || !text) return;
+  if (!canvas || !text) return false;
   let q;
   try {
     q = makeQR(text, 'M');
-  } catch {
-    return;
+  } catch (e) {
+    console.warn('[whatsapp] QR inválido:', e?.message || e);
+    return false;
   }
   const quiet = 4;
   const size = q.size + quiet * 2;
-  const scale = Math.max(1, Math.floor(280 / size));
+  const scale = Math.max(2, Math.floor(320 / size));
   canvas.width = size * scale;
   canvas.height = size * scale;
   const ctx = canvas.getContext('2d');
@@ -46,6 +47,7 @@ function drawQr(canvas, text) {
       if (q.modules[y][x]) ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
     }
   }
+  return true;
 }
 
 export function createWhatsApp({ S, comp, api, modal, messages }) {
@@ -410,7 +412,9 @@ export function createWhatsApp({ S, comp, api, modal, messages }) {
     if (!el) return;
     if (wa.status === 'qr' && wa.qr) {
       el.innerHTML = `<div class="wa-qr"><canvas id="wa-qr-cv"></canvas><small>WhatsApp → Aparelhos conectados → Conectar aparelho</small></div>`;
-      drawQr(el.querySelector('#wa-qr-cv'), wa.qr);
+      if (!drawQr(el.querySelector('#wa-qr-cv'), wa.qr)) {
+        el.innerHTML = `<div class="wa-off"><span class="wa-off-ico">⚠</span><b>Não foi possível desenhar o QR</b><small>Tente em “Limpar sessão” ou atualize o painel.</small></div>`;
+      }
     } else if (wa.status === 'connected') {
       el.innerHTML = `<div class="wa-connected"><span class="wa-big-dot"></span><b>Conectado</b><small>Mensagens chegando no host</small></div>`;
     } else if (wa.status === 'connecting') {
@@ -553,7 +557,8 @@ export function createWhatsApp({ S, comp, api, modal, messages }) {
         const prevStatus = wa.status;
         const prevQr = wa.qr;
         const prevChats = wa.chats?.length || 0;
-        const structural = prevStatus !== next.status || prevQr !== next.qr || prevChats !== (next.chats?.length || 0);
+        const chatsChanged = prevChats !== (next.chats?.length || 0);
+        const structural = prevStatus !== next.status || prevQr !== next.qr;
         wa = next;
         if (open && prevStatus !== wa.status) railView = wa.status === 'connected' ? 'chats' : wa.status === 'qr' || wa.status === 'off' ? 'conn' : railView;
         if (publicOn && !publicUrl()) {
@@ -565,11 +570,22 @@ export function createWhatsApp({ S, comp, api, modal, messages }) {
           if (structural || !panel?.querySelector('#wa-list')?.childElementCount) render();
           else { renderChats(); renderList(); }
         }
-        // Só reconstrói o painel inteiro quando o estado/conexão muda. Mensagens
-        // novas atualizam os cartões sem derrubar vídeos/figurinhas da lista.
+        // Só reconstrói o painel inteiro quando o estado/conexão muda. Novos contatos
+        // atualizam apenas o <select> de conversa e os cartões sem fechar <details> nem pausar vídeos.
         if (panelVisible()) {
           if (structural || !document.querySelector('#panel-whatsapp .wa-panel-head')) renderPanel();
-          else updatePanelCards();
+          else {
+            if (chatsChanged) {
+              const sel = document.querySelector('#wa-panel-chat');
+              if (sel) {
+                const curV = sel.value;
+                const opts = (wa.chats || []).map((c) => `<option value="${esc(c.id)}">${esc(c.name || c.id)}</option>`).join('');
+                sel.innerHTML = `<option value="all">Todas as conversas</option>${opts}`;
+                sel.value = curV;
+              }
+            }
+            updatePanelCards();
+          }
         }
       }
     } catch (e) {
@@ -674,7 +690,12 @@ export function createWhatsApp({ S, comp, api, modal, messages }) {
       <div class="wa-panel-title">MENSAGENS WHATSAPP <b id="wa-panel-count">0</b></div>
       <div class="wa-panel-list wa-panel-cards" id="wa-panel-cards"></div>
       <div class="wa-preview" id="wa-preview-panel" hidden></div>`;
-    if (wa.status === 'qr' && wa.qr) drawQr(p.querySelector('#wa-panel-conn-qr'), wa.qr);
+    if (wa.status === 'qr' && wa.qr) {
+      if (!drawQr(p.querySelector('#wa-panel-conn-qr'), wa.qr)) {
+        const box = p.querySelector('.wa-panel-qr');
+        if (box) box.innerHTML = '<small>Não foi possível desenhar o QR Code. Tente “Limpar sessão”.</small>';
+      }
+    }
     if (url) drawQr(p.querySelector('#wa-panel-pub-qr'), url);
     updatePanelCards();
     p.querySelector('#wa-panel-search')?.addEventListener('input', (e) => {

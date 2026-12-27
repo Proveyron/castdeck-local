@@ -121,7 +121,9 @@ export function createBreaks({
 
   function showItemOnAir(sid) {
     const s = S.sources.get(sid);
-    if (!s?.el) return false;
+    if (!s?.el || s.camOff) return false;
+    // Evita loop infinito dentro de um Break (onended precisa disparar!)
+    try { s.el.loop = false; } catch {}
     try { s.el.currentTime = 0; } catch {}
     if (S.switcher) {
       switcher.cutTo(sid);
@@ -130,6 +132,34 @@ export function createBreaks({
       setSolo(sid);
     }
     playMedia(sid);
+    return true;
+  }
+
+  function advanceOrStop(fromSid) {
+    if (!active || active.items[active.index] !== fromSid) return false;
+    const brk = get(active.breakId);
+    for (let nextIdx = active.index + 1; nextIdx < active.items.length; nextIdx++) {
+      if (showItemOnAir(active.items[nextIdx])) {
+        active.index = nextIdx;
+        prepNext(nextIdx);
+        onStateChange?.();
+        return true;
+      }
+    }
+    const onEnd = brk?.onEnd || 'restore';
+    if (onEnd === 'loop') {
+      for (let i = 0; i < active.items.length; i++) {
+        if (showItemOnAir(active.items[i])) {
+          active.index = i;
+          prepNext(i);
+          onStateChange?.();
+          return true;
+        }
+      }
+    }
+    if (onEnd === 'safe') stop({ restore: false, safe: true });
+    else if (onEnd === 'pause') stop({ restore: false });
+    else stop({ restore: true });
     return true;
   }
 
@@ -170,10 +200,16 @@ export function createBreaks({
     if (mutedHostMic) toggleMic?.();
 
     active = { breakId: brk.id, index: 0, items, snapshot };
-    showItemOnAir(items[0]);
-    prepNext(0);
+    if (!showItemOnAir(items[0])) {
+      if (!advanceOrStop(items[0])) {
+        toast(`Nenhum vídeo reproduzível no "${brk.name}".`, 'err');
+        return false;
+      }
+    } else {
+      prepNext(0);
+      onStateChange?.();
+    }
     toast(`Break "${brk.name}" no ar (${items.length} ${items.length === 1 ? 'item' : 'itens'})`, 'ok');
-    onStateChange?.();
     return true;
   }
 
@@ -210,29 +246,13 @@ export function createBreaks({
   }
 
   function onMediaEnded(sid) {
-    if (!active) return false;
-    if (active.items[active.index] !== sid) return false;
-    const brk = get(active.breakId);
-    const nextIdx = active.index + 1;
-    if (nextIdx < active.items.length) {
-      active.index = nextIdx;
-      showItemOnAir(active.items[nextIdx]);
-      prepNext(nextIdx);
-      onStateChange?.();
-      return true;
-    }
-    const onEnd = brk?.onEnd || 'restore';
-    if (onEnd === 'loop') {
-      active.index = 0;
-      showItemOnAir(active.items[0]);
-      prepNext(0);
-      onStateChange?.();
-      return true;
-    }
-    if (onEnd === 'safe') stop({ restore: false, safe: true });
-    else if (onEnd === 'pause') stop({ restore: false });
-    else stop({ restore: true });
-    return true;
+    return advanceOrStop(sid);
+  }
+
+  function onMediaError(sid) {
+    if (!active || active.items[active.index] !== sid) return false;
+    toast('Erro em vídeo do break — avançando para o próximo.', 'err');
+    return advanceOrStop(sid);
   }
 
   function getState() {
@@ -379,6 +399,7 @@ export function createBreaks({
     start,
     stop,
     onMediaEnded,
+    onMediaError,
     isActive: () => !!active,
     getState,
     renderPlayoutSection,

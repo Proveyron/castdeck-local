@@ -48,6 +48,7 @@ let bridgeStudio = '';
 let bridgeStudioName = '';
 let bridgeCtrl = null;
 const bridgeSubs = new Set();
+const bridgePending = new Map();
 const bridgeBc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('castdeck.pad.bridge') : null;
 let standaloneSig = null;
 let standaloneSigRoom = '';
@@ -73,6 +74,22 @@ function ensureBridgeController() {
       bridgeBc?.postMessage({ type: 'cmd', targetStudioId: bridgeStudio || studioId, op, args });
     } catch {}
   };
+  const sendCmdAck = (op, args, timeoutMs = 15000) => new Promise((resolve, reject) => {
+    if (!bridgeBc) return resolve(null);
+    const reqId = 'r-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+    const timer = setTimeout(() => {
+      bridgePending.delete(reqId);
+      resolve(null);
+    }, timeoutMs);
+    bridgePending.set(reqId, { resolve, reject, timer });
+    try {
+      bridgeBc.postMessage({ type: 'cmd', reqId, targetStudioId: bridgeStudio || studioId, op, args });
+    } catch (e) {
+      clearTimeout(timer);
+      bridgePending.delete(reqId);
+      reject(e);
+    }
+  });
   const notifyLocal = (meta = {}) => {
     if (!bridgeSnap) return;
     for (const fn of bridgeSubs) {
@@ -87,6 +104,7 @@ function ensureBridgeController() {
     replayLastPad: () => sendCmd('replayLastPad'),
     stopAllPads: () => sendCmd('stopAllPads'),
     stopPadSample: (id) => sendCmd('stopPadSample', id),
+    togglePadPause: (id) => sendCmd('togglePadPause', id),
     play: () => sendCmd('play'),
     pause: () => sendCmd('pause'),
     stop: () => sendCmd('stop'),
@@ -102,9 +120,10 @@ function ensureBridgeController() {
     addPadFiles: async (files, opts = {}) => {
       const list = [...(files || [])];
       if (!list.length) return 0;
-      sendCmd('addPadFiles', list, { category: opts.category, color: opts.color });
-      opts.onProgress?.({ done: list.length, total: list.length, added: list.length, name: list[list.length - 1]?.name || '' });
-      return list.length;
+      const added = await sendCmdAck('addPadFiles', [list, { category: opts.category, color: opts.color, overlayMode: opts.overlayMode }]);
+      const n = typeof added === 'number' ? added : list.length;
+      opts.onProgress?.({ done: list.length, total: list.length, added: n, name: list[list.length - 1]?.name || '' });
+      return n;
     },
     updatePadMeta: (id, patch) => sendCmd('updatePadMeta', id, patch),
     removePadSample: (id) => sendCmd('removePadSample', id),
@@ -174,6 +193,14 @@ if (bridgeBc) {
   bridgeBc.onmessage = (ev) => {
     const d = ev?.data;
     if (!d || typeof d !== 'object') return;
+    if (d.type === 'ack' && d.reqId && bridgePending.has(d.reqId)) {
+      const pending = bridgePending.get(d.reqId);
+      bridgePending.delete(d.reqId);
+      clearTimeout(pending.timer);
+      if (d.ok) pending.resolve(d.result);
+      else pending.reject(new Error(d.error || 'Falha no comando'));
+      return;
+    }
     if (d.type === 'state' && d.snap) {
       bridgeStudio = d.studioId || 'local';
       bridgeStudioName = d.studioName || '';
@@ -336,7 +363,7 @@ function renderCategories(snap) {
     // O snapshot chega varias vezes por segundo; nao recria os botoes.
     box.querySelectorAll('[data-cat]').forEach((b) => b.classList.toggle('on', active(b.dataset.cat)));
     const sel = box.querySelector('#pad-win-cat-select');
-    if (sel) sel.value = snap.category === 'all' || snap.category === 'fav' ? '' : snap.category;
+    if (sel) sel.value = snap.category === 'fav' ? 'all' : (snap.category || 'all');
     const sum = box.querySelector('.pad-cat-sum');
     if (sum) sum.textContent = snap.category === 'all' ? 'Todos os grupos' : snap.category === 'fav' ? 'Favoritos' : (groups.find((g) => g.id === snap.category)?.name || '');
     return;
@@ -346,7 +373,7 @@ function renderCategories(snap) {
     <button type="button" class="pad-cat ${active('all') ? 'on' : ''}" data-cat="all">🎛️ Todos <small>${snap.samples.length}</small></button>
     <button type="button" class="pad-cat ${active('fav') ? 'on' : ''}" data-cat="fav">★ <small>${favCount}</small></button>
     <select class="input sm pad-cat-select" id="pad-win-cat-select" aria-label="Escolher grupo do Pad">
-      <option value="">Grupos…</option>
+      <option value="all" ${active('all') ? 'selected' : ''}>Todos os grupos</option>
       ${groups.map((g) => `<option value="${esc(g.id)}" ${active(g.id) ? 'selected' : ''}>${esc(g.icon ? g.icon + ' ' : '')}${esc(g.name)} (${counts.get(g.id) || 0})</option>`).join('')}
     </select>
     <span class="pad-cat-sum">${esc(snap.category === 'all' ? 'Todos os grupos' : snap.category === 'fav' ? 'Favoritos' : (groups.find((g) => g.id === snap.category)?.name || ''))}</span>`;
@@ -354,7 +381,7 @@ function renderCategories(snap) {
     b.onclick = () => ctrl?.setPadCategory(b.dataset.cat);
   });
   const sel = box.querySelector('#pad-win-cat-select');
-  if (sel) sel.onchange = () => { if (sel.value) ctrl?.setPadCategory(sel.value); };
+  if (sel) sel.onchange = () => ctrl?.setPadCategory(sel.value || 'all');
 }
 
 function paintClocksAndToolbar(snap) {
@@ -405,6 +432,14 @@ function paintClocksAndToolbar(snap) {
   const inlinePlay = q('#pad-player-play');
   if (inlinePlay) {
     inlinePlay.title = snap.lastSampleName ? `Tocar: ${snap.lastSampleName}` : 'Tocar efeito selecionado';
+  }
+  const inlinePause = q('#pad-player-pause');
+  if (inlinePause) {
+    const np = snap.nowPlaying;
+    inlinePause.disabled = !np;
+    inlinePause.classList.toggle('active', !!np?.paused);
+    inlinePause.textContent = np?.paused ? '▶ Retomar' : '⏸ Pausar';
+    inlinePause.title = np?.paused ? 'Retomar efeito pausado' : 'Pausar efeito atual';
   }
   if (clearBtn) clearBtn.disabled = !snap.samples?.length;
   if (grpBtn) {
@@ -494,7 +529,10 @@ function paintClocksAndToolbar(snap) {
     const durEl = card.querySelector('.pad-card-dur');
     if (durEl) {
       const s = sampleById.get(card.dataset.padId);
-      durEl.textContent = s?.duration ? fmtDur(s.duration) : 'MP3';
+      const ovLbl = s?.overlayMode === 'loop' ? 'Loop' : s?.overlayMode === 'hold' ? 'Fim' : '1×';
+      durEl.textContent = s?.duration
+        ? `${fmtDur(s.duration)}${s.kind === 'video' ? ` · ${ovLbl}` : ''}`
+        : (s?.kind === 'video' ? `VID · ${ovLbl}` : 'MP3');
     }
   });
   const escSel = (id) => (window.CSS?.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&'));
@@ -510,7 +548,10 @@ function paintClocksAndToolbar(snap) {
       if (st.duration > 0) durEl.textContent = `${fmtPadClock(st.elapsed)} / -${fmtPadClock(st.remaining)}`;
       else {
         const s = sampleById.get(id);
-        durEl.textContent = s?.duration ? fmtDur(s.duration) : 'MP3';
+        const ovLbl = s?.overlayMode === 'loop' ? 'Loop' : s?.overlayMode === 'hold' ? 'Fim' : '1×';
+        durEl.textContent = s?.duration
+          ? `${fmtDur(s.duration)}${s.kind === 'video' ? ` · ${ovLbl}` : ''}`
+          : (s?.kind === 'video' ? `VID · ${ovLbl}` : 'MP3');
       }
     }
   }
@@ -546,11 +587,12 @@ function renderMidiBar() {
   }
 
   const vis = currentSnap ? filteredSamples(currentSnap) : [];
+  const visMapped = vis.filter((x) => !!padMidi.getMapping?.(x.id)).length;
   bar.innerHTML = `<div class="pad-midi-row">
     <button type="button" class="btn sm ${st.active && st.inputs.length ? 'pad-midi-ok' : 'primary'}" id="pwm-conn">${st.active ? (st.inputs.length ? `● MIDI (${st.inputs.length})` : 'Sem USB') : 'Ativar MIDI'}</button>
     <button type="button" class="btn sm" id="pwm-auto" ${vis.length ? '' : 'disabled'}>Auto-mapear visíveis (${vis.length})</button>
     <button type="button" class="btn sm ghost" id="pwm-ch1" ${vis.length ? '' : 'disabled'}>Preencher CH 1 (36+)</button>
-    <button type="button" class="btn sm ghost" id="pwm-clear" ${st.mappedCount ? '' : 'disabled'}>Limpar visíveis</button>
+    <button type="button" class="btn sm ghost" id="pwm-clear" ${visMapped ? '' : 'disabled'}>Limpar visíveis (${visMapped})</button>
     <label class="pad-midi-chk"><input type="checkbox" id="pwm-over" ${midiOverwrite ? 'checked' : ''}><span>Substituir</span></label>
     <span class="grow pad-midi-hint-inline">${st.learnId ? 'Aperte um pad/botão…' : 'Clique em qualquer áudio para aprender (sem tocar no ar)'}</span>
     ${st.lastSignal ? `<small class="pad-midi-last">${esc(st.lastSignal)}</small>` : ''}
@@ -593,8 +635,12 @@ function renderCardHtml(s, hotkey, snap, gmap) {
         ? `<span class="pad-card-ring pad-card-thumb" aria-hidden="true">${s.thumb ? `<img src="${esc(s.thumb)}" alt="">` : '🎞️'}</span>`
         : `<span class="pad-card-ring" aria-hidden="true">${icons.volume}</span>`}
       <strong class="pad-card-name">${s.kind === 'video' ? '🎞️ ' : ''}${esc(s.name)}</strong>
-      <small class="pad-card-dur">${st && st.duration > 0 ? `${fmtPadClock(st.elapsed)} / -${fmtPadClock(st.remaining)}` : s.duration ? fmtDur(s.duration) : s.kind === 'video' ? 'VID' : 'MP3'}</small>
+      <small class="pad-card-dur">${st && st.duration > 0 ? `${fmtPadClock(st.elapsed)} / -${fmtPadClock(st.remaining)}` : s.duration ? `${fmtDur(s.duration)}${s.kind === 'video' ? ` · ${s.overlayMode === 'loop' ? 'Loop' : s.overlayMode === 'hold' ? 'Fim' : '1×'}` : ''}` : s.kind === 'video' ? `VID · ${s.overlayMode === 'loop' ? 'Loop' : s.overlayMode === 'hold' ? 'Fim' : '1×'}` : 'MP3'}</small>
     </button>
+    ${s.kind === 'video' ? `<div class="pad-card-vid-opts">
+      <button type="button" class="pad-mini-act pad-mode-act" data-pad-mode="${esc(s.id)}" title="Modo do overlay (1× / Fim / Loop)">${s.overlayMode === 'loop' ? 'Loop' : s.overlayMode === 'hold' ? 'Fim' : '1×'}</button>
+      <button type="button" class="pad-mini-act pad-v-act ${s.vSend !== false ? 'on' : ''}" data-pad-vsend="${esc(s.id)}" title="${s.vSend !== false ? 'Mandando para o vertical (9:16)' : 'Não vai para o vertical'}">9:16</button>
+    </div>` : ''}
     <i class="pad-card-fill" style="width:${st ? Math.round(st.pct * 100) : 0}%"></i>
     <span class="pad-card-seek" data-pad-seek="${esc(s.id)}" draggable="false" title="Clique ou arraste para ir a um ponto do material (${s.kind === 'video' ? 'o vídeo acompanha no PGM' : 'áudio'})"></span>
   </article>`;
@@ -619,7 +665,7 @@ function renderGrid(snap) {
     groups.map((g) => `${g.id}:${g.name}:${g.icon}:${g.color}`).join('|'),
     snap.category,
     snap.search,
-    list.map((s) => `${s.id}:${s.name}:${s.color}:${s.category}:${s.fav ? 1 : 0}:${Math.round((s.duration || 0) * 10)}`).join('|'),
+    list.map((s) => `${s.id}:${s.name}:${s.color}:${s.category}:${s.fav ? 1 : 0}:${s.overlayMode || 'once'}:${s.vSend !== false ? 1 : 0}:${Math.round((s.duration || 0) * 10)}`).join('|'),
   ].join('::');
 
   if (gridKey === lastGridKey) {
@@ -757,6 +803,23 @@ function bindGridHandlers(container, grouped) {
   }
   // barra de seek do card: clique/arraste vai para o ponto (padrão parado começa dali)
   container.querySelectorAll('[data-pad-seek]').forEach((el) => bindCardSeek(el, el.dataset.padSeek));
+  container.querySelectorAll('[data-pad-mode]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const s = currentSnap?.samples?.find((x) => x.id === b.dataset.padMode);
+      if (!s) return;
+      const modes = ['once', 'hold', 'loop'];
+      const next = modes[(modes.indexOf(s.overlayMode || 'once') + 1) % modes.length];
+      ctrl?.updatePadMeta(s.id, { overlayMode: next });
+    };
+  });
+  container.querySelectorAll('[data-pad-vsend]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const s = currentSnap?.samples?.find((x) => x.id === b.dataset.padVsend);
+      if (s) ctrl?.updatePadMeta(s.id, { vSend: s.vSend === false });
+    };
+  });
   container.querySelectorAll('[data-pad-fav]').forEach((btn) => {
     btn.onclick = (e) => {
       e.stopPropagation();
@@ -1249,6 +1312,7 @@ function bindEvents() {
     renderMidiBar();
     if (currentSnap) { lastGridKey = ''; renderGrid(currentSnap); }
   });
+  $('#pad-player-pause')?.addEventListener('click', () => ctrl?.togglePadPause?.());
   $('#pad-win-new-group')?.addEventListener('click', () => openGroupModal(''));
   $('#pad-win-overlap')?.addEventListener('change', (e) => ctrl?.setPadOverlap(e.target.checked));
   $('#pad-win-duck')?.addEventListener('change', (e) => ctrl?.setPadDucking(e.target.checked));
@@ -1390,14 +1454,20 @@ $('#pad-win-bulk')?.addEventListener('click', () => openBulkModal(''));
     }
     const groupId = $('#pad-bulk-group')?.value || 'custom';
     const color = $('#pad-bulk-color')?.value || 'auto';
-    await ctrl?.addPadFiles(bulkFiles, {
-      category: groupId,
-      color,
-      onProgress: ({ done, total, name }) => {
-        if (prog) prog.textContent = `Cadastrando ${done}/${total}: ${name}`;
-      },
-    });
-    closeBulkModal();
+    try {
+      await ctrl?.addPadFiles(bulkFiles, {
+        category: groupId,
+        color,
+        onProgress: ({ done, total, name }) => {
+          if (prog) prog.textContent = `Cadastrando ${done}/${total}: ${name}`;
+        },
+      });
+      closeBulkModal();
+    } catch (err) {
+      if (subBtn) subBtn.disabled = false;
+      if (prog) prog.textContent = 'Erro ao cadastrar: ' + (err?.message || err);
+      toast?.('Erro ao cadastrar samples: ' + (err?.message || err), 'err');
+    }
   });
 
   // Modal grupo

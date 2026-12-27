@@ -263,7 +263,7 @@ export function createScenes({ S, comp, $, esc, toast, modal, promptDialog, conf
       clearTimeout(pressT);
       if (b.dataset.qsProd) {
         const sc = prodList()?.find((x) => x.id === b.dataset.qsProd);
-        if (sc) getProd()?.openSceneContextMenu?.(sc, e.clientX, e.clientY);
+        if (sc) getProd()?.openSceneContextMenu?.(e, sc);
         return;
       }
       menu(+b.dataset.qs);

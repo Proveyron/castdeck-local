@@ -394,8 +394,15 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
   const DURS = [[0, 'Sem limite'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [600, '10 min']];
   async function openPollModal(existing, copy = false) {
     const f = existing
-      ? { q: existing.question, opts: existing.options.map((o) => o.text), pos: existing.pos || 'bl', duration: existing.duration || 0, web: webOn(existing) }
-      : { q: '', opts: ['', ''], pos: 'bl', duration: 0, web: true };
+      ? {
+          q: existing.question,
+          opts: existing.options.map((o) => o.text),
+          optIds: existing.options.map((o, i) => o.id || `opt-${i}-${uid()}`),
+          pos: existing.pos || 'bl',
+          duration: existing.duration || 0,
+          web: webOn(existing),
+        }
+      : { q: '', opts: ['', ''], optIds: [uid(), uid()], pos: 'bl', duration: 0, web: true };
     const editing = existing && !copy;
     const hasVotes = editing && total(existing) > 0;
     const res = await modal(
@@ -439,12 +446,13 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
                 const i = +el.dataset.i;
                 if (i === f.opts.length - 1 && f.opts.length < 6 && el.value.trim()) {
                   f.opts.push('');
+                  f.optIds.push(uid());
                   paintOpts(true);
                 } else if (i < f.opts.length - 1) $(`input[data-i="${i + 1}"]`, box).focus();
                 else if (valid()) submit();
               };
             });
-            $$('[data-rm]', box).forEach((b) => (b.onclick = () => (f.opts.splice(+b.dataset.rm, 1), paintOpts())));
+            $$('[data-rm]', box).forEach((b) => (b.onclick = () => (f.opts.splice(+b.dataset.rm, 1), f.optIds.splice(+b.dataset.rm, 1), paintOpts())));
             if (focusLast) $$('input', box).at(-1)?.focus();
             check();
           };
@@ -457,7 +465,10 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
             }
           };
           $('#pm-add', m).onclick = () => {
-            if (f.opts.length < 6) f.opts.push('');
+            if (f.opts.length < 6) {
+              f.opts.push('');
+              f.optIds.push(uid());
+            }
             paintOpts(true);
           };
           $$('#pm-durs .pm-chip', m).forEach(
@@ -475,12 +486,15 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
       },
     );
     if (!res) return;
-    const texts = res.opts.map((o) => o.trim()).filter(Boolean);
+    const pairs = res.opts.map((o, i) => ({ text: o.trim(), id: res.optIds?.[i] || uid() })).filter((x) => x.text);
     if (editing) {
-      const old = existing.options;
+      const old = existing.options.map((o, i) => ({ ...o, id: o.id || res.optIds?.[i] || '' }));
       existing.question = res.q.trim();
-      // mantém os votos das opções que continuam (pelo texto ou pela posição)
-      existing.options = texts.map((text, i) => ({ text, votes: (old.find((o) => o.text === text) || old[i])?.votes || 0 }));
+      // mantém os votos das opções pelo id estável (fallback por texto se vier de enquete antiga)
+      existing.options = pairs.map(({ text, id }) => {
+        const hit = old.find((o) => id && o.id === id) || old.find((o) => o.text === text);
+        return { id, text, votes: hit?.votes || 0 };
+      });
       existing.pos = res.pos;
       existing.duration = res.duration;
       existing.web = res.web;
@@ -489,7 +503,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
       if (airPoll === existing.id) showPoll(existing);
       toast('Enquete atualizada', 'ok');
     } else {
-      polls().unshift({ id: uid(), question: res.q.trim(), options: texts.map((text) => ({ text, votes: 0 })), state: 'ready', pos: res.pos, duration: res.duration, web: res.web });
+      polls().unshift({ id: uid(), question: res.q.trim(), options: pairs.map(({ id, text }) => ({ id, text, votes: 0 })), state: 'ready', pos: res.pos, duration: res.duration, web: res.web });
       toast('Enquete criada — clique em “Iniciar enquete” para ir ao ar', 'ok');
     }
     saveStudio();
@@ -591,7 +605,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
     onAir();
     paintLive();
   };
-  const hideClockW = () => { comp.wg.hide('clock'); paintLive(); };
+  const hideClockW = () => { comp.wg.hide('clock'); onAir(); paintLive(); };
   const WX_TTL = 10 * 60 * 1000;
   const WMO = {
     0: ['Céu limpo', '☀️'], 1: ['Predomínio de sol', '🌤️'], 2: ['Parcialmente nublado', '⛅'], 3: ['Nublado', '☁️'],
@@ -603,7 +617,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
     95: ['Trovoada', '⛈️'], 96: ['Trovoada com granizo', '⛈️'], 99: ['Trovoada forte com granizo', '⛈️'],
   };
   const wxInfo = (code) => WMO[code] || ['Tempo estável', '🌤️'];
-  const wxCacheKey = () => 'castdeck.wx.' + (liveCfg().weather.city || 'sp').toLowerCase();
+  const wxCacheKey = () => 'castdeck.wx.' + (liveCfg().weather.city || 'sp').toLowerCase() + '.' + (liveCfg().weather.units || 'c');
   let wxData = null;
   let wxErr = '';
   let wxBusy = false;
@@ -701,7 +715,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
     refreshWeather();
     paintLive();
   };
-  const hideWeatherW = () => { comp.wg.hide('weather'); paintLive(); };
+  const hideWeatherW = () => { comp.wg.hide('weather'); onAir(); paintLive(); };
   const showForecastW = () => {
     const cfg = liveCfg().forecast;
     comp.wg.show('forecast', 'forecast', () => (wxData ? { city: wxData.city, days: wxData.days, range: forecastRange(wxData.days), small: !!cfg.small } : { city: cfg.city, days: [], small: !!cfg.small }), cfg.pos || 'br');
@@ -709,7 +723,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
     refreshWeather();
     paintLive();
   };
-  const hideForecastW = () => { comp.wg.hide('forecast'); paintLive(); };
+  const hideForecastW = () => { comp.wg.hide('forecast'); onAir(); paintLive(); };
   // Tela cheia: uma camada 'full' cobre o PGM com a versão grande do widget ativo.
   let fullKey = null;
   let fullTarget = 'pgm';
@@ -738,6 +752,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
     comp.wg.hide('full');
     fullKey = null;
     fullTarget = 'pgm';
+    onAir();
     paintLive();
   }
   function showFull(k, target = 'pgm') {
@@ -756,6 +771,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
         comp.wg.hide('full');
         fullKey = null;
         fullTarget = 'pgm';
+        onAir();
         paintLive();
         toast('Tela cheia encerrada pelo timer', 'ok');
       }, secs * 1000);
@@ -896,7 +912,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
     combo.querySelector('#wg-city-refresh')?.addEventListener('click', () => { apply({ name: liveCfg().weather.city || input.value }); });
     const outside = (e) => { if (!combo.contains(e.target) && !menu.contains(e.target)) close(); };
     document.addEventListener('pointerdown', outside);
-    const onScroll = () => close();
+    const onScroll = (e) => { if (menu && !menu.hidden && menu.contains(e.target)) return; close(); };
     document.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onScroll);
     cityCleanup = () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', onScroll); };
@@ -916,7 +932,7 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
       <summary>
         <span class="wg-live-ico">${icon}</span>
         <strong>${esc(label)}</strong>
-        <span class="wg-wx-state ${on ? 'on' : ''}">${on ? '● No ar' : 'Fora do ar'}</span>
+        ${fullKey === key ? `<span class="wg-wx-state on">● Tela cheia ${fullTarget.toUpperCase()}</span>` : `<span class="wg-wx-state ${on ? 'on' : ''}">${on ? '● No ar' : 'Fora do ar'}</span>`}
       </summary>
       <div class="wg-live-body">
         ${cityField(posKey)}
@@ -956,14 +972,10 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
         liveCfg()[k].small = sel.value === 'small';
         saveStudio();
         if (isOn(k)) {
-          const c0 = liveCfg()[k];
-          const get = k === 'clock' ? (() => {
-            const now = new Date();
-            return { time: now.toLocaleTimeString(LOCALE(), { hour: '2-digit', minute: '2-digit', hour12: !!c0.hour12 }), date: now.toLocaleDateString(LOCALE(), { weekday: 'short', day: '2-digit', month: 'short' }).replace(/\./g, ''), showDate: c0.showDate !== false, small: !!c0.small };
-          }) : k === 'weather' ? (() => ({ ...(wxData || wxPlaceholder()), small: !!c0.small })) : (() => (wxData ? { city: wxData.city, days: wxData.days, range: forecastRange(wxData.days), small: !!c0.small } : { city: c0.city, days: [], small: !!c0.small }));
-          comp.wg.show(k, k, get, c0.pos || 'br');
-        }
-        paintLive();
+          if (k === 'clock') showClockW();
+          else if (k === 'weather') showWeatherW();
+          else if (k === 'forecast') showForecastW();
+        } else paintLive();
       };
     });
     box.querySelectorAll('[data-timer]').forEach((sel) => {
@@ -987,14 +999,10 @@ export function createWidgets({ S, comp, $, $$, esc, h, toast, icons, modal, sav
         liveCfg()[k].pos = sel.value;
         saveStudio();
         if (isOn(k)) {
-          const c0 = liveCfg()[k];
-          const get = k === 'clock' ? (() => {
-            const now = new Date();
-            return { time: now.toLocaleTimeString(LOCALE(), { hour: '2-digit', minute: '2-digit', hour12: !!c0.hour12 }), date: now.toLocaleDateString(LOCALE(), { weekday: 'short', day: '2-digit', month: 'short' }).replace(/\./g, ''), showDate: c0.showDate !== false, small: !!c0.small };
-          }) : k === 'weather' ? (() => ({ ...(wxData || wxPlaceholder()), small: !!c0.small })) : (() => (wxData ? { city: wxData.city, days: wxData.days, range: forecastRange(wxData.days), small: !!c0.small } : { city: c0.city, days: [], small: !!c0.small }));
-          comp.wg.show(k, k, get, sel.value);
-        }
-        paintLive();
+          if (k === 'clock') showClockW();
+          else if (k === 'weather') showWeatherW();
+          else if (k === 'forecast') showForecastW();
+        } else paintLive();
       };
     });
     const pageOpen = $('#wg-page-open');

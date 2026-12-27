@@ -361,6 +361,12 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
       if (recentHashes.size > 200) recentHashes.delete(recentHashes.keys().next().value);
     }
 
+    lastChatAt = Date.now();
+    // Votos de enquete e inscrições de sorteio sempre contam mesmo com Slow Mode / "Só doações"
+    try {
+      onVote?.({ key: `${m.type || 'x'}:${m.name}`, text: m.text });
+    } catch {}
+
     // Redução de volume (Throttling / Slow Mode)
     const isDonation = !!m.donation;
     if (!isDonation) {
@@ -371,11 +377,6 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
         lastThrottleAt = now;
       }
     }
-
-    lastChatAt = Date.now();
-    try {
-      onVote?.({ key: `${m.type || 'x'}:${m.name}`, text: m.text });
-    } catch {}
 
     if (st.hideCommands && /^\s*[!/]/.test(m.text) && !m.donation) return;
     if (st.onlyDonations && !m.donation) return;
@@ -1535,10 +1536,10 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
       }
     };
 
-    // Trava de rolagem manual
+    // Trava de rolagem manual (texto curto estável evita salto de largura na barra)
     $('#soc-lock-scroll', p).onclick = () => {
       isScrollLocked = !isScrollLocked;
-      $('#soc-lock-scroll', p).textContent = isScrollLocked ? '▶ Retomar ao vivo' : '⏸ Pausar rolagem';
+      $('#soc-lock-scroll', p).textContent = isScrollLocked ? '▶ Retomar' : '⏸ Pausar';
       if (!isScrollLocked) {
         isUserBrowsing = false;
         unreadWhilePaused = 0;
@@ -1554,7 +1555,7 @@ export function createSocial({ getComp, toast, h, esc, $, $$, onVote }) {
       isScrollLocked = false;
       isUserBrowsing = false;
       unreadWhilePaused = 0;
-      $('#soc-lock-scroll', p).textContent = '⏸ Pausar rolagem';
+      $('#soc-lock-scroll', p).textContent = '⏸ Pausar';
       updateResumeFloat();
       refreshList();
       const list = $('#soc-list', panel);

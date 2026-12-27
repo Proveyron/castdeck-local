@@ -1224,9 +1224,13 @@ export function createDsk({ S, comp, mixer, $, $$, esc, toast, modal, api, studi
                 try {
                   const cur = cfgs()[tab];
                   const images = [...cur.images];
-                  let firstNew = images.length;
+                  const firstNew = images.length;
+                  let added = 0;
+                  const extMime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
                   for (const f of files) {
-                    if (!/^image\/(png|jpeg|webp|gif)$/i.test(f.type)) {
+                    const ext = String(f.name || '').split('.').pop()?.toLowerCase() || '';
+                    const mime = /^image\/(png|jpeg|webp|gif)$/i.test(f.type) ? f.type : (extMime[ext] || '');
+                    if (!mime) {
                       toast(`${f.name}: use PNG, JPEG, WebP ou GIF`, 'err');
                       continue;
                     }
@@ -1236,15 +1240,20 @@ export function createDsk({ S, comp, mixer, $, $$, esc, toast, modal, api, studi
                     }
                     const r = await fetch(`/api/dsk/assets?name=${encodeURIComponent(f.name)}`, {
                       method: 'POST',
-                      headers: { 'Content-Type': f.type },
+                      headers: { 'Content-Type': mime },
                       body: f,
                     });
                     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
                     const a = await r.json();
                     images.push({ id: a.id, name: a.name || f.name, url: a.url });
+                    added++;
                   }
-                  set({ images, imgIndex: firstNew < images.length ? firstNew : cur.imgIndex }, { resync: true });
-                  toast(`${images.length} imagem(ns) no overlay`, 'ok');
+                  if (added > 0) {
+                    set({ images, imgIndex: firstNew < images.length ? firstNew : cur.imgIndex }, { resync: true });
+                    toast(`${added} imagem(ns) adicionada(s) ao overlay (${images.length} no total)`, 'ok');
+                  } else {
+                    toast('Nenhuma imagem válida foi enviada', 'warn');
+                  }
                 } catch (e) {
                   toast('Falha ao enviar imagem: ' + e.message, 'err');
                 } finally {
@@ -1403,7 +1412,14 @@ export function createDsk({ S, comp, mixer, $, $$, esc, toast, modal, api, studi
                 render();
               };
             $('#dsk-clear', body).onclick = () => {
+              const cur = cfgs()[tab];
+              const hasContent = !!cur?.url || (cur?.images?.length || 0) > 0 || !!cur?.sourceId;
+              if (hasContent && !window.confirm('Limpar toda a configuração e imagens deste DSK?')) return;
               if (st[tab].on) toggle(tab, { on: false, cut: true });
+              for (const img of cur?.images || []) {
+                const name = String(img?.url || '').split('/').pop();
+                if (name) fetch(`/api/dsk/assets/${encodeURIComponent(name)}`, { method: 'DELETE' }).catch(() => {});
+              }
               S.brand.dsk[tab] = defCfg();
               save(tab, { resync: true });
               render();
