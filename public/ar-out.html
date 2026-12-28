@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cast AR · Saída ao vivo</title>
+<style>
+  html,body{margin:0;padding:0;width:100vw;height:100vh;overflow:hidden;background:#000}
+  body.alpha{background:transparent!important}
+  body.chroma{background:#00b140!important}
+  body.chroma-blue{background:#0047bb!important}
+  #wrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+  canvas{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;user-select:none}
+  #stats{position:fixed;top:10px;right:12px;padding:4px 9px;border-radius:7px;background:rgba(0,0,0,.62);color:#7ef9ff;font:700 12px Consolas,monospace;pointer-events:none}
+  #stats[hidden]{display:none!important}
+  #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.72);font:600 16px system-ui,-apple-system,Segoe UI,sans-serif;text-align:center;padding:20px;pointer-events:none}
+  body.alpha #msg{display:none!important}
+  #msg[hidden]{display:none!important}
+</style>
+</head>
+<body>
+  <div id="wrap"><canvas id="out" width="1280" height="720" hidden></canvas></div>
+  <div id="stats" hidden></div>
+  <div id="msg">Aguardando sinal do Cast AR…</div>
+<script>
+(() => {
+  const parts = location.pathname.split('/').filter(Boolean);
+  const studioId = parts[1] || '';
+  const qs = new URLSearchParams(location.search);
+  const key = qs.get('key') || '';
+  const mode = (qs.get('mode') || 'pgm').toLowerCase();
+  const showStats = qs.get('stats') === '1';
+  const isAlpha = mode === 'alpha' || mode === 'chroma' || mode === 'chroma-blue';
+  if (mode === 'alpha') document.body.classList.add('alpha');
+  else if (mode === 'chroma') document.body.classList.add('chroma');
+  else if (mode === 'chroma-blue') document.body.classList.add('chroma-blue');
+
+  const canvas = document.getElementById('out');
+  const ctx = canvas.getContext('2d', { alpha: isAlpha });
+  const msg = document.getElementById('msg');
+  const statsEl = document.getElementById('stats');
+  if (showStats) statsEl.hidden = false;
+
+  document.addEventListener('dblclick', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  });
+
+  if (!studioId || !key) {
+    msg.textContent = 'Link de saída inválido. Copie novamente no Cast AR.';
+    return;
+  }
+
+  let stopped = false, lastSeq = -1;
+  let framesInWin = 0, winStart = performance.now(), fps = 0;
+  const endpoint = `/api/ar-out/${encodeURIComponent(studioId)}/frame?key=${encodeURIComponent(key)}&mode=${encodeURIComponent(mode)}`;
+
+  async function drawBlob(blob) {
+    if (typeof createImageBitmap === 'function') {
+      const bmp = await createImageBitmap(blob);
+      try {
+        if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+          canvas.width = bmp.width;
+          canvas.height = bmp.height;
+        }
+        if (isAlpha) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(bmp, 0, 0);
+      } finally {
+        bmp.close();
+      }
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    try {
+      const im = new Image();
+      im.src = url;
+      await im.decode();
+      if (canvas.width !== im.naturalWidth || canvas.height !== im.naturalHeight) {
+        canvas.width = im.naturalWidth;
+        canvas.height = im.naturalHeight;
+      }
+      if (isAlpha) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(im, 0, 0);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  // Long-poll contínuo: recebe cada novo quadro imediatamente sem setInterval e sem duplicatas.
+  async function loop() {
+    while (!stopped) {
+      try {
+        const afterQs = lastSeq >= 0 ? `&after=${lastSeq}` : '';
+        const r = await fetch(`${endpoint}${afterQs}&_=${Date.now()}`, { cache: 'no-store' });
+        if (r.status === 200) {
+          const seqHdr = Number(r.headers.get('X-AR-Seq'));
+          if (Number.isFinite(seqHdr)) lastSeq = seqHdr;
+          const blob = await r.blob();
+          await drawBlob(blob);
+          canvas.hidden = false;
+          msg.hidden = true;
+          framesInWin++;
+          const now = performance.now();
+          if (now - winStart >= 1000) {
+            fps = Math.round((framesInWin * 1000) / (now - winStart));
+            framesInWin = 0;
+            winStart = now;
+            if (showStats) statsEl.textContent = `${canvas.width}×${canvas.height} · ${fps} FPS · ${Math.round(blob.size / 1024)} KB`;
+          }
+        } else if (r.status === 204) {
+          if (lastSeq < 0) {
+            canvas.hidden = true;
+            msg.hidden = false;
+            msg.textContent = 'Aguardando sinal do Cast AR…';
+          }
+          await new Promise((res) => setTimeout(res, 120));
+        } else if (r.status === 401) {
+          canvas.hidden = true;
+          msg.hidden = false;
+          msg.textContent = 'Chave de saída inválida.';
+          stopped = true;
+          break;
+        } else {
+          await new Promise((res) => setTimeout(res, 300));
+        }
+      } catch {
+        msg.hidden = false;
+        msg.textContent = 'Reconectando ao Cast AR…';
+        await new Promise((res) => setTimeout(res, 400));
+      }
+    }
+  }
+  window.__castArOutStats = () => ({ fps, seq: lastSeq, width: canvas.width, height: canvas.height });
+  loop();
+})();
+</script>
+</body>
+</html>

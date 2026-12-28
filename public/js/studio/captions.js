@@ -194,6 +194,7 @@ export function createCaptions({ S, comp, getMixer, $, esc, toast, icons, api, s
     if (id.startsWith('dsk:')) return false;
     const src = S.sources.get(id.endsWith(':audio') ? id.slice(0, -6) : id);
     if (!src) return false;
+    if (src.isPlaylist) return true;
     if (src.kind === 'camera') return !src.ingest;
     return false;
   }
@@ -223,7 +224,7 @@ export function createCaptions({ S, comp, getMixer, $, esc, toast, icons, api, s
     if (!mixer || !c.engine || c.who === 'off' || !ws || ws.readyState !== 1) return;
     const cands = [];
     for (const s of mixer.sources.values()) {
-      if (!s.cc || s.muted) continue;
+      if (!mixer.ccOf(s.id) || s.muted) continue;
       const { rms } = mixer._db(s.analyser);
       if (rms > -45) cands.push({ s, rms, name: sourceName(s) });
     }
@@ -851,7 +852,11 @@ export function createCaptions({ S, comp, getMixer, $, esc, toast, icons, api, s
           b.onclick = async () => {
             const id = b.dataset.delModel;
             const m = models.find((x) => x.id === id);
-            if (!m || !confirm(`Apagar o modelo “${m.label}”?\n\nEle será baixado de novo quando você ligar a legenda.`)) return;
+            if (!m) return;
+            const ok = window.__castdeckDialog?.confirm
+              ? await window.__castdeckDialog.confirm(`Apagar o modelo “${m.label}”?\n\nEle será baixado de novo quando você ligar a legenda.`, { ok: 'Apagar', danger: true })
+              : confirm(`Apagar o modelo “${m.label}”?\n\nEle será baixado de novo quando você ligar a legenda.`);
+            if (!ok) return;
             b.disabled = true;
             try {
               await api('/caption/models/delete', { method: 'POST', body: { id } });

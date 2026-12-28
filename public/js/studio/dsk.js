@@ -1411,10 +1411,15 @@ export function createDsk({ S, comp, mixer, $, $$, esc, toast, modal, api, studi
                 save(tab);
                 render();
               };
-            $('#dsk-clear', body).onclick = () => {
+            $('#dsk-clear', body).onclick = async () => {
               const cur = cfgs()[tab];
               const hasContent = !!cur?.url || (cur?.images?.length || 0) > 0 || !!cur?.sourceId;
-              if (hasContent && !window.confirm('Limpar toda a configuração e imagens deste DSK?')) return;
+              if (hasContent) {
+                const ok = window.__castdeckDialog?.confirm
+                  ? await window.__castdeckDialog.confirm('Limpar toda a configuração e imagens deste DSK?', { ok: 'Limpar', danger: true })
+                  : window.confirm('Limpar toda a configuração e imagens deste DSK?');
+                if (!ok) return;
+              }
               if (st[tab].on) toggle(tab, { on: false, cut: true });
               for (const img of cur?.images || []) {
                 const name = String(img?.url || '').split('/').pop();

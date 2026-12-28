@@ -351,9 +351,9 @@ export function createBreaks({
       create('Break 1');
       renderPlayoutSection(box);
     });
-    $('#brk-ren', box)?.addEventListener('click', () => {
+    $('#brk-ren', box)?.addEventListener('click', async () => {
       if (!cur) return;
-      const next = window.prompt('Nome do bloco comercial:', cur.name);
+      const next = await (window.__castdeckDialog?.prompt ? window.__castdeckDialog.prompt('Nome do bloco comercial:', cur.name) : Promise.resolve(window.prompt('Nome do bloco comercial:', cur.name)));
       if (next && next.trim()) {
         rename(cur.id, next);
         renderPlayoutSection(box);

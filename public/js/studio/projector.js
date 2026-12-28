@@ -41,6 +41,7 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
   }
 
   function sourceKindLabel(s) {
+    if (s.isPlaylist) return 'Playlist';
     if (s.ingest) return 'RTMP/SRT';
     if (s.kind === 'camera' && s.ownerId && s.ownerId !== 'host') return s.remoteCam ? 'Câmera remota' : 'Convidado';
     if (s.kind === 'media' && String(s.label || '').startsWith('♪ ')) return 'Áudio';
@@ -263,20 +264,71 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
 
   let projSeq = 0;
 
-  function launch(src, scr) {
-    const url = `/projector.html?src=${encodeURIComponent(src)}`;
+  function launch(src, scr, scrIdx = -1) {
+    const q = new URLSearchParams({ src });
+    if (scr) {
+      const sx = Math.round(scr.left ?? scr.availLeft ?? 0);
+      const sy = Math.round(scr.top ?? scr.availTop ?? 0);
+      const sw = Math.round(scr.width ?? scr.availWidth ?? 1280);
+      const sh = Math.round(scr.height ?? scr.availHeight ?? 720);
+      const ax = Math.round(scr.availLeft ?? sx);
+      const ay = Math.round(scr.availTop ?? sy);
+      const aw = Math.round(scr.availWidth ?? sw);
+      const ah = Math.round(scr.availHeight ?? sh);
+      q.set('fs', '1');
+      if (scrIdx >= 0) q.set('si', String(scrIdx));
+      if (scr.label) q.set('sl', String(scr.label));
+      q.set('sx', String(ax));
+      q.set('sy', String(ay));
+      q.set('sw', String(aw));
+      q.set('sh', String(ah));
+      // Mantém referência direta do ScreenDetailed para a janela filha pedir tela cheia NESTE monitor
+      window.__castdeckProjectorTarget = { screen: scr, index: scrIdx, label: scr.label || `Tela ${scrIdx + 1}`, x: ax, y: ay, w: aw, h: ah, fx: sx, fy: sy, fw: sw, fh: sh };
+    } else {
+      window.__castdeckProjectorTarget = null;
+    }
+    const url = `/projector.html?${q.toString()}`;
     // nome único por abertura para permitir múltiplas janelas da mesma fonte quando o usuário pedir
     const safeName = String(src).replace(/[^a-zA-Z0-9_-]/g, '_');
     const name = `castdeck-proj-${safeName}-${++projSeq}-${Date.now().toString(36)}`;
+    const off = ((projSeq - 1) % 5) * 34;
     const feat = scr
-      ? `popup,left=${scr.availLeft ?? scr.left},top=${scr.availTop ?? scr.top},width=${scr.availWidth ?? scr.width},height=${scr.availHeight ?? scr.height},fullscreen`
-      : `popup,width=${src === 'vpgm' ? 540 : 960},height=${src === 'vpgm' ? 960 : 540}`;
+      ? `popup=yes,menubar=no,toolbar=no,location=no,status=no,resizable=yes,left=${Math.round(scr.left ?? scr.availLeft ?? 0)},top=${Math.round(scr.top ?? scr.availTop ?? 0)},width=${Math.round(scr.width ?? scr.availWidth ?? 1280)},height=${Math.round(scr.height ?? scr.availHeight ?? 720)}`
+      : `popup=yes,left=${80 + off},top=${60 + off},width=${src === 'vpgm' ? 540 : 960},height=${src === 'vpgm' ? 960 : 540}`;
     const w = window.open(url, name, feat);
     if (!w) return toast('O navegador bloqueou a janela do projetor. Permita pop-ups para este endereço.', 'err');
-    try {
-      w.focus();
-    } catch {}
-    toast(scr ? `Projetor aberto: ${labelOf(src)}.` : `Projetor aberto (${labelOf(src)}): arraste para a TV/monitor e dê duplo clique para tela cheia.`, 'ok');
+    try { w.focus(); } catch {}
+    if (scr) {
+      const ax = Math.round(scr.availLeft ?? scr.left ?? 0);
+      const ay = Math.round(scr.availTop ?? scr.top ?? 0);
+      const aw = Math.round(scr.availWidth ?? scr.width ?? 1280);
+      const ah = Math.round(scr.availHeight ?? scr.height ?? 720);
+      // Reforça moveTo/resizeTo em múltiplos ticks: o Windows/Chromium às vezes ignora left/top com DPI misto na criação!
+      const place = () => {
+        try {
+          if (w.closed) return;
+          w.moveTo(ax, ay);
+          w.resizeTo(aw, ah);
+        } catch {}
+      };
+      place();
+      setTimeout(place, 120);
+      setTimeout(place, 420);
+      // Tenta entrar em tela cheia diretamente no ScreenDetailed escolhido ainda no gesto do clique
+      const tryFs = () => {
+        try {
+          if (w.closed || !w.document?.documentElement?.requestFullscreen) return;
+          if (w.document.fullscreenElement) return;
+          w.document.documentElement.requestFullscreen({ screen: scr, navigationUI: 'hide' }).catch(() => {});
+        } catch {}
+      };
+      try {
+        w.addEventListener('load', () => { place(); setTimeout(tryFs, 60); }, { once: true });
+      } catch {}
+      setTimeout(tryFs, 180);
+      setTimeout(tryFs, 650);
+    }
+    toast(scr ? `Projetor aberto em ${scr.label || `Tela ${scrIdx + 1}`}: ${labelOf(src)}.` : `Projetor aberto (${labelOf(src)}): arraste para a TV/monitor e dê duplo clique para tela cheia.`, 'ok');
   }
 
   function screenName(s, i, d) {
@@ -289,6 +341,7 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
   async function openDialog(src = 'pgm') {
     let sel = src;
     let details = null;
+    let osScreens = [];
     let perm = 'none';
     let loading = true; // enquanto o navegador pergunta a permissão "Gerenciar janelas"
     const scenesList = getProductionScenes?.()?.list?.() || [];
@@ -300,7 +353,7 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
           })
           .join('')
       : '<span class="hint">Nenhuma cena cadastrada ainda.</span>';
-    const sourcesList = [...S.sources.values()];
+    const sourcesList = [...S.sources.values()].filter((s) => s.kind !== 'scene' && !s.isSceneSource && !String(s.id || '').startsWith('scene:'));
     const srcBtns = sourcesList.length
       ? sourcesList
           .map(
@@ -361,18 +414,37 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
                 </button>`,
               )
               .join('');
+            const fallbackItems = !scr.length && osScreens.length
+              ? osScreens
+                  .map(
+                    (s, i) => `<button class="pj-screen ${s.primary ? 'cur' : ''}" data-os-i="${i}">
+                      <span class="pj-mon" style="aspect-ratio:${s.width}/${s.height}"><b>${i + 1}</b></span>
+                      <span class="pj-meta"><strong>${esc(s.label || `Tela ${i + 1}`)}</strong><small>${esc(`${s.width}×${s.height}${s.primary ? ' · principal' : ''}`)}</small></span>
+                      <span class="pj-go">Tela cheia</span>
+                    </button>`,
+                  )
+                  .join('')
+              : '';
             const warn = loading
               ? '<div class="hint">Procurando telas…</div>'
-              : details && scr.length < 2
-                ? '<p class="hint pj-warn">Só uma tela detectada. Ligue a TV/monitor pelo HDMI e use o modo <b>Estender</b> do Windows (tecla Windows + P), não Duplicar.</p>'
-                : !details
-                  ? `<p class="hint pj-warn">${perm === 'denied' ? 'A permissão “Gerenciar janelas” foi negada: libere no cadeado da barra de endereço para escolher a tela e abrir já em tela cheia.' : 'Este navegador não informa as telas. Abra numa janela, arraste para a TV e dê duplo clique.'}</p>`
-                  : '';
-            box.innerHTML = `${items}<button class="pj-screen win" data-i="win"><span class="pj-mon win"></span><span class="pj-meta"><strong>Em uma janela</strong><small>Para arrastar e redimensionar à vontade</small></span><span class="pj-go">Abrir</span></button>${warn}`;
+              : scr.length < 2 && osScreens.length >= 2
+                ? `<p class="hint pj-warn">O Windows detectou <b>${osScreens.length} telas</b>, mas o navegador só enxerga ${scr.length}. Clique no cadeado da barra de endereço e permita <b>“Gerenciar janelas”</b> para abrir direto no monitor escolhido.</p>`
+                : details && scr.length < 2
+                  ? '<p class="hint pj-warn">Só uma tela detectada. Ligue a TV/monitor pelo HDMI e use o modo <b>Estender</b> do Windows (tecla Windows + P), não Duplicar.</p>'
+                  : !details && osScreens.length < 2
+                    ? `<p class="hint pj-warn">${perm === 'denied' ? 'A permissão “Gerenciar janelas” foi negada: libere no cadeado da barra de endereço para escolher a tela e abrir já em tela cheia.' : 'Este navegador não informa as telas. Abra numa janela, arraste para a TV e dê duplo clique.'}</p>`
+                    : '';
+            box.innerHTML = `${items || fallbackItems}<button class="pj-screen win" data-i="win"><span class="pj-mon win"></span><span class="pj-meta"><strong>Em uma janela</strong><small>Para arrastar e redimensionar à vontade</small></span><span class="pj-go">Abrir</span></button>${warn}`;
             box.querySelectorAll('.pj-screen').forEach((b) => {
               b.onclick = () => {
                 if (sel === 'pvw' && !S.switcher) return toast('Ligue a mesa de corte para projetar a prévia.');
-                launch(sel, b.dataset.i === 'win' ? null : scr[Number(b.dataset.i)]);
+                if (b.dataset.osI !== undefined) {
+                  const os = osScreens[Number(b.dataset.osI)];
+                  launch(sel, { left: os.x, top: os.y, width: os.width, height: os.height, availLeft: os.availX, availTop: os.availY, availWidth: os.availWidth, availHeight: os.availHeight, label: os.label }, Number(b.dataset.osI));
+                } else {
+                  const idx = b.dataset.i === 'win' ? -1 : Number(b.dataset.i);
+                  launch(sel, idx >= 0 ? scr[idx] : null, idx);
+                }
                 close();
               };
             });
@@ -397,6 +469,13 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
                 perm = (await navigator.permissions.query({ name: 'window-management' })).state;
               } catch {}
             }
+            try {
+              const sr = await fetch('/api/system/screens', { cache: 'no-store' });
+              if (sr.ok) {
+                const j = await sr.json();
+                if (Array.isArray(j?.screens)) osScreens = j.screens;
+              }
+            } catch {}
             loading = false;
             if (!el.isConnected) return;
             renderScreens();

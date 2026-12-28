@@ -315,6 +315,137 @@ async function main() {
   app.get('/player/:key', (req, res) => res.sendFile(path.join(PUBLIC, 'player.html')));
   app.get('/remote/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'remote.html')));
   app.get('/pad-remote/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'pad-remote.html')));
+  app.get('/ar-remote/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'ar-remote.html')));
+  app.get('/ar-out/:id', (req, res) => res.sendFile(path.join(PUBLIC, 'ar-out.html')));
+
+  // ---------- Cast AR Controle Remoto & Saída via Link (LAN/túnel, autenticado por chave do estúdio) ----------
+  const arRemoteStore = new Map(); // studioId -> { state, frame, ts, viewerTs, outPgmBuf, outPgmMime, outPgmSeq, outPgmWaiters, outAlphaBuf, outAlphaMime, outAlphaSeq, outAlphaWaiters, outViewerTs, outAlphaViewerTs, cmds: [] }
+  function arRemoteAuth(req, res) {
+    const id = String(req.params.id || '').trim();
+    const s = store.getStudio(id);
+    if (!s) { res.status(404).json({ error: 'Estúdio não encontrado.' }); return null; }
+    const expected = String(store.studioOutKey(s.id) || '');
+    const provided = String(req.query.key || req.headers['x-ar-key'] || '');
+    if (!expected || provided !== expected) { res.status(401).json({ error: 'Chave inválida.' }); return null; }
+    if (!arRemoteStore.has(s.id)) {
+      arRemoteStore.set(s.id, {
+        state: null, frame: '', ts: 0, viewerTs: 0,
+        outPgmBuf: null, outPgmMime: 'image/jpeg', outPgmSeq: 0, outPgmWaiters: new Set(),
+        outAlphaBuf: null, outAlphaMime: 'image/webp', outAlphaSeq: 0, outAlphaWaiters: new Set(),
+        outViewerTs: 0, outAlphaViewerTs: 0, cmds: [],
+      });
+    }
+    return arRemoteStore.get(s.id);
+  }
+  function notifyArOut(rec, wantAlpha) {
+    const waiters = wantAlpha ? rec.outAlphaWaiters : rec.outPgmWaiters;
+    if (!waiters || !waiters.size) return;
+    const list = [...waiters];
+    waiters.clear();
+    for (const wake of list) { try { wake(); } catch {} }
+  }
+  function parseDataImg(dataUrl, maxBytes = 1500000) {
+    if (typeof dataUrl !== 'string') return null;
+    const m = dataUrl.match(/^data:(image\/(?:jpeg|webp|png));base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return null;
+    const buf = Buffer.from(m[2], 'base64');
+    if (!buf.length || buf.length > maxBytes) return null;
+    return { mime: m[1], buf };
+  }
+  app.post('/api/ar-remote/:id/push', express.json({ limit: '4mb' }), (req, res) => {
+    const rec = arRemoteAuth(req, res); if (!rec) return;
+    const b = req.body || {};
+    if (b.state && typeof b.state === 'object') rec.state = b.state;
+    if (typeof b.frame === 'string' && b.frame.startsWith('data:image/jpeg;base64,') && b.frame.length < 700000) rec.frame = b.frame;
+    if (b.outPgm) { const img = parseDataImg(b.outPgm, 1800000); if (img) { rec.outPgmBuf = img.buf; rec.outPgmMime = img.mime; rec.outPgmSeq = (rec.outPgmSeq || 0) + 1; notifyArOut(rec, false); } }
+    if (b.outAlpha) { const img = parseDataImg(b.outAlpha, 2200000); if (img) { rec.outAlphaBuf = img.buf; rec.outAlphaMime = img.mime; rec.outAlphaSeq = (rec.outAlphaSeq || 0) + 1; notifyArOut(rec, true); } }
+    rec.ts = Date.now();
+    const cmds = rec.cmds.splice(0, rec.cmds.length);
+    const now = Date.now();
+    const hasViewer = (now - rec.viewerTs) < 6000;
+    const hasOutViewer = (now - rec.outViewerTs) < 6000;
+    const hasAlphaViewer = (now - rec.outAlphaViewerTs) < 6000;
+    res.set('Cache-Control', 'no-store').json({ ok: true, hasViewer, hasOutViewer, hasAlphaViewer, cmds });
+  });
+  // Push binário de alta taxa (sem base64/JSON) para /ar-out/ em 30–60 FPS estáveis.
+  app.post('/api/ar-out/:id/push', express.raw({ type: ['image/jpeg', 'image/webp', 'image/png', 'application/octet-stream'], limit: '6mb' }), (req, res) => {
+    const rec = arRemoteAuth(req, res); if (!rec) return;
+    const buf = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!buf || !buf.length) return res.status(400).json({ error: 'Quadro vazio.' });
+    const mode = String(req.query.mode || 'pgm').toLowerCase();
+    const wantAlpha = mode === 'alpha';
+    const rawMime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    const mime = /^image\/(jpeg|webp|png)$/.test(rawMime) ? rawMime : (wantAlpha ? 'image/webp' : 'image/jpeg');
+    if (wantAlpha) {
+      rec.outAlphaBuf = buf;
+      rec.outAlphaMime = mime;
+      rec.outAlphaSeq = (rec.outAlphaSeq || 0) + 1;
+    } else {
+      rec.outPgmBuf = buf;
+      rec.outPgmMime = mime;
+      rec.outPgmSeq = (rec.outPgmSeq || 0) + 1;
+    }
+    rec.ts = Date.now();
+    notifyArOut(rec, wantAlpha);
+    const hasViewer = wantAlpha ? (rec.ts - rec.outAlphaViewerTs) < 6000 : (rec.ts - rec.outViewerTs) < 6000;
+    res.set('Cache-Control', 'no-store').json({ ok: true, hasViewer, seq: wantAlpha ? rec.outAlphaSeq : rec.outPgmSeq });
+  });
+  app.get('/api/ar-out/:id/frame', (req, res) => {
+    const rec = arRemoteAuth(req, res); if (!rec) return;
+    const mode = String(req.query.mode || 'pgm').toLowerCase();
+    const wantAlpha = mode === 'alpha' || mode === 'chroma' || mode === 'chroma-blue';
+    const markViewer = () => {
+      if (wantAlpha) rec.outAlphaViewerTs = Date.now();
+      else rec.outViewerTs = Date.now();
+    };
+    markViewer();
+    const sendCurrent = () => {
+      const online = (Date.now() - rec.ts) < 5000;
+      const buf = wantAlpha ? rec.outAlphaBuf : rec.outPgmBuf;
+      const mime = wantAlpha ? rec.outAlphaMime : rec.outPgmMime;
+      const seq = wantAlpha ? (rec.outAlphaSeq || 0) : (rec.outPgmSeq || 0);
+      if (!online || !buf) return res.status(204).set('Cache-Control', 'no-store').end();
+      return res.set({ 'Cache-Control': 'no-store', 'Content-Type': mime, 'X-AR-Online': '1', 'X-AR-Seq': String(seq) }).end(buf);
+    };
+    const afterParam = req.query.after;
+    if (afterParam === undefined || afterParam === '') return sendCurrent();
+    const after = Number(afterParam);
+    const curSeq = wantAlpha ? (rec.outAlphaSeq || 0) : (rec.outPgmSeq || 0);
+    if (Number.isFinite(after) && curSeq !== after) return sendCurrent();
+    const waiters = wantAlpha ? rec.outAlphaWaiters : rec.outPgmWaiters;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      waiters.delete(finish);
+      markViewer();
+      if (!res.headersSent) sendCurrent();
+    };
+    const t = setTimeout(finish, 1800);
+    waiters.add(finish);
+    req.on('close', () => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      waiters.delete(finish);
+    });
+  });
+  app.get('/api/ar-remote/:id/state', (req, res) => {
+    const rec = arRemoteAuth(req, res); if (!rec) return;
+    rec.viewerTs = Date.now();
+    const online = (Date.now() - rec.ts) < 5000;
+    res.set('Cache-Control', 'no-store').json({ online, ts: rec.ts, state: rec.state, frame: rec.frame || '' });
+  });
+  app.post('/api/ar-remote/:id/cmd', express.json({ limit: '64kb' }), (req, res) => {
+    const rec = arRemoteAuth(req, res); if (!rec) return;
+    const cmd = String(req.body?.cmd || '').slice(0, 48);
+    if (!cmd) return res.status(400).json({ error: 'Comando vazio.' });
+    const args = req.body?.args && typeof req.body.args === 'object' ? req.body.args : {};
+    if (rec.cmds.length >= 40) rec.cmds.shift();
+    rec.cmds.push({ cmd, args, ts: Date.now() });
+    res.set('Cache-Control', 'no-store').json({ ok: true });
+  });
   // as p\u00e1ginas do host tamb\u00e9m seriam servidas pelo static (/studio.html, /index.html): bloqueia para quem n\u00e3o \u00e9 local
   app.use((req, res, next) => (/^\/(index|studio|replay|pad)(\.html)?\/?$/i.test(req.path) ? localOnly(req, res, next) : next()));
   app.use(express.static(PUBLIC, { index: false, extensions: ['html'] }));
@@ -657,6 +788,31 @@ async function main() {
     }
     if (!s) s = (store.listStudios() || [])[0] || null;
     if (!s) return res.status(404).json({ error: 'Crie um estúdio primeiro para conectar o controle por QR Code.' });
+    const key = store.studioOutKey(s.id);
+    const hostOnline = !!stats.find((r) => r.id === s.id && r.hostOnline);
+    res.set('Cache-Control', 'no-store').json({
+      studioId: s.id,
+      studioName: s.name || s.id,
+      key,
+      hostOnline,
+      httpPort: HTTP_PORT,
+      httpsPort: HTTPS_PORT,
+      lan: lanIps(),
+      tunnel: { url: tunnel.url || null, running: !!tunnel.proc, provider: store.getSettings().tunnelProvider || 'cloudflare' },
+    });
+  });
+
+  // Link + chave para o controle remoto do Cast AR no celular (QR Code na janela do Cast AR)
+  api.get('/ar-remote-link/:id', (req, res) => {
+    const reqId = String(req.params.id || '').trim();
+    const stats = hub.roomStats();
+    let s = reqId && reqId !== 'local' ? store.getStudio(reqId) : null;
+    if (!s) {
+      const online = stats.find((r) => r.hostOnline);
+      if (online) s = store.getStudio(online.id);
+    }
+    if (!s) s = (store.listStudios() || [])[0] || null;
+    if (!s) return res.status(404).json({ error: 'Crie um estúdio primeiro para conectar o controle AR.' });
     const key = store.studioOutKey(s.id);
     const hostOnline = !!stats.find((r) => r.id === s.id && r.hostOnline);
     res.set('Cache-Control', 'no-store').json({
@@ -1860,6 +2016,32 @@ async function main() {
       recordingsDir: recDir(),
       recordingsDefault: DEFAULT_RECORDINGS,
     });
+  });
+
+  // Lista monitores reais do SO (Windows) para diagnóstico do Projetor multi-tela.
+  let screensCache = { at: 0, screens: [] };
+  api.get('/system/screens', localOnly, async (req, res) => {
+    if (process.platform !== 'win32') return res.json({ screens: [], platform: process.platform });
+    if (Date.now() - screensCache.at < 2000 && screensCache.screens.length) {
+      return res.json({ screens: screensCache.screens, platform: 'win32' });
+    }
+    try {
+      const { execFile } = await import('node:child_process');
+      const ps = "Add-Type -AssemblyName System.Windows.Forms; $i=0; [System.Windows.Forms.Screen]::AllScreens | ForEach-Object { [PSCustomObject]@{ index=$i++; label=($_.DeviceName -replace '\\\\\\\\\\.\\\\',''); primary=$_.Primary; x=$_.Bounds.X; y=$_.Bounds.Y; width=$_.Bounds.Width; height=$_.Bounds.Height; availX=$_.WorkingArea.X; availY=$_.WorkingArea.Y; availWidth=$_.WorkingArea.Width; availHeight=$_.WorkingArea.Height } } | ConvertTo-Json -Compress";
+      const out = await new Promise((resolve) => {
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 4000, windowsHide: true }, (err, stdout) => {
+          if (err || !stdout) return resolve('');
+          resolve(String(stdout).trim());
+        });
+      });
+      if (!out) return res.json({ screens: [], platform: 'win32' });
+      const parsed = JSON.parse(out);
+      const screens = Array.isArray(parsed) ? parsed : [parsed];
+      screensCache = { at: Date.now(), screens };
+      res.json({ screens, platform: 'win32' });
+    } catch {
+      res.json({ screens: [], platform: 'win32' });
+    }
   });
 
   // ---------- download de vídeo do YouTube (yt-dlp + FFmpeg) ----------

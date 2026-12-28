@@ -629,7 +629,10 @@ export function lobby({ mount, title, subtitle, askName = true, defaultName = ''
       box.addEventListener('click', async (ev) => {
         const b = ev.target.closest('[data-del]'); if (!b) return;
         const id = b.dataset.del; const row = b.closest('.lb-model'); const name = row?.querySelector('span')?.textContent || id;
-        if (!confirm(`Apagar o modelo "${name}"? Ele será baixado de novo quando você ligar a legenda.`)) return;
+        const ok = window.__castdeckDialog?.confirm
+          ? await window.__castdeckDialog.confirm(`Apagar o modelo "${name}"? Ele será baixado de novo quando você ligar a legenda.`, { ok: 'Apagar', danger: true })
+          : confirm(`Apagar o modelo "${name}"? Ele será baixado de novo quando você ligar a legenda.`);
+        if (!ok) return;
         b.disabled = true;
         try {
           const r = await fetch('/api/caption/models/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });

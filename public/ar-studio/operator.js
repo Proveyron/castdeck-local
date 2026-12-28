@@ -499,11 +499,15 @@ function rosterEditor(whichSide){
  <div class="tabs" id="rosterSides">${(rank?[0]:[0,1]).map(k=>`<button data-k="${k}">${html(fight?k?'Canto azul':'Canto vermelho':draft[k].name)}</button>`).join('')}</div>
  <div class="assets"><button id="addPerson">+ Atleta</button><button id="csvSample">Modelo CSV</button>
  <label class="btn">Importar CSV<input hidden id="csvIn" type="file" accept=".csv,.tsv,text/csv"></label>
- <label class="btn">Fotos em lote<input hidden id="photoBatch" type="file" accept="image/png,image/webp,image/jpeg" multiple></label></div>
+ <label class="btn">Fotos em lote<input hidden id="photoBatch" type="file" accept="image/png,image/webp,image/jpeg" multiple></label>
+ <button id="clearAllRosters" type="button" title="Remove todos os atletas e fotos de exemplo desta modalidade">Limpar elencos padrão</button></div>
  <p class="small" id="importNote">O CSV substitui esta lista ao aplicar. Use fotos como 10.png ou Davi Costa.jpg. Arraste para ordenar.</p>
  <div class="rosterLayout"><div id="people"></div><div id="person"></div></div></div>
  <div class="formbottom"><button id="rosterCancel">Cancelar</button><button class="primary" id="applyRoster">Aplicar elenco</button></div>`);
  $('modal').classList.add('rosterDialog');$('modal').addEventListener('close',()=>$('modal').classList.remove('rosterDialog'),{once:true});
+ if($('clearAllRosters'))$('clearAllRosters').onclick=()=>{
+  if(clearAllRosters()) {$('modal').close();}
+ };
  function switchRow(j){index=j;showList();detail()}
  function move(a,b){
   if(a===b||b<0||b>=roster().length)return;
@@ -581,6 +585,49 @@ function rosterEditor(whichSide){
  };
  switchRow(index)
 }
+function clearAllRosters({confirmDialog=true}={}){
+ if(confirmDialog&&!confirm('Limpar todos os elencos padrão e fotos de exemplo desta modalidade?'))return false;
+ const d=def();
+ for(const s of project.sides){
+  const empty=newPlayer(d,0,0);
+  empty.n='01';empty.name='';empty.role='';empty.pic=-1;empty.image='';empty.stats=['','',''];
+  s.list=[empty];s.active=0;s.score=0;s.sets=0;s.games=0;
+ }
+ syncCurrentCard();renderOperation();invalidate(true);
+ toast('Elencos padrão limpos. Pronto para cadastrar seus times.');
+ return true;
+}
+window.__castArClearRosters=clearAllRosters;
+window.__castArFillMatch=function(patch={}){
+ if(!patch||typeof patch!=='object')return false;
+ if(typeof patch.event==='string')project.event=patch.event.slice(0,120);
+ if(typeof patch.subtitle==='string')project.subtitle=patch.subtitle.slice(0,120);
+ if(typeof patch.sponsor==='string')project.sponsor=patch.sponsor.slice(0,120);
+ if(typeof patch.result==='string')project.result=patch.result.slice(0,120);
+ if(Number.isInteger(patch.clock)&&patch.clock>=0)project.clock=patch.clock;
+ if(Number.isInteger(patch.period)&&patch.period>=1)project.period=patch.period;
+ if(Number.isInteger(patch.periods)&&patch.periods>=1)project.periods=patch.periods;
+ if(typeof patch.pitchGoals==='boolean')project.pitchGoals=patch.pitchGoals;
+ if(['both','home','away'].includes(patch.pitchMode))project.pitchMode=patch.pitchMode;
+ if(Array.isArray(patch.sides)&&patch.sides.length===2){
+  for(const k of [0,1]){
+   const src=patch.sides[k],dst=project.sides[k];if(!src||!dst)continue;
+   if(typeof src.name==='string')dst.name=src.name.slice(0,120);
+   if(typeof src.short==='string')dst.short=src.short.slice(0,20);
+   if(typeof src.color==='string'&&/^#[a-f0-9]{6}$/i.test(src.color))dst.color=src.color;
+   if(Number.isInteger(src.score)&&src.score>=0)dst.score=src.score;
+   if(Array.isArray(src.list)&&src.list.length){
+    dst.list=src.list.slice(0,60).map((pl,i)=>({
+     ...newPlayer(def(),k,i),...pl,pic:Number.isInteger(pl.pic)?pl.pic:-1,image:typeof pl.image==='string'?pl.image:'',
+     stats:Array.isArray(pl.stats)&&pl.stats.length===3?pl.stats.map(String):['','','']
+    }));
+    dst.active=0;
+   }
+  }
+ }
+ syncCurrentCard();renderOperation();invalidate(true);
+ return true;
+};
 function projectManager(){
  const setInfo=(msg,isErr=false)=>{const el=$('projectInfo');if(!el)return;el.textContent=msg;el.classList.toggle('is-error',isErr)};
  dialog('Projeto · '+def().label,`<p>O estúdio salva cada modalidade neste navegador. Exporte um arquivo para guardar ${(cardTermFor(def()).plural==='Jogos'?'todos os':'todas as')} ${html(cardTermFor(def()).plural.toLowerCase())}, fotos, logos, placar e ajustes por template.</p>
@@ -589,6 +636,9 @@ function projectManager(){
   <button id="backup">Exportar modalidade atual (JSON)</button>
   <button id="backupAll">Exportar backup completo</button>
   <label class="btn">Importar projeto ou backup<input id="import" hidden type="file" accept=".json,application/json"></label>
+  <label class="btn">Importar template JSON (IA)<input id="importTpl" hidden type="file" accept=".json,application/json"></label>
+  <a class="btn" href="./TEMPLATE-SCHEMA.json" download="CastAR-TEMPLATE-SCHEMA.json">Schema JSON (IA)</a>
+  <button id="clearRostersProj" type="button">Limpar elencos padrão</button>
   <button id="resetSport">Restaurar exemplo</button>
   <button id="toggleDemoBtn" class="quiet">${source==='demo'?'Voltar para sinal ao vivo':'Modo demonstração (teste)'}</button>
  </div>
@@ -652,6 +702,18 @@ function projectManager(){
    if(!confirm('Substituir a configuração atual por:\n'+desc+'?'))return;
    stopClock();persist();await activate(incoming);persist();$('modal').close();
    toast('Projeto importado: '+catalog[incoming.sport].label);
+  }catch(err){setInfo(err.message,true)}
+ };
+ $('clearRostersProj').onclick=()=>{if(clearAllRosters())$('modal').close()};
+ $('importTpl').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;e.target.value='';
+  try{
+   const raw=JSON.parse(await f.text());
+   const list=raw?.schema==='castar-templates-1'&&Array.isArray(raw.templates)?raw.templates:raw?.id&&raw?.layers?[raw]:null;
+   if(!list?.length)throw Error('JSON de template inválido. Use TEMPLATE-SCHEMA.json.');
+   for(const tpl of list)window.__castArStudio?.upsertCustomTemplate?.(tpl);
+   setInfo(list.length+' template(s) JSON importado(s).');
+   toast(list.length+' template(s) JSON adicionado(s)!');
   }catch(err){setInfo(err.message,true)}
  };
  $('resetSport').onclick=async()=>{if(confirm('Restaurar somente '+def().label+'? Os dados atuais desta modalidade serão substituídos.')){await activate(preset(project.sport));persist();$('modal').close()}}

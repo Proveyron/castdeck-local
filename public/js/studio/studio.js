@@ -61,6 +61,7 @@ import { createMeters } from './meters.js';
 import { createBreaks } from './breaks.js';
 import { createScenes } from './scenes.js';
 import { createProductionScenes } from './production-scenes.js';
+import { createScenePlaylists } from './scene-playlist.js';
 import { createMonitorTransformOverlay } from './monitor-transform.js';
 import { createMidiController } from './midi.js';
 import { createDsk } from './dsk.js';
@@ -115,7 +116,8 @@ const S = {
   bsOrder: (() => { try { return JSON.parse(localStorage.getItem('cd.bs.order') || '[]'); } catch { return []; } })(),
   bsGroup: (() => { try { return localStorage.getItem('cd.bs.group') === 'type' ? 'type' : 'free'; } catch { return 'free'; } })(),
   bsGroupsCollapsed: (() => { try { return JSON.parse(localStorage.getItem('cd.bs.collapsed') || '[]'); } catch { return []; } })(),
-  bsGroupOrder: (() => { try { const v = JSON.parse(localStorage.getItem('cd.bs.groupOrder') || '[]'); return Array.isArray(v) && v.length ? v : ['camera', 'guest', 'ingest', 'screen', 'media', 'browser', 'image', 'other']; } catch { return ['camera', 'guest', 'ingest', 'screen', 'media', 'browser', 'image', 'other']; } })(),
+  bsBlocks: (() => { try { return localStorage.getItem('cd.bs.blocks') === '1'; } catch { return false; } })(),
+  bsGroupOrder: (() => { try { const v = JSON.parse(localStorage.getItem('cd.bs.groupOrder') || '[]'); const d = ['scene', 'camera', 'guest', 'ingest', 'screen', 'playlist', 'media', 'browser', 'ar', 'image', 'other']; return Array.isArray(v) && v.length ? [...new Set([...v, ...d])] : d; } catch { return ['scene', 'camera', 'guest', 'ingest', 'screen', 'playlist', 'media', 'browser', 'ar', 'image', 'other']; } })(),
   banners: [],
   gcTemplates: [],
   activeBanner: null,
@@ -227,13 +229,19 @@ let pvwTransform = null;
 let pgmTransform = null;
 const syncTransforms = () => { pvwTransform?.sync(); pgmTransform?.sync(); };
 
+function palcoSceneId() {
+  const palco = (S.brand?.scenes || []).find((sc) => sc && sc.isStage);
+  return palco?.id || 'sc-palco';
+}
 function syncSceneTile() {
   if (!sceneTileView) return;
-  const pgmSc = productionScenes?.getProgramPayload?.();
-  if (pgmSc && pgmSc.freeScene) {
-    sceneTileView.set({ take: null, stage: pgmSc.stage, layout: 'free', solo: null, freeScene: true, sceneSlots: pgmSc.sceneSlots, sceneIds: pgmSc.sceneIds, sceneKeys: pgmSc.sceneKeys, sceneBg: pgmSc.sceneBg });
+  const pid = palcoSceneId();
+  const palcoSc = comp?.getNestedScene?.(pid) || null;
+  const liveBg = S.brand?.background?.type ? { ...S.brand.background } : null;
+  if (palcoSc) {
+    sceneTileView.set({ take: null, stage: palcoSc.stage || S.stage, layout: palcoSc.layout || S.layout, solo: palcoSc.solo ?? null, freeScene: !!palcoSc.freeScene, sceneSlots: palcoSc.sceneSlots || [], sceneIds: palcoSc.sceneIds || [], sceneKeys: palcoSc.sceneKeys || [], sceneBg: liveBg });
   } else {
-    sceneTileView.set({ take: null, stage: S.stage, layout: S.layout, freeScene: false, sceneSlots: [], sceneIds: [], sceneKeys: [], sceneBg: pgmSc?.sceneBg ?? null });
+    sceneTileView.set({ take: null, stage: S.stage, layout: S.layout, freeScene: false, sceneSlots: [], sceneIds: [], sceneKeys: [], sceneBg: liveBg });
   }
 }
 
@@ -377,7 +385,7 @@ async function boot() {
   S.brand = { ...DEFAULT_BRAND, ...(S.studio.brand || {}) };
   // Limpa fundos inválidos de versões anteriores (o bug antigo salvava "data:,").
   {
-    const validBg = (v) => typeof v === 'string' && v.length > 32 && v !== 'data:,';
+    const validBg = (v) => typeof v === 'string' && v !== 'data:,' && (v.startsWith('/') || /^https?:\/\//i.test(v) || v.length > 32);
     let changed = false;
     if (Array.isArray(S.brand.customBackgrounds)) {
       const clean = S.brand.customBackgrounds.filter(validBg);
@@ -399,6 +407,16 @@ async function boot() {
   S.brand.overlayLayers.aboveDsk = !!S.brand.overlayLayers.aboveDsk;
   // Ligado por padrão para preservar o comportamento anterior; pode ser desligado no topo.
   S.brand.autoPlayMedia = S.brand.autoPlayMedia !== false;
+  // Restaura preferências e marcas IN/OUT do Playout salvas no estúdio.
+  if (S.brand.mediaPlaylist && typeof S.brand.mediaPlaylist === 'object') {
+    const mp = S.brand.mediaPlaylist;
+    S.playlist.loop = !!mp.loop;
+    S.playlist.follow = mp.follow !== false;
+    S.playlist.endAction = ['pause', 'scene', 'next', 'loop'].includes(mp.endAction) ? mp.endAction : 'pause';
+    if (Array.isArray(mp.itemLoops)) S.playlist.itemLoops = [...mp.itemLoops];
+    if (mp.marks && typeof mp.marks === 'object') S.playlist.marks = { ...mp.marks };
+    if (Array.isArray(mp.order)) S.playlist.order = [...mp.order];
+  }
   S.banners = S.studio.banners || [];
   S.gcTemplates = S.studio.gcTemplates || [];
   S.gcPacks = S.studio.gcPacks || [];
@@ -1241,6 +1259,8 @@ async function buildStudio() {
     hasPreviewDirty: (sceneId) => productionScenes?.hasPreviewDirty?.(sceneId),
     onTakeScene: (kind, ms, opts) => productionScenes?.takePreviewScene?.(kind, ms, opts),
     onRevertScene: (snap) => productionScenes?.revertScene?.(snap),
+    onPreviewSceneId: (scId) => productionScenes?.previewById?.(scId),
+    onCutSceneId: (scId) => productionScenes?.activateById?.(scId, { cut: true }),
     openFx: (id) => openFx(id),
     fxActive: (id) => !!vfx?.active(id),
     toggleCohost: (ownerId) => toggleCohost(ownerId),
@@ -1268,7 +1288,7 @@ async function buildStudio() {
     isRebound: (id) => isShortcutRebound(id),
   });
   switcher.mount();
-  try { castAr?.ensurePrimarySource?.(); } catch { }
+  // Cast AR só entra em Fontes quando o usuário abrir/ativar a janela do Cast AR.
   applySideForMode(!!S.switcher);
   $('#sw-dtv')?.addEventListener('click', () => {
     const n = autoFrame?.disableDirectors?.() || 0;
@@ -1862,9 +1882,7 @@ async function buildStudio() {
         aliases: (b.title || '') + ' ' + (b.subtitle || '') + ' gc grafismo banner',
       });
     }
-    if (S.activeBanner) {
-      add('gc.hideall', 'gcs', 'Esconder GC', 'tira o GC do ar', () => toggleBanner(S.activeBanner), { aliases: 'gc grafismo esconder limpar' });
-    }
+    add('gc.hideall', 'gcs', 'Esconder GC', 'tira o GC do ar', () => { if (S.activeBanner) toggleBanner(S.activeBanner); }, { active: !!S.activeBanner, aliases: 'gc grafismo esconder limpar' });
 
     const queue = (S.playlist.order || []).map((id) => S.sources.get(id)).filter((s) => s && s.kind === 'media');
     for (const s of queue) {
@@ -1908,6 +1926,21 @@ async function buildStudio() {
     add('live.mic', 'acoes', S.local.micOn ? 'Microfone ligado' : 'Microfone mudo', 'alternar microfone do host', () => $('#c-mic')?.click(), { active: !!S.local.micOn, aliases: 'mic microfone mudo mute audio' });
     add('live.record', 'acoes', S.recording ? 'Parar gravação' : 'Gravar programa', 'gravação local em MP4', () => { if (S.recording) stopRecord(); else openRecordModal(); }, { active: !!S.recording, aliases: 'gravar gravacao record mp4' });
     // ---- Cenas de produção (OBS): prévia, corte, dissolve, ordem, desfazer, fundo e layout ----
+    add('pscene.prev', 'cenas', 'Cena anterior (Prévia)', 'seleciona a cena anterior na Prévia', () => productionScenes?.stepSceneBy?.(-1, { cut: false }), { aliases: 'cena anterior previa pvw voltar prev' });
+    add('pscene.next', 'cenas', 'Próxima cena (Prévia)', 'seleciona a próxima cena na Prévia', () => productionScenes?.stepSceneBy?.(1, { cut: false }), { aliases: 'cena proxima previa pvw avancar next' });
+    add('pscene.cut.prev', 'cenas', 'Cortar cena anterior', 'coloca a cena anterior direto no ar (PGM)', () => productionScenes?.stepSceneBy?.(-1, { cut: true }), { aliases: 'cena cortar anterior pgm prev' });
+    add('pscene.cut.next', 'cenas', 'Cortar próxima cena', 'coloca a próxima cena direto no ar (PGM)', () => productionScenes?.stepSceneBy?.(1, { cut: true }), { aliases: 'cena cortar proxima pgm next' });
+    add('pscene.undo', 'cenas', 'Desfazer edição da cena', 'reverte o último ajuste da cena selecionada', () => { const sc = productionScenes?.selectedScene?.(); if (sc) productionScenes?.undoScene?.(sc); }, { aliases: 'cena desfazer undo reverter' });
+    add('pscene.duplicate', 'cenas', 'Duplicar cena atual', 'cria uma cópia da cena selecionada', () => { const sc = productionScenes?.selectedScene?.(); if (sc) productionScenes?.duplicate?.(sc); }, { aliases: 'cena duplicar copiar clone' });
+    const prodPls = window.__castdeck?.scenePlaylists?.listPlaylists?.() || [];
+    for (const pl of prodPls) {
+      const spl = window.__castdeck?.scenePlaylists;
+      add('playlist.toggle.' + pl.id, 'playout', pl.label + ' · Tocar/Pausar', 'inicia ou pausa a playlist', () => spl?.togglePlay?.(pl.id), { active: !pl.el?.paused, aliases: 'playlist tocar pausar play pause ' + pl.label });
+      add('playlist.prev.' + pl.id, 'playout', pl.label + ' · Vídeo anterior', 'volta ao vídeo anterior da playlist', () => spl?.step?.(pl.id, -1), { aliases: 'playlist anterior prev voltar ' + pl.label });
+      add('playlist.next.' + pl.id, 'playout', pl.label + ' · Próximo vídeo', 'avança para o próximo vídeo da playlist', () => spl?.step?.(pl.id, 1), { aliases: 'playlist proximo next avancar ' + pl.label });
+      add('playlist.restart.' + pl.id, 'playout', pl.label + ' · Reiniciar', 'volta ao primeiro vídeo da playlist', () => spl?.restart?.(pl.id), { aliases: 'playlist reiniciar restart inicio ' + pl.label });
+      add('playlist.open.' + pl.id, 'playout', pl.label + ' · Abrir painel', 'abre o painel flutuante da playlist', () => spl?.openManager?.(pl.id), { aliases: 'playlist abrir painel lista ' + pl.label });
+    }
     const prodScenes = productionScenes?.list?.() || [];
     prodScenes.forEach((sc, i) => {
       const n = i + 1;
@@ -1973,16 +2006,9 @@ async function buildStudio() {
       add('ar.src.comp', 'fontes', 'Cast AR · Fonte Composta', 'adicionar saída AR composta às fontes', () => castAr.addOutputSource?.('composite'), { aliases: 'ar fonte composta pgm' });
       add('ar.src.alpha', 'fontes', 'Cast AR · Overlay Alpha', 'adicionar overlay AR transparente às fontes', () => castAr.addOutputSource?.('overlay'), { aliases: 'ar overlay alpha transparente' });
     }
-    add('overlay.clear', 'gcs', 'Limpar ar (overlays)', 'tira GCs, placar e widgets do ar', () => {
-      if (S.activeBanner) toggleBanner(S.activeBanner);
-      widgets?.clearAir?.();
-      raffle?.clearAir?.();
-      messages?.clearAir?.();
-      sports?.clearAir?.();
-      castAr?.clearAir?.();
-      renderGcBar();
-      productionScenes?.refreshGfx?.();
-    }, { aliases: 'limpar ar overlays gc widgets' });
+    add('overlay.clear', 'gcs', 'Limpar ar (overlays)', 'tira todos os GCs, letreiro, DSK e widgets do ar (sem pausar vídeos)', () => {
+      clearAllGcsAndOverlays();
+    }, { aliases: 'limpar ar overlays gc widgets tela' });
     const selSc = productionScenes?.selectedScene?.();
     if (selSc) {
       add('pscene.undo', 'cenas', 'Desfazer alteração na cena', 'volta posição/corte/camadas', () => productionScenes?.undoScene?.(selSc), { key: 'Ctrl+Z', aliases: 'desfazer undo voltar cena' });
@@ -2246,6 +2272,7 @@ async function buildStudio() {
       return {
         id: x.id,
         label: x.label || x.id,
+        isPlaylist: !!x.isPlaylist,
         onStage: (S.stage || []).includes(x.id),
         onAir: S.take === x.id || S.solo === x.id,
         playing: !!el && !el.paused && !el.ended,
@@ -2857,7 +2884,7 @@ async function buildStudio() {
       { id: 'act:rec', cat: 'acoes', grupo: 'Ações', title: S.recording ? 'Parar gravação MP4' : 'Gravar localmente (MP4)', hint: 'Gravação independente da live', kw: 'gravar gravacao mp4 disco', run: () => $('#btn-record')?.click() },
       { id: 'act:replay', cat: 'acoes', grupo: 'Ações', title: 'Abrir Replay & VAR', hint: 'Console · slow motion e lances', kw: 'replay var clipe console shift r slow motion', run: () => $('#btn-replay')?.click(), featured: true },
       { id: 'act:remote', cat: 'acoes', grupo: 'Ações', title: 'Controle remoto no celular', hint: 'QR Code · operar pela rede', kw: 'remoto celular qr telefone controle', run: () => $('#btn-remote')?.click() },
-      { id: 'act:clear', cat: 'acoes', grupo: 'Ações', title: 'Limpar tela (tirar tudo do ar)', hint: 'Palco · remove overlays e mídia', kw: 'limpar tela tirar tudo ar limpar programa', run: () => $('#deck-clear')?.click() },
+      { id: 'act:clear', cat: 'acoes', grupo: 'Ações', title: 'Limpar tela (tirar tudo do ar)', hint: 'GCs · remove todos os GCs e overlays (sem pausar vídeos)', kw: 'limpar tela tirar tudo ar limpar programa', run: () => $('#deck-clear')?.click() },
       { id: 'act:midi', cat: 'audio', grupo: 'Áudio', title: 'Controle MIDI (mapear pads/botões/faders)', hint: 'Controlador USB · learn e auto-fill', kw: 'midi controlador usb aprender learn pad knob fader', run: () => midiCtrl?.open?.() },
       { id: 'act:hotkeys', cat: 'atalhos', grupo: 'Atalhos', title: 'Editar atalhos de teclado', hint: 'Personalizar teclas (OBS/vMix)', kw: 'atalhos teclas personalizar obs vmix hotkey', run: () => openHotkeyEditor() },
       { id: 'act:shortcuts', cat: 'atalhos', grupo: 'Atalhos', title: 'Ver atalhos de teclado (?)', hint: 'Referência completa', kw: 'atalhos teclado ajuda guia', run: () => openShortcuts() },
@@ -3507,30 +3534,13 @@ async function buildStudio() {
         renderGcBar();
         if (tabOpen('banners')) renderBannersPanel();
       },
-      deleteBanner: (id) => {
-        S.banners = S.banners.filter((x) => x.id !== id);
-        if (S.activeBanner === id) {
-          S.activeBanner = null;
-          clearTimeout(bannerTimer);
-          comp.hideBanner();
-        }
-        saveStudio();
-        renderGcBar();
-        if (tabOpen('banners')) renderBannersPanel();
-      },
+      deleteBanner: (id) => deleteBannerById(id),
+      renderGcBar: () => renderGcBar(),
       openGraphicsTab: () => openSideTab('banners'),
       getWidgets: () => widgets,
       getDsk: () => dsk,
       getCaptions: () => captions,
-      clearOverlays: () => {
-        if (S.activeBanner) toggleBanner(S.activeBanner);
-        widgets?.clearAir?.();
-        raffle?.clearAir?.();
-        messages?.clearAir?.();
-        sports?.clearAir?.();
-        renderGcBar();
-        toast('GCs, placar e widgets fora do ar');
-      },
+      clearOverlays: () => clearAllGcsAndOverlays(),
     },
     onSelectChange: () => syncTransforms(),
     onChange: () => {
@@ -3570,6 +3580,35 @@ async function buildStudio() {
   midiCtrl.autoStart();
   syncTransforms();
   window.__castdeck.productionScenes = productionScenes;
+  const scenePlaylists = createScenePlaylists({
+    S, comp, mixer, $, esc, toast, modal, api, saveStudio, setAutoplay: (on) => setBrand({ autoPlayMedia: !!on }), renderTiles, studioId,
+    onSceneCut: (scId) => productionScenes?.activateById?.(scId, { cut: false }),
+    addNewSourceToScene: (scId, srcId) => productionScenes?.ensureSourceInScene?.(scId, srcId),
+    removeSource: (id) => removeSource(id),
+    onAudioChange: () => {
+      try { deckSig = null; tickDeck(); } catch { }
+      try { renderAudioPanel(); } catch { }
+    },
+    onRestored: () => {
+      try { productionScenes?.syncActive?.(); } catch { }
+      try { syncMediaProgramRoutes(); } catch { }
+      try { productionScenes?.render?.(); } catch { }
+      try { renderTiles(); } catch { }
+      try { deckSig = null; tickDeck(); } catch { }
+      try { renderAudioPanel(); } catch { }
+    },
+  });
+  window.__castdeck.scenePlaylists = scenePlaylists;
+  window.__castdeck._plRestored = false;
+  Promise.resolve(scenePlaylists.restore(S.brand.scenePlaylists || []))
+    .catch((e) => console.warn('[scenePlaylists] falha ao restaurar:', e))
+    .finally(() => { window.__castdeck._plRestored = true; });
+  window.__castdeck.clearAllGcsAndOverlays = clearAllGcsAndOverlays;
+  window.__castdeck.markMediaIn = markMediaIn;
+  window.__castdeck.markMediaOut = markMediaOut;
+  window.__castdeck.clearMediaTrim = clearMediaTrim;
+  window.__castdeck.flushStudio = flushStudio;
+  window.__castdeck.setBrand = setBrand;
   window.__castdeck.midi = midiCtrl;
   window.__castdeck.transforms = { sync: syncTransforms, get pvw() { return pvwTransform; }, get pgm() { return pgmTransform; } };
   window.__castdeck.raffle = raffle;
@@ -4421,6 +4460,10 @@ function removeSource(id) {
   S.sources.delete(id);
   productionScenes?.pruneSource?.(id);
   if (s.kind === 'media') {
+    if (s.isPlaylist) {
+      try { window.__castdeck?.scenePlaylists?.cleanupSourceBlobs?.(id, s); } catch { }
+      setTimeout(() => { try { saveStudio(); } catch { } }, 0);
+    }
     if (Array.isArray(S.playlist.itemLoops)) S.playlist.itemLoops = S.playlist.itemLoops.filter((x) => x !== id);
     if (S.playlist.marks && typeof S.playlist.marks === 'object') delete S.playlist.marks[id];
     if (Array.isArray(S.brand.breaks)) {
@@ -4558,6 +4601,16 @@ function syncMediaProgramRoutes() {
     const onAirMedia = (S.switcher && S.take !== null ? S.take === m.id : S.stage.includes(m.id)) || !!(dsk?.airIds?.() || []).includes(m.id);
     // Auto ligado: força PGM. Auto desligado: bloqueia o áudio automático dessas
     // mídias; o operador libera manualmente pelo botão PGM do canal.
+    if (m.isPlaylist) {
+      const savedRoute = mixer.prefs?.get?.(m.id)?.route;
+      const patch = {};
+      if (typeof savedRoute?.program !== 'boolean') patch.program = auto ? true : !!onAirMedia;
+      if (typeof savedRoute?.monitor !== 'boolean') patch.monitor = true;
+      if (Object.keys(patch).length) {
+        try { mixer.setRoute(m.id, patch, { save: false }); } catch { }
+      }
+      continue;
+    }
     const desired = auto ? (onAirMedia ? true : null) : (onAirMedia ? false : null);
     try { mixer.setProgram(m.id, desired, { save: false }); } catch { }
   }
@@ -4714,6 +4767,8 @@ function bindStageCanvasDrag({ cv, mark, getView, canEditScene, onDropOutsideSce
   cv.style.touchAction = 'none';
   cv.onpointerdown = (e) => {
     if (e.button !== 0 || !canEditScene()) return;
+    // Arraste normal = trocar de lugar com outro slot; Shift + arrastar fica reservado para reposicionar.
+    if (e.shiftKey) return;
     const view = getView();
     const id = view?.hit(...toCanvas(e));
     if (!id) return;
@@ -4920,6 +4975,7 @@ function bindPreviewDrag() {
 let dragSrc = null; // id da miniatura sendo arrastada
 function startDragSrc(e, id) {
   dragSrc = id;
+  window.__cdDragPayload = { type: 'src', srcId: id };
   e.dataTransfer.setData('application/x-castdeck-src', id);
   e.dataTransfer.setData('text/plain', id);
   e.dataTransfer.effectAllowed = 'move';
@@ -5079,10 +5135,12 @@ function openTileActions(actions, source = null) {
 }
 
 const BS_GROUPS = [
+  { key: 'scene', label: 'Cenas', ico: '◫' },
   { key: 'camera', label: 'Câmeras', ico: '◉' },
   { key: 'guest', label: 'Convidados', ico: '◌' },
   { key: 'ingest', label: 'Entradas', ico: '⇄' },
   { key: 'screen', label: 'Telas', ico: '▣' },
+  { key: 'playlist', label: 'Playlists', ico: '☰' },
   { key: 'media', label: 'Mídias', ico: '▶' },
   { key: 'browser', label: 'Browser', ico: '⌘' },
   { key: 'ar', label: 'Cast AR', ico: '◈' },
@@ -5091,9 +5149,11 @@ const BS_GROUPS = [
 ];
 
 function bsGroupOf(s) {
+  if (s.kind === 'scene' || s.isSceneSource || String(s.id || '').startsWith('scene:')) return 'scene';
   if (s.ingest) return 'ingest';
   if (s.kind === 'camera') return s.ownerId === 'host' ? 'camera' : 'guest';
   if (s.kind === 'screen') return 'screen';
+  if (s.isPlaylist) return 'playlist';
   if (s.kind === 'media') return 'media';
   if (s.kind === 'browser') return 'browser';
   if (s.kind === 'ar') return 'ar';
@@ -5106,7 +5166,13 @@ function saveBsGroupPrefs() {
     localStorage.setItem('cd.bs.group', S.bsGroup);
     localStorage.setItem('cd.bs.collapsed', JSON.stringify(S.bsGroupsCollapsed || []));
     localStorage.setItem('cd.bs.groupOrder', JSON.stringify(S.bsGroupOrder || []));
+    localStorage.setItem('cd.bs.blocks', S.bsBlocks ? '1' : '0');
   } catch { }
+}
+function toggleBsBlocks() {
+  S.bsBlocks = !S.bsBlocks;
+  saveBsGroupPrefs();
+  renderTiles();
 }
 
 function orderedBsGroups() {
@@ -5302,7 +5368,8 @@ function renderTiles() {
   }
   for (const s of S.sources.values()) {
     // O vídeo de fundo não é uma fonte de cena: não entra no backstage nem nas miniaturas.
-    if (isBackgroundVideo(s.id)) {
+    // No modo Estúdio, cenas virtuais (scene:<id>) ficam fora do Backstage para evitar conflito/auto-referência.
+    if (isBackgroundVideo(s.id) || (s.kind === 'ar' && !castAr?.isWindowOpen?.()) || (s.kind === 'scene' && s.isSceneSource && (!S.switcher || s.sceneId === 'sc-palco' || (S.brand?.scenes || []).some((sc) => sc.id === s.sceneId && sc.isStage)))) {
       const old = tileEls.get(s.id);
       if (old) {
         old.remove();
@@ -5359,6 +5426,7 @@ function renderTiles() {
       };
       el.ondragend = () => {
         dragSrc = null;
+        if (window.__cdDragPayload?.type === 'src') window.__cdDragPayload = null;
         el.classList.remove('dragging');
       };
       el.addEventListener('dragover', (e) => {
@@ -5385,7 +5453,7 @@ function renderTiles() {
     el.classList.toggle('pgm', air);
     el.classList.toggle('pvw', pvw && !air);
     el.classList.toggle('solo', solo);
-    el.dataset.kind = s.kind === 'camera' && s.ingest ? 'ingest' : (s.kind === 'camera' && s.ownerId !== 'host' ? 'guest' : s.kind);
+    el.dataset.kind = s.isPlaylist ? 'playlist' : (s.kind === 'camera' && s.ingest ? 'ingest' : (s.kind === 'camera' && s.ownerId !== 'host' ? 'guest' : s.kind));
     el.querySelector('.tv')?.classList.toggle('is-alpha', !!s.transparent);
     const posEl = el.querySelector('.stage-pos');
     if (posEl) {
@@ -5408,7 +5476,7 @@ function renderTiles() {
       nmEl.innerHTML = `${esc(s.label || '')} <kbd class="src-key" title="Atalho da câmera automática">${esc(s.autoKey)}</kbd>`;
     }
     el.title = s.autoFrame ? `${s.label || ''}${s.autoKey ? ' · atalho ' + s.autoKey : ''}` : (s.label || '');
-    const badge = { camera: s.ingest ? (s.ingestKind === 'omt' ? 'OMT' : s.ingestNdi ? 'NDI' : (s.ingestLive ? 'Drone/RTMP' : 'Sem sinal')) : s.autoFrame ? 'AUTO' + (s.autoKey ? ' ' + s.autoKey : '') : s.extraCam ? 'Câmera' : s.remoteCam ? 'Câmera remota' : s.ownerId === 'host' ? 'Você' : S.guests.get(s.ownerId)?.cohost ? 'Co-host' : 'Convidado', screen: 'Tela', media: 'Mídia', image: 'Imagem', uvc: 'USB', browser: 'Web', ar: s.transparent ? 'AR α' : 'Cast AR' }[s.kind] || 'Fonte';
+    const badge = { camera: s.ingest ? (s.ingestKind === 'omt' ? 'OMT' : s.ingestNdi ? 'NDI' : (s.ingestLive ? 'Drone/RTMP' : 'Sem sinal')) : s.autoFrame ? 'AUTO' + (s.autoKey ? ' ' + s.autoKey : '') : s.extraCam ? 'Câmera' : s.remoteCam ? 'Câmera remota' : s.ownerId === 'host' ? 'Você' : S.guests.get(s.ownerId)?.cohost ? 'Co-host' : 'Convidado', screen: 'Tela', media: s.isPlaylist ? (`PLAYLIST${window.__castdeck?.scenePlaylists?.getBadgeText?.(s) ? ' · ' + window.__castdeck.scenePlaylists.getBadgeText(s) : ''}`) : 'Mídia', image: 'Imagem', uvc: 'USB', browser: 'Web', ar: s.transparent ? 'AR α' : 'Cast AR' }[s.kind] || 'Fonte';
     const b = el.querySelector('.badge');
     b.innerHTML = `<i class="b-dot" aria-hidden="true"></i><span>${esc(air ? 'NO AR' : pvw ? 'PRÉVIA' : on ? 'NO PALCO' : badge)}</span>`;
     b.className = 'pill badge' + (air ? ' live' : pvw ? ' pvw' : on ? ' live' : '');
@@ -5434,6 +5502,9 @@ function renderTiles() {
       add('⚙', 'Configurar câmeras automáticas', () => autoFrame?.openFor(s.id));
     }
     if (s.kind === 'media') {
+      if (s.isPlaylist) {
+        add('☰', 'Abrir painel da Playlist', () => window.__castdeck?.scenePlaylists?.openManager?.(s.id), 'primary');
+      }
       add(s.el.paused ? icons.play : icons.pause, s.el.paused ? 'Reproduzir' : 'Pausar', () => {
         if (s.el.paused) {
           pauseOtherVideos(s.id);
@@ -5441,6 +5512,15 @@ function renderTiles() {
         } else s.el.pause();
         renderTiles();
       });
+      if (s.isPlaylist) {
+        add('⏮', 'Vídeo anterior da Playlist', () => window.__castdeck?.scenePlaylists?.step?.(s.id, -1));
+        add('⏭', 'Próximo vídeo da Playlist', () => window.__castdeck?.scenePlaylists?.step?.(s.id, 1));
+        add('↺', 'Recomeçar Playlist', () => window.__castdeck?.scenePlaylists?.restart?.(s.id));
+        add('＋', 'Adicionar vídeos à Playlist', async () => {
+          const files = await window.__castdeck?.scenePlaylists?.pickFiles?.('video/*', true);
+          if (files?.length) window.__castdeck?.scenePlaylists?.addItemsToSource?.(s.id, files);
+        });
+      }
     }
     if (s.kind === 'camera' && s.ownerId !== 'host' && s.remoteCam) {
       // câmera remota: só silenciar (o microfone é ligado no próprio aparelho) e remover
@@ -5551,39 +5631,37 @@ function renderTiles() {
     }
   }
 
-  // A Cena (palco) volta a ser um card selecionável na mesa de corte, como uma fonte.
+  // Card fixo e único da cena "Palco" (espelho do modo Estúdio) — nunca some ao cortar para outra cena e nunca duplica.
   if (S.switcher) {
+    const pid = palcoSceneId();
     if (!sceneTile) {
       sceneTile = h(`<div class="tile scene-tile" id="bs-scene-tile">
-        <div class="tv"><canvas width="320" height="180" style="width:100%;height:100%;display:block"></canvas><span class="pill badge">CENA</span></div>
+        <div class="tv"><canvas width="320" height="180" style="width:100%;height:100%;display:block"></canvas><span class="pill badge">PALCO</span></div>
         <div class="tbar">
-          <div class="tbar-head"><span class="nm">Cena (palco)</span></div>
-          <div class="tbar-controls"><div class="stage-btn"><button class="btn sm ghost scene-pvw-btn" type="button" title="Enviar Cena para a Prévia">Ver na prévia</button></div></div>
+          <div class="tbar-head"><span class="nm">Cena: Palco</span></div>
+          <div class="tbar-controls"><div class="stage-btn"><button class="btn sm ghost scene-pvw-btn" type="button" title="Enviar cena Palco para a Prévia">Ver na prévia</button></div></div>
         </div>
       </div>`);
       const cvs = sceneTile.querySelector('canvas');
       sceneTileView = new PreviewView(comp, cvs, { width: 320, height: 180, fps: 30 });
       sceneTileView.set({ take: null, stage: S.stage, layout: S.layout });
-      sceneTile.title = 'Cena (palco): clique para a prévia, duplo clique para cortar';
-      sceneTile.onclick = (e) => { if (S.switcher && !e.target.closest('button')) switcher?.setPreview(null); };
-      sceneTile.ondblclick = (e) => { if (S.switcher && !e.target.closest('button')) switcher?.cutTo(null); };
-      sceneTile.querySelector('.scene-pvw-btn').onclick = (e) => { e.stopPropagation(); switcher?.setPreview(null); };
+      sceneTile.onclick = (e) => { if (S.switcher && !e.target.closest('button')) switcher?.setPreview('scene:' + palcoSceneId()); };
+      sceneTile.ondblclick = (e) => { if (S.switcher && !e.target.closest('button')) switcher?.cutTo('scene:' + palcoSceneId()); };
+      sceneTile.querySelector('.scene-pvw-btn').onclick = (e) => { e.stopPropagation(); switcher?.setPreview('scene:' + palcoSceneId()); };
     }
     box.prepend(sceneTile);
     syncSceneTile();
-    const scName = productionScenes?.getProgramName?.();
+    const palcoObj = (S.brand?.scenes || []).find((sc) => sc && sc.id === pid);
+    const txt = `Cena: ${palcoObj?.name || 'Palco'}`;
     const nmEl = sceneTile.querySelector('.nm');
-    if (nmEl) {
-      const txt = scName && scName !== '—' ? `Cena: ${scName}` : 'Cena (palco)';
-      nmEl.textContent = txt;
-      sceneTile.title = `${txt}: clique para a prévia, duplo clique para cortar`;
-    }
-    const pgm = S.take === null;
-    const pvw = S.pvwMode === 'scene' && S.pvw === null;
+    if (nmEl) nmEl.textContent = txt;
+    sceneTile.title = `${txt} (espelho do Estúdio): clique para a prévia, duplo clique para cortar`;
+    const pgm = S.take === null && S.programSceneId === pid;
+    const pvw = S.pvwMode === 'scene' && S.previewSceneId === pid;
     sceneTile.classList.toggle('pgm', pgm);
     sceneTile.classList.toggle('pvw', pvw && !pgm);
     const b = sceneTile.querySelector('.badge');
-    if (b) { b.textContent = pgm ? 'NO AR' : pvw ? 'PRÉVIA' : 'CENA'; b.className = 'pill badge' + (pgm ? ' live' : pvw ? ' pvw' : ''); }
+    if (b) { b.textContent = pgm ? 'PALCO · NO AR' : pvw ? 'PALCO · PRÉVIA' : 'PALCO'; b.className = 'pill badge' + (pgm ? ' live' : pvw ? ' pvw' : ''); }
     const sb = sceneTile.querySelector('.scene-pvw-btn');
     if (sb) {
       sb.textContent = pgm ? 'No ar agora' : pvw ? 'Na prévia' : 'Ver na prévia';
@@ -5620,6 +5698,18 @@ function renderTiles() {
   groupBtn.classList.toggle('on', groupedNow);
   groupBtn.setAttribute('aria-pressed', groupedNow ? 'true' : 'false');
   if (layBox && groupBtn.parentElement !== layBox) layBox.append(groupBtn);
+  let blocksBtn = $('#bs-blocks');
+  if (!blocksBtn) {
+    blocksBtn = h(`<button class="bs-min-btn bs-blocks-btn bs-tool-btn" id="bs-blocks" type="button"></button>`);
+    blocksBtn.onclick = toggleBsBlocks;
+  }
+  blocksBtn.innerHTML = S.bsBlocks ? '<span>⊞</span><small>Blocos</small>' : '<span>━</span><small>Faixa</small>';
+  blocksBtn.title = S.bsBlocks ? 'Visualização em blocos (grade) — clique para voltar à faixa horizontal' : 'Visualização em faixa horizontal — clique para ver miniaturas em blocos';
+  blocksBtn.setAttribute('aria-label', blocksBtn.title);
+  blocksBtn.classList.toggle('on', !!S.bsBlocks);
+  blocksBtn.setAttribute('aria-pressed', S.bsBlocks ? 'true' : 'false');
+  box.classList.toggle('bs-blocks', !!S.bsBlocks);
+  if (layBox && blocksBtn.parentElement !== layBox) layBox.append(blocksBtn);
 
   const ids = [...S.sources.keys()];
   const known = (Array.isArray(S.bsOrder) ? S.bsOrder : []).filter((id) => S.sources.has(id));
@@ -5632,6 +5722,12 @@ function renderTiles() {
     for (const g of [...box.querySelectorAll('.bs-group')]) g.remove();
   }
   const usedGroups = new Set();
+  if (grouped && sceneTile) {
+    const sSec = ensureBsGroup(box, 'scene');
+    const sBody = sSec.querySelector('.bs-group-body');
+    if (sBody) sBody.prepend(sceneTile);
+    usedGroups.add('scene');
+  }
   for (const id of known) {
     const el = tileEls.get(id);
     if (!el) continue;
@@ -6539,6 +6635,9 @@ function softLayout(l) {
 function setLayout(l) {
   if (!LAYOUTS.some((x) => x.id === l) && !(S.brand.customLayouts || []).some((c) => c.id === l)) return;
   const manualLayout = !productionScenes?.isApplying?.();
+  if (manualLayout && S.switcher && switcher?.getDockMode?.() === 'scenes' && productionScenes?.setPreviewSceneLayout?.(l)) {
+    return;
+  }
   if (manualLayout && comp.freeScene && (!S.switcher || switcher?.getDockMode?.() === 'cams')) {
     comp.clearScene();
     comp.setStage(S.stage);
@@ -6703,6 +6802,7 @@ function renderLayouts() {
   if (!box) return;
   const minBtn = $('#bs-min');
   const groupBtn = $('#bs-group');
+  const blocksBtn = $('#bs-blocks');
   const custom = S.brand.customLayouts || [];
   const btn = (l) => `<button class="layout-btn" data-layout="${l.id}" title="${esc(l.label)}${l.id.startsWith('c-') ? ' (duplo clique para editar)' : ''}"><svg viewBox="0 0 48 28">${l.icon}</svg></button>`;
   box.innerHTML =
@@ -6715,6 +6815,7 @@ function renderLayouts() {
   $$('.layout-btn[data-layout]').forEach((b) => b.classList.toggle('active', b.dataset.layout === S.layout));
   if (minBtn) box.append(minBtn);
   if (groupBtn) box.append(groupBtn);
+  if (blocksBtn) box.append(blocksBtn);
 }
 
 async function startScreen(mode = 'screen') {
@@ -7078,7 +7179,31 @@ function addMediaFile(file, opts = {}) {
     if (breaks?.onMediaError?.(id)) return;
     if (S.playlist.on) playlistStep(id, 1, { auto: true });
   };
+  let trimAdv = false;
+  el.addEventListener('timeupdate', () => {
+    if (s.isPlaylist || trimAdv || el.paused || el.ended) return;
+    const mk = mediaMarkOf(id);
+    if (!mk || !(mk.outSec > mk.inSec) || el.currentTime < mk.outSec - 0.04) return;
+    trimAdv = true;
+    try {
+      const markedLoops = Array.isArray(S.playlist.itemLoops) ? S.playlist.itemLoops : [];
+      if (markedLoops.includes(id) || el.loop) {
+        safeSeek(el, mk.inSec || 0);
+        el.play?.().catch?.(() => {});
+      } else {
+        el.pause();
+        if (typeof el.onended === 'function') el.onended();
+      }
+    } finally {
+      setTimeout(() => { trimAdv = false; }, 160);
+    }
+  });
   el.onplay = el.onpause = () => {
+    if (!s.isPlaylist && !el.paused) {
+      const mk = mediaMarkOf(id);
+      if (mk?.inSec > 0 && el.currentTime < mk.inSec - 0.1) safeSeek(el, mk.inSec);
+      else if (mk?.outSec > mk.inSec && el.currentTime >= mk.outSec - 0.05) safeSeek(el, mk.inSec || 0);
+    }
     renderTiles();
     if (tabOpen('media')) updateMediaRows();
   };
@@ -7205,7 +7330,7 @@ function isBackgroundVideo(id) {
 
 function normalizeQueue() {
   const bgVideoId = S.brand?.background?.type === 'video' ? S.brand.background.value : '';
-  const ids = [...S.sources.values()].filter((x) => x.kind === 'media' && x.id !== bgVideoId).map((x) => x.id);
+  const ids = [...S.sources.values()].filter((x) => x.kind === 'media' && !x.isPlaylist && x.id !== bgVideoId).map((x) => x.id);
   const valid = new Set(ids);
   const seen = new Set();
   const out = [];
@@ -7295,7 +7420,7 @@ function canFollowMedia(ctx, id) {
 function activeMediaOnAir(excludeId = null) {
   if (mediaAir && mediaAir.id !== excludeId && mediaContextMatches(mediaAir, mediaAir.id)) return mediaAir;
   const media = mediaList();
-  const pick = (id) => id && id !== excludeId && S.sources.get(id)?.kind === 'media' && !S.sources.get(id)?.camOff ? mediaAirContext(id) : null;
+  const pick = (id) => id && id !== excludeId && S.sources.get(id)?.kind === 'media' && !S.sources.get(id)?.isPlaylist && !S.sources.get(id)?.camOff ? mediaAirContext(id) : null;
   if (!S.switcher) {
     const solo = pick(S.solo);
     if (solo) return solo;
@@ -8118,9 +8243,48 @@ function safeSeek(el, sec) {
 function mediaMarkOf(id) {
   const m = S.playlist?.marks?.[id];
   if (!m || typeof m !== 'object') return null;
-  const inSec = Number(m.inSec) || 0;
+  const inSec = Math.max(0, Number(m.inSec) || 0);
   const outSec = Number(m.outSec) || 0;
-  return (inSec > 0 || outSec > 0) ? { inSec, outSec } : null;
+  return (inSec > 0 || outSec > inSec) ? { inSec, outSec: outSec > inSec ? outSec : 0 } : null;
+}
+
+function markMediaIn(id) {
+  const s = S.sources.get(id);
+  if (!s?.el) return false;
+  if (s.isPlaylist) return !!window.__castdeck?.scenePlaylists?.markIn?.(id);
+  S.playlist.marks ||= {};
+  const cur = S.playlist.marks[id] || {};
+  const t = Math.max(0, Number(s.el.currentTime) || 0);
+  S.playlist.marks[id] = { ...cur, inSec: t, outSec: cur.outSec > t ? cur.outSec : 0 };
+  saveStudio?.();
+  if (tabOpen('playout')) renderPlayoutPanel();
+  toast?.(`IN ${fmtClock(t)}`, 'ok');
+  return true;
+}
+
+function markMediaOut(id) {
+  const s = S.sources.get(id);
+  if (!s?.el) return false;
+  if (s.isPlaylist) return !!window.__castdeck?.scenePlaylists?.markOut?.(id);
+  S.playlist.marks ||= {};
+  const cur = S.playlist.marks[id] || {};
+  const t = Math.max(0, Number(s.el.currentTime) || 0);
+  if (t <= (Number(cur.inSec) || 0)) { toast?.('OUT precisa ser depois do IN.', 'warn'); return false; }
+  S.playlist.marks[id] = { ...cur, outSec: t };
+  saveStudio?.();
+  if (tabOpen('playout')) renderPlayoutPanel();
+  toast?.(`OUT ${fmtClock(t)}`, 'ok');
+  return true;
+}
+
+function clearMediaTrim(id) {
+  const s = S.sources.get(id);
+  if (s?.isPlaylist) return !!window.__castdeck?.scenePlaylists?.clearTrim?.(id);
+  if (S.playlist.marks) delete S.playlist.marks[id];
+  saveStudio?.();
+  if (tabOpen('playout')) renderPlayoutPanel();
+  toast?.('Corte IN/OUT removido.', 'info');
+  return true;
 }
 
 function stopCueMedia() {
@@ -9797,7 +9961,28 @@ function detachCurrent(tab = S.tab) {
 // Uma gravação por vez (nunca chegam fora de ordem), nova tentativa automática se falhar, detecção de
 // outra janela salvando o mesmo estúdio (revisão/409) e gravação imediata ao esconder/fechar a página.
 const saver = { timer: 0, running: null, dirty: false, rev: null, fails: 0, conflict: false, state: 'saved' };
-const studioBody = () => ({ brand: { ...S.brand, layout: S.layout, preset: S.preset, encoder: S.encoder, bitrate: S.bitrate }, banners: S.banners, gcTemplates: S.gcTemplates || [], gcPacks: S.gcPacks || [] });
+const studioBody = () => {
+  const spl = window.__castdeck?.scenePlaylists;
+  const scenePlaylists = (spl && window.__castdeck?._plRestored)
+    ? spl.serialize()
+    : (Array.isArray(S.brand.scenePlaylists) ? S.brand.scenePlaylists : []);
+  S.brand.scenePlaylists = scenePlaylists;
+  const mediaPlaylist = {
+    loop: !!S.playlist?.loop,
+    follow: S.playlist?.follow !== false,
+    endAction: S.playlist?.endAction || 'pause',
+    itemLoops: Array.isArray(S.playlist?.itemLoops) ? [...S.playlist.itemLoops] : [],
+    marks: S.playlist?.marks && typeof S.playlist.marks === 'object' ? { ...S.playlist.marks } : {},
+    order: Array.isArray(S.playlist?.order) ? [...S.playlist.order] : [],
+  };
+  S.brand.mediaPlaylist = mediaPlaylist;
+  return {
+    brand: { ...S.brand, layout: S.layout, preset: S.preset, encoder: S.encoder, bitrate: S.bitrate, scenePlaylists, mediaPlaylist },
+    banners: S.banners,
+    gcTemplates: S.gcTemplates || [],
+    gcPacks: S.gcPacks || [],
+  };
+};
 function setSaveState(state, msg = '') {
   saver.state = state;
   const el = $('#save-state');
@@ -9923,12 +10108,14 @@ function setBrand(patch) {
     if (tabOpen('playout')) renderPlayoutPanel();
   }
   comp.setBrand(S.brand);
+  if ('background' in patch) { comp?._nestedCache?.clear?.(); productionScenes?.syncActive?.(); productionScenes?.render?.(); syncSceneTile(); }
   saveStudio();
   if ('showNames' in patch || 'showMediaNames' in patch) renderControls();
   if ('autoPlayMedia' in patch) renderAutoPlayBtn();
 }
 
 function renderAutoPlayBtn() {
+  window.__castdeck?.scenePlaylists?.syncAutoplayUi?.();
   const btn = $('#btn-autoplay');
   if (!btn) return;
   const on = autoPlayMediaEnabled();
@@ -10077,7 +10264,7 @@ function renderBrandPanel() {
   const bgs = [...BUILTIN_BG, ...(b.customBackgrounds || []).map((v) => ({ type: 'image', value: v, custom: true }))];
   const isBg = (x) => b.background?.type === x.type && b.background?.value === x.value;
   const bgVideoId = b.background?.type === 'video' ? b.background.value : '';
-  const bgVideos = [...S.sources.values()].filter((s) => s.kind === 'media' && !s.camOff);
+  const bgVideos = [...S.sources.values()].filter((s) => s.kind === 'media' && !s.isPlaylist && !s.camOff);
   const ovs = [...(Array.isArray(b.overlays) ? b.overlays : [])];
   if (b.overlay && !ovs.includes(b.overlay)) ovs.unshift(b.overlay);
   const bgStyle = (x) =>
@@ -10990,14 +11177,7 @@ function renderBannersPanel() {
       return renderBannersPanel();
     }
     if (b?.dataset.del) {
-      S.banners = S.banners.filter((x) => x.id !== id);
-      if (S.activeBanner === id) {
-        S.activeBanner = null;
-        clearTimeout(bannerTimer);
-        comp.hideBanner();
-      }
-      saveStudio();
-      return renderBannersPanel();
+      return deleteBannerById(id);
     }
     if (b?.dataset.edit) return editBanner(id);
     toggleBanner(id);
@@ -11108,6 +11288,45 @@ async function editBanner(id) {
   if (tabOpen('banners')) renderBannersPanel();
 }
 
+function clearAllGcsAndOverlays({ silent = false } = {}) {
+  clearTimeout(bannerTimer);
+  try {
+    if (S.activeBanner) toggleBanner(S.activeBanner);
+  } catch { }
+  // Garante retirada mesmo para GC do Template Studio (gc:air) ou banner direto no compositor
+  try { gcDesigner?.stop?.(); } catch { }
+  try { comp?.hideBanner?.(); } catch { }
+  S.activeBanner = null;
+  S.activeBannerTitle = null;
+  // Letreiro / ticker manual e feeds RSS ativos
+  try {
+    S.brand.tickerOn = false;
+    news?.pauseAll?.();
+    news?.apply?.();
+    updateTickerLiveUi();
+  } catch { }
+  // Widgets, sorteio, mensagens, placar esportivo e Cast AR
+  try { widgets?.clearAir?.(); } catch { }
+  try { raffle?.clearAir?.(); } catch { }
+  try { messages?.clearAir?.(); } catch { }
+  try { sports?.clearAir?.(); } catch { }
+  try { castAr?.clearAir?.(); } catch { }
+  // DSK 1 e 2 (overlays por cima do programa)
+  try {
+    if (dsk) {
+      for (const i of [0, 1]) {
+        if (dsk.isOn?.(i)) dsk.toggle?.(i, { on: false, cut: true });
+      }
+    }
+  } catch { }
+  // Importante: NÃO pausa vídeos, mídias nem playlists!
+  renderGcBar();
+  renderGcAirList();
+  productionScenes?.refreshGfx?.();
+  if (tabOpen('banners')) renderBannersPanel();
+  if (!silent) toast('Todos os GCs e overlays foram retirados do ar');
+}
+
 function toggleBanner(id, data) {
   // GC do Template Studio não vive em S.banners: quem manda nele é o gcDesigner.
   if (id === 'gc:air') return gcDesigner?.stop?.();
@@ -11154,6 +11373,28 @@ function toggleBanner(id, data) {
 }
 
 // Mini player de GC em fita fina única: mostra apenas os GCs cadastrados pelo usuário + Playout/DSK/Diretor/Limpar
+function deleteBannerById(id) {
+  const gone = (S.banners || []).find((x) => x.id === id) || null;
+  S.banners = (S.banners || []).filter((x) => x.id !== id);
+  if (S.activeBanner === id) {
+    S.activeBanner = null;
+    S.activeBannerTitle = '';
+    clearTimeout(bannerTimer);
+    comp.hideBanner();
+  }
+  for (const sc of (S.brand?.scenes || [])) {
+    if (sc && sc.banner === id) {
+      sc.banner = null;
+      if (sc.bannerMode === 'set') sc.bannerMode = 'keep';
+    }
+  }
+  try { productionScenes?.removeQuickGcByBanner?.(gone); } catch { }
+  saveStudio();
+  renderGcBar();
+  if (tabOpen('banners')) renderBannersPanel();
+  try { productionScenes?.refreshGfx?.(); } catch { }
+}
+
 function renderGcBar() {
   renderGcAirList();
   const bar = $('#gcbar');
@@ -11165,7 +11406,7 @@ function renderGcBar() {
       <div class="deck-row deck-row-1">
         <div class="deck-sec deck-gc"><span class="deck-lbl">GC</span><div class="deck-gc-body"></div></div>
         <div class="deck-sec deck-dsk" id="deck-dsk"></div>
-        <button class="btn sm deck-clear" id="deck-clear" title="Limpar tela: tira o GC/placar/widgets do ar e pausa todas as mídias"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span class="deck-txt">Limpar Tela</span></button>
+        <button class="btn sm deck-clear" id="deck-clear" title="Limpar tela: tira todos os GCs, letreiro, DSK, placar e widgets do ar (sem pausar vídeos)"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span class="deck-txt">Limpar Tela</span></button>
       </div>
       <div class="deck-row deck-row-2">
         <div class="deck-sec deck-media" id="deck-media"><span class="deck-lbl" role="button" tabindex="0" title="Abrir o painel Playout">Playout</span><div class="deck-media-body"></div></div>
@@ -11173,16 +11414,7 @@ function renderGcBar() {
         <div class="deck-sec deck-dir" id="deck-dir"></div>
       </div>`;
     autoVoice?.mount(); // DIRETOR AUTO mora na barra (estúdio e mesa de corte)
-    $('#deck-clear', bar).onclick = () => {
-      if (S.activeBanner) toggleBanner(S.activeBanner);
-      widgets.clearAir();
-      raffle?.clearAir?.();
-      messages?.clearAir();
-      sports.clearAir();
-      for (const m of mediaList()) m.el.pause();
-      renderGcBar();
-      toast('GC, placar e widgets fora do ar e mídias pausadas');
-    };
+    $('#deck-clear', bar).onclick = () => clearAllGcsAndOverlays();
     deckSig = null;
     const dmLabel = $('#deck-media .deck-lbl', bar);
     if (dmLabel) {
@@ -11282,16 +11514,124 @@ var gcSel = null; // GC escolhido no dropdown da barra
 var gcLastOn = null;
 var deckSel = null;
 var deckPickT = 0;
+function activeAirPlaylist() {
+  const isPlWithItems = (id) => {
+    const s = id ? S.sources.get(id) : null;
+    return s && s.kind === 'media' && s.isPlaylist && s.playlist?.items?.length ? s : null;
+  };
+  const takePl = isPlWithItems(S.take);
+  if (takePl) return takePl;
+  if (S.take === null || !S.take) {
+    const staged = (S.stage || []).map(isPlWithItems).filter(Boolean);
+    if (staged.length) return staged.find((x) => x.el && !x.el.paused) || staged[0];
+    const pgmSc = (S.brand?.scenes || []).find((sc) => sc && sc.id === S.programSceneId);
+    const scPls = (pgmSc?.stage || []).map((it) => isPlWithItems(it?.id)).filter(Boolean);
+    if (scPls.length) return scPls.find((x) => x.el && !x.el.paused) || scPls[0];
+  }
+  if (!mediaList().length) {
+    const anyPls = (window.__castdeck?.scenePlaylists?.listPlaylists?.() || []).filter((p) => p.playlist?.items?.length);
+    if (anyPls.length) return anyPls.find((x) => x.el && !x.el.paused) || anyPls[0];
+  }
+  return null;
+}
+
 function tickDeck() {
   if (document.hidden) return;
   const box = $('#gcbar .deck-media-body');
   if (!box) return;
+  const deckEl = $('#deck-media');
+
+  // Quando uma Playlist está NO AR, a barra PLAYOUT comanda os itens DENTRO dessa Playlist!
+  const airPl = activeAirPlaylist();
+  if (airPl && airPl.playlist?.items?.length) {
+    const spl = window.__castdeck?.scenePlaylists;
+    const items = airPl.playlist.items;
+    const actIdx = Math.max(0, Math.min(items.length - 1, Number(airPl.playlist.activeIdx) || 0));
+    deckEl?.classList.remove('is-empty');
+    deckEl?.classList.add('is-playlist');
+    const sig = `PL|${airPl.id}|${airPl.label}|` + items.map((it, i) => `${i}:${it.id}:${it.name}`).join(',');
+    if (sig !== deckSig) {
+      deckSig = sig;
+      box.innerHTML = `<select class="input deck-sel" id="dm-sel" title="Itens da Playlist no ar — clique para trocar de vídeo">${items.map((it, i) => `<option value="pl:${i}">${esc(airPl.label)} · ${i + 1}/${items.length} · ${esc(it.name)}</option>`).join('')}</select>
+         <button class="btn sm icon" id="dm-prev" title="Vídeo anterior da Playlist">⏮</button>
+         <button class="btn sm icon primary" id="dm-play" title="Tocar/Pausar"></button>
+         <button class="btn sm icon" id="dm-next" title="Próximo vídeo da Playlist">⏭</button>
+         <div class="dm-prog" id="dm-prog" title="Clique para ir a um ponto"><b class="dm-trim-win" id="dm-trim-win" hidden></b><i></i></div>
+         <span class="dm-time" id="dm-time">0:00</span>
+         <button class="btn sm ghost dm-trim-btn" id="dm-in" title="Marcar ponto IN na posição atual">IN</button>
+         <button class="btn sm ghost dm-trim-btn" id="dm-out" title="Marcar ponto OUT na posição atual">OUT</button>
+         <button class="btn sm ghost dm-trim-btn" id="dm-trim-clr" title="Limpar IN/OUT" hidden>✕</button>
+         <input type="range" class="dm-vol is-vert" id="dm-vol" min="0" max="2" step="0.01" aria-orientation="vertical" title="Volume (0–200%)">
+         <button class="btn sm" id="dm-stage" title="Abrir painel da Playlist">☰ Lista</button>`;
+      $('#dm-sel', box).onchange = (e) => {
+        const idx = Number(String(e.target.value).replace(/^pl:/, ''));
+        if (Number.isFinite(idx)) spl?.playIndex?.(airPl.id, idx, { autoplay: true });
+        tickDeck();
+      };
+      $('#dm-prev', box).onclick = () => { spl?.step?.(airPl.id, -1); tickDeck(); };
+      $('#dm-next', box).onclick = () => { spl?.step?.(airPl.id, 1); tickDeck(); };
+      $('#dm-play', box).onclick = () => {
+        if (airPl.el?.ended) spl?.playIndex?.(airPl.id, actIdx, { autoplay: true });
+        else spl?.togglePlay?.(airPl.id);
+        tickDeck();
+      };
+      $('#dm-prog', box).onclick = (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        if (airPl.el?.duration && r.width > 0) safeSeek(airPl.el, ((e.clientX - r.left) / r.width) * airPl.el.duration);
+      };
+      $('#dm-in', box).onclick = () => { spl?.markIn?.(airPl.id); tickDeck(); };
+      $('#dm-out', box).onclick = () => { spl?.markOut?.(airPl.id); tickDeck(); };
+      $('#dm-trim-clr', box).onclick = () => { spl?.clearTrim?.(airPl.id); tickDeck(); };
+      $('#dm-vol', box).oninput = (e) => mixer.setVolume(airPl.id, +e.target.value);
+      $('#dm-stage', box).onclick = () => spl?.openManager?.(airPl.id);
+    }
+    const el = airPl.el;
+    const sel = $('#dm-sel', box);
+    if (sel && document.activeElement !== sel) sel.value = `pl:${actIdx}`;
+    const play = $('#dm-play', box);
+    const pst = el?.ended ? 'ended' : el?.paused ? 'paused' : 'playing';
+    const icon = el?.ended ? '↻' : el?.paused ? icons.play : '⏸';
+    if (play && play.dataset.st !== pst) {
+      play.dataset.st = pst;
+      play.innerHTML = icon;
+      play.title = el?.ended ? 'Repetir' : el?.paused ? 'Tocar' : 'Pausar';
+    }
+    const curDur = Number(el?.duration) || Number(items[actIdx]?.duration) || 0;
+    const curTime = Number(el?.currentTime) || 0;
+    const bar = $('#dm-prog i', box);
+    if (bar) bar.style.width = curDur ? `${Math.min(100, (curTime / curDur) * 100)}%` : '0%';
+    const tm = $('#dm-time', box);
+    if (tm) tm.textContent = `${fmtClock(curTime)} / ${fmtClock(curDur)}`;
+    const curIt = items[actIdx];
+    const tIn = Math.max(0, Number(curIt?.inSec) || 0);
+    const tOut = Number(curIt?.outSec) || 0;
+    const tWin = $('#dm-trim-win', box);
+    if (tWin) {
+      if (curDur > 0 && (tIn > 0 || tOut > tIn)) {
+        const l = Math.max(0, Math.min(100, (tIn / curDur) * 100));
+        const r = tOut > tIn ? Math.max(l, Math.min(100, (tOut / curDur) * 100)) : 100;
+        tWin.style.left = `${l}%`;
+        tWin.style.width = `${Math.max(0.5, r - l)}%`;
+        tWin.hidden = false;
+      } else tWin.hidden = true;
+    }
+    $('#dm-in', box)?.classList.toggle('on', tIn > 0);
+    $('#dm-out', box)?.classList.toggle('on', tOut > tIn);
+    const clr = $('#dm-trim-clr', box);
+    if (clr) clr.hidden = !(tIn > 0 || tOut > tIn);
+    const vol = $('#dm-vol', box);
+    if (vol && document.activeElement !== vol) vol.value = mixer.sources.get(airPl.id)?.volume ?? 1;
+    deckEl?.classList.toggle('playing', !!el && !el.paused);
+    return;
+  }
+
+  deckEl?.classList.remove('is-playlist');
   const list = mediaList();
-  $('#deck-media')?.classList.toggle('is-empty', !list.length);
+  deckEl?.classList.toggle('is-empty', !list.length);
   const playing = list.find((x) => !x.el.paused);
   // Operabilidade: o mini player segue o que está NA TELA MAIOR, como antes.
   // Take de mídia > palco (Cena) > prévia. A fila define a ordem; a tela define a seleção.
-  const mediaId = (id) => (id && S.sources.get(id)?.kind === 'media' ? id : null);
+  const mediaId = (id) => (id && S.sources.get(id)?.kind === 'media' && !S.sources.get(id)?.isPlaylist ? id : null);
   let focused = mediaId(S.take);
   if (!focused && S.take === null) {
     const staged = S.stage.map(mediaId).filter(Boolean);
@@ -11311,8 +11651,11 @@ function tickDeck() {
          <button class="btn sm icon" id="dm-prev" title="Anterior">⏮</button>
          <button class="btn sm icon primary" id="dm-play" title="Tocar/Pausar"></button>
          <button class="btn sm icon" id="dm-next" title="Próximo">⏭</button>
-         <div class="dm-prog" id="dm-prog" title="Clique para ir a um ponto"><i></i></div>
+         <div class="dm-prog" id="dm-prog" title="Clique para ir a um ponto"><b class="dm-trim-win" id="dm-trim-win" hidden></b><i></i></div>
          <span class="dm-time" id="dm-time">0:00</span>
+         <button class="btn sm ghost dm-trim-btn" id="dm-in" title="Marcar ponto IN na posição atual">IN</button>
+         <button class="btn sm ghost dm-trim-btn" id="dm-out" title="Marcar ponto OUT na posição atual">OUT</button>
+         <button class="btn sm ghost dm-trim-btn" id="dm-trim-clr" title="Limpar IN/OUT" hidden>✕</button>
          <input type="range" class="dm-vol is-vert" id="dm-vol" min="0" max="2" step="0.01" aria-orientation="vertical" title="Volume (0–200%)">
          <button class="btn sm" id="dm-stage" title="Colocar/tirar do palco"></button>`
       : `<span class="hint deck-empty">Nenhum vídeo ou áudio</span><button class="btn sm" id="dm-add" title="Adicionar vídeos, áudios ou imagens"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg><span>Adicionar</span></button>`;
@@ -11361,6 +11704,9 @@ function tickDeck() {
       if (s) toggleStage(s.id);
       if (tabOpen('media')) updateMediaRows();
     };
+    $('#dm-in', box).onclick = () => { const s = cur(); if (s) markMediaIn(s.id); tickDeck(); };
+    $('#dm-out', box).onclick = () => { const s = cur(); if (s) markMediaOut(s.id); tickDeck(); };
+    $('#dm-trim-clr', box).onclick = () => { const s = cur(); if (s) clearMediaTrim(s.id); tickDeck(); };
     $('#dm-vol', box).oninput = (e) => {
       const s = cur();
       if (s) mixer.setVolume(s.id, +e.target.value);
@@ -11381,6 +11727,21 @@ function tickDeck() {
   }
   $('#dm-prog i', box).style.width = el.duration ? `${(el.currentTime / el.duration) * 100}%` : '0%';
   $('#dm-time', box).textContent = `${fmtClock(el.currentTime)} / ${fmtClock(el.duration)}`;
+  const rMk = mediaMarkOf(s.id);
+  const rWin = $('#dm-trim-win', box);
+  if (rWin) {
+    if (el.duration > 0 && rMk) {
+      const l = Math.max(0, Math.min(100, (rMk.inSec / el.duration) * 100));
+      const r = rMk.outSec > rMk.inSec ? Math.max(l, Math.min(100, (rMk.outSec / el.duration) * 100)) : 100;
+      rWin.style.left = `${l}%`;
+      rWin.style.width = `${Math.max(0.5, r - l)}%`;
+      rWin.hidden = false;
+    } else rWin.hidden = true;
+  }
+  $('#dm-in', box)?.classList.toggle('on', !!(rMk && rMk.inSec > 0));
+  $('#dm-out', box)?.classList.toggle('on', !!(rMk && rMk.outSec > rMk.inSec));
+  const rClr = $('#dm-trim-clr', box);
+  if (rClr) rClr.hidden = !rMk;
   const onStage = S.stage.includes(s.id);
   const onAir = S.take === s.id;
   const sb = $('#dm-stage', box);
@@ -11391,7 +11752,7 @@ function tickDeck() {
   sb.classList.toggle('live', onAir);
   const vol = $('#dm-vol', box);
   if (document.activeElement !== vol) vol.value = mixer.sources.get(s.id)?.volume ?? 1;
-  $('#deck-media').classList.toggle('playing', !el.paused);
+  deckEl?.classList.toggle('playing', !el.paused);
   if (tabOpen('playout')) updatePlayout();
 }
 
@@ -14347,6 +14708,7 @@ async function openAddCamera() {
         <section class="addcam-group" data-group="other">
           <div class="addcam-group-hd"><b>Telas, web e rede</b><span>Conteúdo externo e sem fio</span></div>
           <div class="addcam-grid">
+            <button class="addcam-opt" data-pick="playlist" data-cat="media" data-kw="playlist lista videos fila cena sequencia vt comercial"><span class="addcam-ico">☰</span><span class="addcam-info"><strong>Playlist de vídeo</strong><small>Lista de 1 ou mais vídeos com painel flutuante sobre a mesa.</small></span><span class="addcam-badge is-new">LISTA</span></button>
             ${CAN_SHARE_SCREEN ? `<button class="addcam-opt" data-pick="screen" data-cat="media" data-kw="tela janela aba compartilhar screen captura pc"><span class="addcam-ico">${icons.screen}</span><span class="addcam-info"><strong>Compartilhar tela</strong><small>Tela inteira, janela ou aba do navegador.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>` : ''}
             ${isAndroid ? '' : `<button class="addcam-opt" data-pick="browser" data-cat="media" data-kw="browser pagina web url site html overlay transparente placar youtube dashboard"><span class="addcam-ico">${icons.display}</span><span class="addcam-info"><strong>Página web (Browser)</strong><small>Painel, placar ou overlay HTML com transparência.</small></span><span class="addcam-badge">HTML</span></button>`}
             <button class="addcam-opt addcam-ndi" data-pick="ndi" data-cat="net" data-kw="ndi rede sinal outro pc obs vmix encoder"><span class="addcam-ico">${icons.ndi}</span><span class="addcam-info"><strong>Fonte NDI</strong><small>Recebe NDI de outro PC, câmera ou encoder.</small></span><span class="addcam-badge">NDI</span></button>
@@ -14431,7 +14793,12 @@ async function openAddCamera() {
       },
     },
   );
-  if (pick === 'uvc') openUvcDialog();
+  if (pick === 'playlist') {
+    const targetSc = S.switcher && S.pvwMode === 'scene' ? (productionScenes?.selectedScene?.()?.id || null) : null;
+    const pl = window.__castdeck?.scenePlaylists?.createPlaylistSource?.({ addToSceneId: targetSc });
+    if (pl) window.__castdeck?.scenePlaylists?.openManager?.(pl.id);
+  }
+  else if (pick === 'uvc') openUvcDialog();
   else if (pick === 'ar-comp') { castAr?.addOutputSource?.('composite'); castAr?.open?.(); }
   else if (pick === 'ar-alpha') { castAr?.addOutputSource?.('overlay'); castAr?.open?.(); }
   else if (pick === 'ar-open') castAr?.open?.();

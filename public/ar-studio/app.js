@@ -21,7 +21,7 @@ let toastTimer;
 function toast(msg){$('toast').hidden=false;$('toast').textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4300)}
 const out=$('out'),paint=out.getContext('2d',{alpha:false}),layer=makeCanvas(),lc=layer.getContext('2d'),bg=makeCanvas(),bc=bg.getContext('2d',{alpha:false}),raw=makeCanvas(),rc=raw.getContext('2d',{willReadFrequently:true});
 const tb=makeCanvas(320,180).getContext('2d',{willReadFrequently:true});
-const zero={size:100,x:0,y:0,yaw:0},view={...zero};
+const zero={size:100,x:0,y:0,yaw:0,tilt:0},view={...zero};
 let powered=true,which=0,mode='fixed',source='demo',back='stadium',running=true,t=0,loop=null,dsksend=null,media=null,mediaURL='',pt=new PointTracker(),pending=false,offset=[0,0],init=0,opacity=1,trackDelay=0,pointFade=1;
 let gen=0,lastVideo=-1;
 const colorList=['#7c5cff','#00d1ff','#17be80','#f8a51b','#ef3946','#ff6fae','#f9fbff'];
@@ -45,6 +45,7 @@ function getTemplateSettings(key){
   x:project?.placement?.x??zero.x,
   y:project?.placement?.y??zero.y,
   yaw:project?.placement?.yaw??zero.yaw,
+  tilt:project?.placement?.tilt??zero.tilt,
   color:project?.color||'#7c5cff',
   mode:mode||'fixed'
  };
@@ -54,6 +55,7 @@ function getTemplateSettings(key){
   x:Number.isFinite(+custom.x)?+custom.x:base.x,
   y:Number.isFinite(+custom.y)?+custom.y:base.y,
   yaw:Number.isFinite(+custom.yaw)?+custom.yaw:base.yaw,
+  tilt:Number.isFinite(+custom.tilt)?+custom.tilt:base.tilt,
   color:typeof custom.color==='string'&&/^#[a-f0-9]{6}$/i.test(custom.color)?custom.color:base.color,
   mode:['fixed','plane','point','auto'].includes(custom.mode)?custom.mode:base.mode
  }
@@ -64,7 +66,7 @@ function markTemplateTiles(){
 function saveCurrentTemplateSetting(patch,key){
  const store=ensureTemplateSettings();const k=key??curTemplateKey();if(!store||!k)return;
  const next={...getTemplateSettings(k),...(patch||{})};
- store[k]={size:next.size,x:next.x,y:next.y,yaw:next.yaw,color:next.color,mode:next.mode};
+ store[k]={size:next.size,x:next.x,y:next.y,yaw:next.yaw,tilt:next.tilt??0,color:next.color,mode:next.mode};
  markTemplateTiles();saveSoon()
 }
 function applyTemplateSettingsToUI(key){
@@ -79,7 +81,7 @@ function applyTemplateSettingsToUI(key){
 function copyTemplateSettings(fromKey,toKey){
  const store=ensureTemplateSettings();if(!store||!fromKey||!toKey)return false;
  const s=getTemplateSettings(fromKey);
- store[toKey]={size:s.size,x:s.x,y:s.y,yaw:s.yaw,color:s.color,mode:s.mode};
+ store[toKey]={size:s.size,x:s.x,y:s.y,yaw:s.yaw,tilt:s.tilt??0,color:s.color,mode:s.mode};
  if(toKey===curTemplateKey())applyTemplateSettingsToUI(toKey);
  markTemplateTiles();saveSoon();return true
 }
@@ -88,7 +90,7 @@ function applyTemplateSettingsAll(fromKey){
  const k=fromKey??curTemplateKey();if(!k)return 0;
  const s=getTemplateSettings(k);let n=0;
  for(const [key] of vers()){
-  store[key]={size:s.size,x:s.x,y:s.y,yaw:s.yaw,color:s.color,mode:s.mode};n++
+  store[key]={size:s.size,x:s.x,y:s.y,yaw:s.yaw,tilt:s.tilt??0,color:s.color,mode:s.mode};n++
  }
  applyTemplateSettingsToUI(curTemplateKey());
  markTemplateTiles();saveSoon();return n
@@ -125,7 +127,7 @@ function getCardInfo(){
  }catch{return {cardLabel:'',cardIndex:-1,cardCount:0,list:[]}}
 }
 function updateSlider(el){el.style.setProperty('--p',100*(el.value-el.min)/(el.max-el.min)+'%')}
-for(const [id,label,min,max,suffix] of [['size','Escala',35,160,'%'],['x','Posição X',-600,600,''],['y','Posição Y',-340,340,''],['yaw','Rotação',-45,45,'°']]){
+for(const [id,label,min,max,suffix] of [['size','Escala',35,160,'%'],['x','Posição X',-600,600,''],['y','Posição Y',-340,340,''],['yaw','Rotação',-45,45,'°'],['tilt','Inclinação',-45,45,'°']]){
  const row=document.createElement('div');row.className='range';
  row.innerHTML='<label for="'+id+'">'+label+'</label><input id="'+id+'" type="range" min="'+min+'" max="'+max+'"><output for="'+id+'"></output>';$('ranges').append(row);
  const r=$(id);r.value=view[id];r.oninput=()=>{view[id]=+r.value;r.nextSibling.textContent=r.value+suffix;updateSlider(r)};r.oninput();r.onchange=()=>{saveCurrentTemplateSetting({[id]:+r.value})}
@@ -281,6 +283,7 @@ function drawBackground(pan,dy){
 }
 let trace=[],budget='Coletando tempos…';
 function frame(now,fromVideo=false){
+ if(window.__cdModePending||window.CastArVirtualSet?.isActive?.()){last=now;return}
  const beginDraw=performance.now();
  if(!fromVideo){
   requestAnimationFrame(frame);
@@ -318,7 +321,7 @@ function frame(now,fromVideo=false){
   if(attached){drawWarp(lc,matrix);applyGrass(lc)}
   prevPlane=artCache;prevPose=pose
  }
- if(changed||bgDirty||mirror){paint.drawImage(bg,0,0);paint.drawImage(layer,0,0)}
+ if(!window.CastArVirtualSet?.isActive?.()&&(changed||bgDirty||mirror)){paint.drawImage(bg,0,0);paint.drawImage(layer,0,0)}
  loop?.tick();dsksend?.tick();
  trace.push(performance.now()-beginDraw);
  if(trace.length>120)trace.shift();
@@ -430,7 +433,68 @@ $('dsk').onclick=()=>{
  if(!localActive){localActive=true;serveDSK(++dskPoll)}
 };
 window.addEventListener('pagehide',()=>{gen++;dskPoll++;dsksend?.close();loop?.close();release(media,mediaURL);mirrorStream?.getTracks().forEach(t=>t.stop());mirror?.close()});
+// Editor direto clicando/arrastando na tela (WYSIWYG): move (X/Y), Shift+arrasta (inclinação/rotação), roda (escala).
+let editMode=false,editDrag=null;
+function setEditMode(on){
+ editMode=!!on;
+ const btn=$('editCanvas');
+ if(btn){btn.classList.toggle('active',editMode);btn.setAttribute('aria-pressed',String(editMode));btn.textContent=editMode?'✓ Editando':'Editar na tela'}
+ $('stage')?.classList.toggle('cd-editing',editMode);
+ if(editMode){
+  if(typeof selection==='function')selection('');
+  toast('Arraste para mover · Shift+arrastar inclina/gira · Roda escala · Duplo clique centraliza.');
+ }
+}
+function applyTransform(patch,save=true){
+ for(const k of ['size','x','y','yaw','tilt']){
+  if(!(k in (patch||{})))continue;
+  const r=$(k);if(!r)continue;
+  const v=clamp(Math.round(+patch[k]),+r.min,+r.max);
+  r.value=v;r.oninput();
+ }
+ if(save)saveCurrentTemplateSetting({size:view.size,x:view.x,y:view.y,yaw:view.yaw,tilt:view.tilt});
+}
+if($('editCanvas'))$('editCanvas').onclick=()=>setEditMode(!editMode);
+out.addEventListener('pointerdown',e=>{
+ if(!editMode||document.fullscreenElement)return;
+ if(typeof task!=='undefined'&&task)return;
+ e.preventDefault();e.stopPropagation();
+ editDrag={sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y,yaw:view.yaw,tilt:view.tilt,shift:e.shiftKey};
+ try{out.setPointerCapture(e.pointerId)}catch{}
+});
+out.addEventListener('pointermove',e=>{
+ if(!editDrag)return;
+ const r=out.getBoundingClientRect();
+ const dx=(e.clientX-editDrag.sx)*(1280/Math.max(1,r.width));
+ const dy=(e.clientY-editDrag.sy)*(720/Math.max(1,r.height));
+ if(e.shiftKey||editDrag.shift){
+  applyTransform({yaw:editDrag.yaw+dx*0.18,tilt:editDrag.tilt+dy*0.18},false);
+ }else{
+  let nx=editDrag.vx+dx,ny=editDrag.vy+dy;
+  if(Math.abs(nx)<10)nx=0;
+  if(Math.abs(ny)<10)ny=0;
+  applyTransform({x:nx,y:ny},false);
+ }
+});
+out.addEventListener('pointerup',()=>{
+ if(!editDrag)return;
+ editDrag=null;
+ saveCurrentTemplateSetting({size:view.size,x:view.x,y:view.y,yaw:view.yaw,tilt:view.tilt});
+});
+out.addEventListener('pointercancel',()=>{editDrag=null});
+out.addEventListener('dblclick',()=>{
+ if(!editMode)return;
+ applyTransform({x:0,y:0,yaw:0,tilt:0},true);
+ toast('Posição e inclinação centralizadas neste template.');
+});
+out.addEventListener('wheel',e=>{
+ if(!editMode)return;
+ e.preventDefault();
+ applyTransform({size:view.size+(e.deltaY<0?4:-4)},true);
+},{passive:false});
+
 const __cdExport={
+ apiVersion:'2.0',
  get out(){return out},
  get layer(){return layer},
  get project(){return project},
@@ -451,7 +515,40 @@ const __cdExport={
  getScenes(){return vers().map(([key,label],idx)=>({idx,key,label}))},
  getSports(){return Object.values(catalog).map(c=>({id:c.id,label:c.label,group:c.group}))},
  getDef(){return def()},
+ renderBackgroundTick(now){frame(now||performance.now(),true)},
  getTemplateSettings(key){return getTemplateSettings(key)},
+ setTilt(deg){applyTransform({tilt:deg},true);return view.tilt},
+ setTransform(patch){applyTransform(patch,true);return {...view}},
+ toggleEditMode(on){setEditMode(on===undefined?!editMode:!!on);return editMode},
+ isEditMode(){return editMode},
+ clearAllRosters(opts){return window.__castArClearRosters?.(opts)},
+ fillMatchData(patch){return window.__castArFillMatch?.(patch)},
+ listCustomTemplates(){return Array.isArray(project.customTemplates)?structuredClone(project.customTemplates):[]},
+ upsertCustomTemplate(tpl){
+  if(!tpl||!tpl.id||!tpl.label||!Array.isArray(tpl.layers)||!tpl.layers.length)throw Error('Template inválido (exige id, label e layers).');
+  if(!Array.isArray(project.customTemplates))project.customTemplates=[];
+  const clean={id:String(tpl.id).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40),label:String(tpl.label).slice(0,40),sports:Array.isArray(tpl.sports)?tpl.sports:[],defaults:tpl.defaults||null,layers:tpl.layers.slice(0,40)};
+  const ix=project.customTemplates.findIndex(x=>x.id===clean.id);
+  if(ix>=0)project.customTemplates[ix]=clean;else project.customTemplates.push(clean);
+  if(clean.defaults){ensureTemplateSettings()['custom:'+clean.id]={size:100,x:0,y:0,yaw:0,tilt:0,color:project.color||'#7c5cff',mode:'fixed',...clean.defaults}}
+  if(typeof showTiles==='function')showTiles();
+  invalidate();
+  const idx=vers().findIndex(v=>v[0]==='custom:'+clean.id);
+  if(idx>=0)change(idx);
+  return clean;
+ },
+ removeCustomTemplate(id){
+  if(!Array.isArray(project.customTemplates))return false;
+  const before=project.customTemplates.length;
+  project.customTemplates=project.customTemplates.filter(x=>x.id!==id);
+  if(project.customTemplates.length===before)return false;
+  if(which>=vers().length)which=0;
+  if(typeof showTiles==='function')showTiles();
+  change(which);invalidate();return true;
+ },
+ exportTemplatePack(){return {schema:'castar-templates-1',templates:Array.isArray(project.customTemplates)?structuredClone(project.customTemplates):[]}},
+ getTemplateSchemaUrl(){return './TEMPLATE-SCHEMA.json'},
+ getAiGuideUrl(){return './AI-TEMPLATES.md'},
  copyTemplateSettings(fromKey,toKey){return copyTemplateSettings(fromKey,toKey)},
  applyTemplateSettingsAll(fromKey){return applyTemplateSettingsAll(fromKey)},
  resetTemplateSettings(key){return resetTemplateSettings(key)},
@@ -466,9 +563,22 @@ const __cdExport={
  },
 };
 window.__castArStudio=__cdExport;
-window.addEventListener('DOMContentLoaded',async()=>{
+let sportsBooted=false,sportsBooting=false;
+async function bootSportsIfNeeded(){
+ if(sportsBooted){window.__castArResumeSports?.();return}
+ if(sportsBooting)return;
+ sportsBooting=true;
  try{
+  $('loading').hidden=false;
   await Promise.all([atlas.decode(),arena.decode(),cage.decode(),athletes.decode(),fighters.decode(),document.fonts.load('60px Esporte'),document.fonts.load('bold 20px Inter')]);
-  await initSports();$('loading').hidden=true;last=report=performance.now();window.__castArStudioReady?.();requestAnimationFrame(frame)
+  await initSports();$('loading').hidden=true;sportsBooted=true;last=report=performance.now();window.__castArStudioReady?.();
+  if(!window.__cdModePending&&!window.CastArVirtualSet?.isActive?.())requestAnimationFrame(frame)
  }catch(e){$('loading').textContent='Falha ao iniciar o estúdio. Recarregue a página. '+e.message;console.error(e)}
+ finally{sportsBooting=false}
+}
+window.__castArStartSports=bootSportsIfNeeded;
+window.__castArResumeSports=()=>{if(sportsBooted&&!window.__cdModePending&&!window.CastArVirtualSet?.isActive?.()){last=performance.now();requestAnimationFrame(frame)}};
+window.addEventListener('DOMContentLoaded',()=>{
+ if(window.__cdModePending){$('loading').hidden=true;window.__castArStudioReady?.();return}
+ bootSportsIfNeeded();
 });

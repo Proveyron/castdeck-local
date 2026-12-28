@@ -857,11 +857,14 @@ export function createPtzHud({ S, getSig, applyAdjust }) {
     root.querySelector('#visca-name').focus();
   }
 
-  function deleteViscaCamera(id) {
+  async function deleteViscaCamera(id) {
     const list = loadPtzCameras();
     const cam = list.find((c) => c.id === id);
     if (!cam) return;
-    if (!confirm('Excluir a câmera PTZ ' + (cam.name || cam.host) + '?')) return;
+    const ok = window.__castdeckDialog?.confirm
+      ? await window.__castdeckDialog.confirm('Excluir a câmera PTZ ' + (cam.name || cam.host) + '?', { ok: 'Excluir', danger: true })
+      : confirm('Excluir a câmera PTZ ' + (cam.name || cam.host) + '?');
+    if (!ok) return;
     const next = list.filter((c) => c.id !== id);
     savePtzCameras(next);
     if (viscaConfig?.id === id) { viscaConfig = null; viscaOn = false; mode = 'uvc'; viscaOnline = false; }

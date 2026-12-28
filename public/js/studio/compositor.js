@@ -615,6 +615,7 @@ export class Compositor {
       nc.sceneSlots = sc.freeScene ? (sc.sceneSlots || []) : [];
       nc.sceneIds = sc.freeScene ? (sc.sceneIds || []) : [];
       nc.sceneKeys = sc.freeScene ? (sc.sceneKeys || []) : [];
+      nc.sceneBg = sc.sceneBg && sc.sceneBg.type ? { ...sc.sceneBg } : null;
       nc.noShadowIds = new Set(sc.noShadowIds || []);
       nc.snap = true;
       const nextAnc = new Set(ancestors || []);
@@ -1303,7 +1304,7 @@ export class Compositor {
     const el = useAlphaCanvas ? s.canvasEl : s.el;
     const isImg = el instanceof HTMLImageElement;
     const isCanvas = el instanceof HTMLCanvasElement;
-    const alphaSrc = s.kind === 'image' || ((s.kind === 'browser' || s.kind === 'ar') && !!s.transparent);
+    const alphaSrc = s.kind === 'image' || s.kind === 'scene' || ((s.kind === 'browser' || s.kind === 'ar') && !!s.transparent);
     const vw = isImg ? el.naturalWidth : (isCanvas ? el.width : el.videoWidth);
     const vh = isImg ? el.naturalHeight : (isCanvas ? el.height : el.videoHeight);
     const { ctx, W, H } = this;
@@ -1394,15 +1395,17 @@ export class Compositor {
     // enquadramento da fonte também vale no PIP: ajuste manual (zoom/posição/corte/fit) e enquadramento
     // automático (efeitos de vídeo) são respeitados, igual ao desenho do palco.
     const adjust = s.adjust ? normalizeAdjust(s.adjust) : null;
-    // conteúdo wide (browser, tela, mídia) aparece inteiro no PIP, com fundo desfocado; câmera em retrato também.
+    // conteúdo wide (browser, tela, mídia) ou retrato (vídeo/playlist vertical) aparece inteiro no PIP, com fundo desfocado.
     const wideContent = ['browser', 'screen', 'media', 'image'].includes(s.kind) && vw / vh > w / h * 1.05;
+    const mediaAspectDiff = s.kind === 'media' && !s.camOff && !isImg && vw > 0 && vh > 0 && w > 0 && h > 0
+      && Math.abs((vw / vh) / (w / h) - 1) > 0.12;
     const autoPortrait = isAutoPortrait({ source: s, vw, vh, vertical: this.vertical, adjust });
-    const contain = sourceContain({ source: s, vw, vh, vertical: this.vertical, adjust, baseContain: wideContent });
+    const contain = sourceContain({ source: s, vw, vh, vertical: this.vertical, adjust, baseContain: wideContent || mediaAspectDiff });
     const fx = !contain && this.vfx && s.kind === 'camera' && !isImg && !isCanvas ? this.vfx.frame(s.id, el) : null;
     const gFocus = !contain && s.kind === 'camera' ? this.vfx?.globalFocus?.(s.id, el, { vertical: this.vertical }) || null : null;
     const focus = gFocus || fx?.focus || null;
     if (contain && !alphaSrc) {
-      if (wideContent || autoPortrait) {
+      if (wideContent || autoPortrait || mediaAspectDiff) {
         this.blurredCover(el, x, y, w, h, vw, vh, `pip:${s.id}`);
       } else {
         ctx.fillStyle = '#000';
@@ -1591,9 +1594,9 @@ export class Compositor {
     const uH = this.uh(); // unidade de interface: em 9:16 usa a escala do 16:9
     const tickerH = this._layerOnly ? (this._reserveTickerH || 0) : (this.isNested ? 0 : (this.ticker ? Math.round(uH * 0.062) : 0));
 
-    // fundo (cena aninhada usa fundo transparente para sobrepor outras fontes como no OBS;
-    // se a cena tiver fundo próprio `sceneBg`, usa ele; senão usa o fundo padrão do estúdio)
-    if (this.isNested) {
+    // fundo (cena aninhada sem fundo próprio usa transparência para sobrepor outras fontes como no OBS;
+    // se a cena tiver fundo próprio `sceneBg`, desenha esse fundo dentro da fonte da cena!)
+    if (this.isNested && !(this.sceneBg && this.sceneBg.type)) {
       ctx.clearRect(0, 0, W, H);
     } else {
       const bg = this.sceneBg && this.sceneBg.type ? this.sceneBg : (brand.background || {});
@@ -1626,7 +1629,7 @@ export class Compositor {
     }
 
     // layout + animaÃ§Ã£o (interpolaÃ§Ã£o exponencial suave)
-    const takeItem = this.take ? this.sources.get(this.take) : null;
+    const takeItem = this.take ? this.getRenderSource(this.take, this._ancestors, this._depth) : null;
     const soloItem = takeItem || (this.solo && this.stage.includes(this.solo) ? this.getRenderSource(this.solo, this._ancestors, this._depth) : null);
     const items = soloItem ? [soloItem] : this.stage.map((id) => this.getRenderSource(id, this._ancestors, this._depth)).filter(Boolean);
     // Ã¡rea do banner medida no quadro anterior (some assim que ele comeÃ§a a sair, e as imagens voltam ao tamanho cheio)
@@ -2637,7 +2640,7 @@ export class Compositor {
     if (s.kind === 'ar' && !this.isNested) this._drewArSource = true;
     const shape = a.shape === 'circle' || a.shape === 'oval' ? a.shape : null;
     const useAlphaCanvas = (s.kind === 'browser' || s.kind === 'ar') && !!s.transparent && s.canvasEl instanceof HTMLCanvasElement;
-    const alphaSrc = s.kind === 'image' || ((s.kind === 'browser' || s.kind === 'ar') && !!s.transparent);
+    const alphaSrc = s.kind === 'image' || s.kind === 'scene' || ((s.kind === 'browser' || s.kind === 'ar') && !!s.transparent);
     const shadowOff = alphaSrc || brand.shadows === false || (this.freeScene ? a.shadow === false : (a.shadow === false || this.noShadowIds?.has(a.srcId || s.id)));
     if (!shadowOff && !a.full && !isNested && !this.lowPower && !this.liteRender) {
       ctx.shadowColor = 'rgba(0,0,0,.45)';
@@ -2720,9 +2723,11 @@ export class Compositor {
         }
       } else {
         if (contain && !alphaSrc) {
-          if (autoPortrait || (this.vertical && !isImg && vw / vh > a.w / a.h * 1.05)) {
-            // Retrato no palco horizontal (ou 16:9 dentro de 9:16): preenche com o próprio quadro
-            // desfocado e mostra a fonte inteira, sem forçar o enquadramento horizontal.
+          const mediaAspectDiff = s.kind === 'media' && !s.camOff && !isImg && vw > 0 && vh > 0 && drawW > 0 && drawH > 0
+            && Math.abs((vw / vh) / (drawW / drawH) - 1) > 0.12;
+          if (autoPortrait || mediaAspectDiff || (this.vertical && !isImg && vw / vh > a.w / a.h * 1.05)) {
+            // Retrato no palco horizontal (ou 16:9 dentro de 9:16, ou vídeo/playlist vertical): preenche com o
+            // próprio quadro desfocado e mostra o vídeo inteiro, sem barras pretas.
             this.blurredCover(el, drawX, drawY, drawW, drawH, vw, vh, `v:${s.id}`);
           } else {
             ctx.fillStyle = '#000';
@@ -2740,7 +2745,9 @@ export class Compositor {
       // Seek/rebuffer: mostra o Ãºltimo quadro bom em vez do desenho de iniciais.
       const c = this._frameCache.get(s.id);
       if (contain) {
-        if (autoPortrait || (this.vertical && c.width / c.height > a.w / a.h * 1.05)) {
+        const cacheAspectDiff = s.kind === 'media' && !s.camOff && c.width > 0 && c.height > 0 && a.w > 0 && a.h > 0
+          && Math.abs((c.width / c.height) / (a.w / a.h) - 1) > 0.12;
+        if (autoPortrait || cacheAspectDiff || (this.vertical && c.width / c.height > a.w / a.h * 1.05)) {
           this.blurredCover(c, a.x, a.y, a.w, a.h, c.width, c.height, `vcache:${s.id}`);
         } else {
           ctx.fillStyle = '#000';
@@ -3233,6 +3240,7 @@ export class VerticalView {
     this.view.sources = main.sources;
     this.view.images = main.images;
     this.view.socialImgs = main.socialImgs;
+    this.view.getNestedScene = main.getNestedScene;
     this.stream = this.view.canvas.captureStream();
   }
 
@@ -3323,6 +3331,7 @@ export class PreviewView {
     this.view.sources = main.sources;
     this.view.images = main.images;
     this.view.socialImgs = main.socialImgs;
+    this.view.getNestedScene = main.getNestedScene;
   }
 
   setFps(fps) {
@@ -3330,9 +3339,9 @@ export class PreviewView {
     this.minGap = 1000 / this.fps - 4;
   }
 
-  set(scene) {
+  set(scene, { animate = false } = {}) {
     this.scene = { take: null, stage: null, layout: null, solo: undefined, freeScene: false, sceneSlots: [], sceneIds: [], sceneKeys: [], sceneBg: undefined, ...scene };
-    this.view.snap = true;
+    this.view.snap = !animate;
   }
 
   render() {

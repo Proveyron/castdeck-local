@@ -56,14 +56,20 @@ function newPlayer(def,k,i){
  return {n:String(i+1).padStart(2,'0'),name:fight?(i?['Nina Lopes','Laura Rios','Ana Lima','Bia Reis','Dani Cruz','Lia Melo'][(2*i-2+k)%6]:['Davi Costa','Alex Vega'][k]):names[ix],
   role:fight?(k?'Academia Norte':'Equipe Rio'):def.roles[i%def.roles.length],country:k?'MEX':'BRA',age:k?'28':'30',height:k?'181':'178',weight:k?'70,1':'70,3',reach:k?'186':'183',record:k?'15-3-0':'17-2-0',stats:values,pic,image:''}
 }
-function scenesFor(d){
+function scenesFor(d,customList=[]){
  const shared=[['single','Destaque'],['lower','GC de atleta'],['result','Resultado'],['logo','Logo 3D']];
- if(d.type==='fight')return [['faceoff','Encarada'],['tape','Comparativo'],['card','Card de lutas'],['round',d.period],['live','Placar ao vivo'],['profile','Cartel'],['lower','GC de atleta'],['result','Resultado'],['logo','Logo 3D'],['single','Estatísticas']];
- if(d.type==='rank')return [['rank',d.id==='surf'?'Bateria':'Classificação'],['leaders','Pódio'],['gallery','Competidores'],['live','Tempo ao vivo'],...shared];
- const team=d.n>=3;
- const base=[['versus','Confronto'],['gallery',team?'Escalação':d.n===2?'Dupla':'Atleta'],[team?'lineup':'tape',team?'Formação':'Frente a frente'],['board','Placar'],['live','Placar ao vivo'],...shared,['tapeStats','Duelo de dados']];
- if(isSoccer(d.id))return [base[0],['pitchCrest','Escudo gramado'],...base.slice(1)];
- return base
+ let base;
+ if(d.type==='fight')base=[['faceoff','Encarada'],['tape','Comparativo'],['card','Card de lutas'],['round',d.period],['live','Placar ao vivo'],['profile','Cartel'],['lower','GC de atleta'],['result','Resultado'],['logo','Logo 3D'],['single','Estatísticas']];
+ else if(d.type==='rank')base=[['rank',d.id==='surf'?'Bateria':'Classificação'],['leaders','Pódio'],['gallery','Competidores'],['live','Tempo ao vivo'],...shared];
+ else{
+  const team=d.n>=3;
+  const arr=[['versus','Confronto'],['gallery',team?'Escalação':d.n===2?'Dupla':'Atleta'],[team?'lineup':'tape',team?'Formação':'Frente a frente'],['board','Placar'],['live','Placar ao vivo'],...shared,['tapeStats','Duelo de dados']];
+  base=isSoccer(d.id)?[arr[0],['pitchCrest','Escudo gramado'],...arr.slice(1)]:arr;
+ }
+ const extras=(Array.isArray(customList)?customList:[])
+  .filter(t=>t&&t.id&&t.label&&(!Array.isArray(t.sports)||!t.sports.length||t.sports.includes(d.id)))
+  .map(t=>['custom:'+t.id,String(t.label).slice(0,40)]);
+ return extras.length?[...base,...extras]:base
 }
 function cardTermFor(d){
  if(!d)return {singular:'Jogo',plural:'Jogos'};
@@ -131,7 +137,7 @@ function preset(id){
   period:1,periods:fight?(id==='boxe'?12:id==='bjj'||id==='judo'?1:3):ball?(id==='soft'?7:9):sets?(id==='volei'?5:3):rank?(id==='surf'?1:30):d.period==='Quarto'?4:id==='3x3'?1:['areia','esports'].includes(id)?3:2,
   clock:d.seconds,countDown:!!d.seconds,serve:0,tie:false,balls:0,strikes:0,outs:0,bases:[false,false,false],down:1,yards:10,
   winner:0,result:fight?(id==='bjj'?'Finalização':id==='judo'?'Ippon':'Decisão unânime'):'Fim de jogo',side:0,
-  formation:'4-3-3',incident:0,subIn:0,roundTime:d.seconds,pitchGoals:true,pitchMode:'both',marks:['','','',''],logo:0,depth:34,angle:-19,motion:true,logoSize:100,bug:false,scene:0,placement:{size:100,x:0,y:0,yaw:0},templateSettings:{}};
+  formation:'4-3-3',incident:0,subIn:0,roundTime:d.seconds,pitchGoals:true,pitchMode:'both',marks:['','','',''],logo:0,depth:34,angle:-19,motion:true,logoSize:100,bug:false,scene:0,placement:{size:100,x:0,y:0,yaw:0,tilt:0},templateSettings:{},customTemplates:[]};
  p.cards=[snapshotCard(p)];
  p.cardIdx=0;
  return p;
@@ -143,16 +149,20 @@ function validProject(p){
  if(!Object.hasOwn(p,'incident'))p.incident=0;
  if(!Object.hasOwn(p,'subIn'))p.subIn=0;
  if(!Object.hasOwn(p,'roundTime'))p.roundTime=catalog[p.sport].seconds;
+ if(typeof p.pitchGoals!=='boolean')p.pitchGoals=true;
+ if(!['both','home','away'].includes(p.pitchMode))p.pitchMode='both';
+ if(!Array.isArray(p.customTemplates))p.customTemplates=[];
+ if(p.placement&&!Object.hasOwn(p.placement,'tilt'))p.placement.tilt=0;
  const goodText=x=>typeof x==='string'&&x.length<=120,goodImg=x=>x===''||typeof x==='string'&&x.length<6000000&&/^data:image\/(png|webp|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(x);
  const okInt=(x,max=9999,min=0)=>Number.isInteger(x)&&x>=min&&x<=max;
  const hex=x=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x);
  function verify(t){if(!t)throw Error('Projeto inválido ou incompleto. Os dados atuais foram mantidos.')}
  verify([p.event,p.subtitle,p.result,p.sponsor].every(goodText)&&hex(p.color)&&Array.isArray(p.marks)&&p.marks.length===4&&p.marks.every(goodImg));
  verify([p.countDown,p.tie,p.motion,p.bug].every(x=>typeof x==='boolean')&&Array.isArray(p.bases)&&p.bases.length===3&&p.bases.every(x=>typeof x==='boolean'));
- verify([p.serve,p.side,p.winner].every(x=>okInt(x,1))&&okInt(p.period,9999,1)&&okInt(p.periods,9999,1)&&p.period<=p.periods&&okInt(p.clock,359999)&&okInt(p.logo,3)&&okInt(p.scene,scenesFor(catalog[p.sport]).length-1));
+ verify([p.serve,p.side,p.winner].every(x=>okInt(x,1))&&okInt(p.period,9999,1)&&okInt(p.periods,9999,1)&&p.period<=p.periods&&okInt(p.clock,359999)&&okInt(p.logo,3)&&okInt(p.scene,scenesFor(catalog[p.sport],p.customTemplates).length-1));
  verify(okInt(p.depth,80)&&okInt(p.angle,65,-65)&&okInt(p.logoSize,130,45)&&[p.balls,p.strikes,p.outs,p.down,p.yards].every(x=>okInt(x)));
  verify(formations.includes(p.formation)&&okInt(p.incident,incidents.length-1)&&okInt(p.subIn,59)&&okInt(p.roundTime,359999));
- verify(p.placement&&Object.keys(p.placement).length===4&&okInt(p.placement.size,160,35)&&okInt(p.placement.x,600,-600)&&okInt(p.placement.y,340,-340)&&okInt(p.placement.yaw,45,-45));
+ verify(p.placement&&okInt(p.placement.size,160,35)&&okInt(p.placement.x,600,-600)&&okInt(p.placement.y,340,-340)&&okInt(p.placement.yaw,45,-45)&&okInt(p.placement.tilt??0,45,-45));
  verify(Array.isArray(p.sides)&&p.sides.length===2);
  for(let s of p.sides){
   verify([s.name,s.short].every(goodText)&&hex(s.color)&&Array.isArray(s.list)&&s.list.length>0&&s.list.length<=60&&okInt(s.active,s.list.length-1)&&[s.score,s.sets,s.games].every(x=>okInt(x)));

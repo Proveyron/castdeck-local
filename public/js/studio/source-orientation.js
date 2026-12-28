@@ -19,7 +19,13 @@ export function sourceContain({ source, vw, vh, vertical = false, adjust = null,
   return !vertical && source?.kind === 'camera' && isPortraitVideo(vw, vh);
 }
 
-// Verdadeiro só quando o enquadramento automático de retrato está agindo (para usar fundo desfocado).
+// Verdadeiro quando o enquadramento automático de retrato está agindo (câmera ou vídeo/playlist vertical
+// em palco horizontal) para preencher com fundo desfocado em vez de barras pretas.
 export function isAutoPortrait({ source, vw, vh, vertical = false, adjust = null } = {}) {
-  return !adjust && !vertical && source?.kind === 'camera' && isPortraitVideo(vw, vh);
+  const isMedia = source?.kind === 'media' && !source?.camOff;
+  if (!vertical && isPortraitVideo(vw, vh)) {
+    if (!adjust && source?.kind === 'camera') return true;
+    if (isMedia && (!adjust || adjust.fit === 'contain')) return true;
+  }
+  return false;
 }

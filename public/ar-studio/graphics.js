@@ -7,7 +7,7 @@ const imgAsset=name=>Object.assign(new Image(),{src:name+'.png'});
 const atlas=imgAsset('elenco'),arena=imgAsset('arena'),cage=imgAsset('cage'),athletes=imgAsset('athletes'),fighters=imgAsset('fighters');
 const def=()=>catalog[project.sport],isFight=()=>def().type==='fight',isRank=()=>def().type==='rank';
 const team=k=>project.sides[k],athlete=k=>team(k).list[team(k).active];
-const selected=()=>athlete(project.side), vers=()=>scenesFor(def());
+const selected=()=>athlete(project.side), vers=()=>scenesFor(def(),project?.customTemplates);
 const picCache=new Map();
 const cached=data=>{if(!data)return null;let img=picCache.get(data);if(!img){img=new Image();img.src=data;picCache.set(data,img)}return img};
 const drawPhoto=(c,a,x,y,w,h)=>{

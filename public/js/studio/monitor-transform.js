@@ -10,6 +10,8 @@ const SNAP_EPS = 0.014;
 
 export function createMonitorTransformOverlay({ container, cv, target, getView, getScenes, isEnabled, isSwitcherOn, onFallbackDragStart, onContextMenu }) {
   if (!container || !cv) return null;
+  const t = (s) => window.CDi18n?.t?.(s) ?? s;
+  const resizeTip = t('Redimensionar (Shift = proporção · Alt = cortar)');
 
   const layer = document.createElement('div');
   layer.className = `cd-xf-layer ${target === 'pvw' ? 'is-pvw' : 'is-pgm'}`;
@@ -17,12 +19,14 @@ export function createMonitorTransformOverlay({ container, cv, target, getView, 
   layer.innerHTML = `
     <div class="cd-xf-guide vx" hidden></div>
     <div class="cd-xf-guide hy" hidden></div>
+    <div class="cd-xf-shift-hint" hidden></div>
+    <div class="cd-xf-swap-mark" hidden><span>${t('Soltar para trocar')}</span></div>
     <div class="cd-xf-box" hidden>
       <span class="cd-xf-label"></span>
-      <span class="cd-xf-h nw" data-h="nw" title="Redimensionar (Shift = proporção · Alt = cortar)"></span>
-      <span class="cd-xf-h ne" data-h="ne" title="Redimensionar (Shift = proporção · Alt = cortar)"></span>
-      <span class="cd-xf-h sw" data-h="sw" title="Redimensionar (Shift = proporção · Alt = cortar)"></span>
-      <span class="cd-xf-h se" data-h="se" title="Redimensionar (Shift = proporção · Alt = cortar)"></span>
+      <span class="cd-xf-h nw" data-h="nw" title="${resizeTip}"></span>
+      <span class="cd-xf-h ne" data-h="ne" title="${resizeTip}"></span>
+      <span class="cd-xf-h sw" data-h="sw" title="${resizeTip}"></span>
+      <span class="cd-xf-h se" data-h="se" title="${resizeTip}"></span>
     </div>`;
   container.appendChild(layer);
 
@@ -30,11 +34,13 @@ export function createMonitorTransformOverlay({ container, cv, target, getView, 
   const lbl = layer.querySelector('.cd-xf-label');
   const gx = layer.querySelector('.cd-xf-guide.vx');
   const gy = layer.querySelector('.cd-xf-guide.hy');
+  const shiftHint = layer.querySelector('.cd-xf-shift-hint');
+  const swapMark = layer.querySelector('.cd-xf-swap-mark');
 
   let drag = null;
   let lastBoxKey = '';
 
-  const hideGuides = () => { gx.hidden = true; gy.hidden = true; };
+  const hideGuides = () => { gx.hidden = true; gy.hidden = true; if (swapMark) swapMark.hidden = true; if (shiftHint) shiftHint.hidden = true; };
 
   const toCanvas = (e) => {
     const view = getView?.();
@@ -97,17 +103,19 @@ export function createMonitorTransformOverlay({ container, cv, target, getView, 
 
   let lastFsPseudoAt = 0;
   let lastFsPseudo = false;
-  function activeContext() {
+  function activeContext({ allowFullscreen = false } = {}) {
     if (!isEnabled?.()) return null;
     const scenes = getScenes?.();
     if (!scenes) return null;
-    if (document.fullscreenElement) return null;
-    const now = performance.now();
-    if (now - lastFsPseudoAt >= 250) {
-      lastFsPseudoAt = now;
-      lastFsPseudo = !!document.querySelector('.fs-pseudo');
+    if (!allowFullscreen) {
+      if (document.fullscreenElement) return null;
+      const now = performance.now();
+      if (now - lastFsPseudoAt >= 250) {
+        lastFsPseudoAt = now;
+        lastFsPseudo = !!document.querySelector('.fs-pseudo');
+      }
+      if (lastFsPseudo) return null;
     }
-    if (lastFsPseudo) return null;
     const scene = scenes.getEditableScene?.(target);
     if (!scene) return null;
     const view = getView?.();
@@ -150,12 +158,17 @@ export function createMonitorTransformOverlay({ container, cv, target, getView, 
     const crop0 = normCrop(rect0.crop);
     const shape0 = normShape(rect0.shape);
     const shadow0 = rect0.shadow === false ? false : undefined;
+    // Arraste normal = trocar de lugar com outro slot; Shift + arrastar (ou menu "Mover") = reposicionar livremente.
+    const moveOnce = mode === 'move' && !!window.__cdMoveOnce;
+    if (moveOnce) window.__cdMoveOnce = false;
+    const isSwap = mode === 'move' && !e.shiftKey && !moveOnce;
     drag = {
       scenes: ctx.scenes,
       scene,
       idx,
-      mode, // 'move' | 'resize'
+      mode: isSwap ? 'swap' : mode, // 'move' | 'resize' | 'swap'
       handle,
+      swapTarget: -1,
       sx: e.clientX,
       sy: e.clientY,
       R,
@@ -179,6 +192,35 @@ export function createMonitorTransformOverlay({ container, cv, target, getView, 
     const dx = (e.clientX - drag.sx) / drag.R.width;
     const dy = (e.clientY - drag.sy) / drag.R.height;
     if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
+    if (drag.mode === 'swap') {
+      drag.moved = true;
+      gx.hidden = true;
+      gy.hidden = true;
+      const entry = ctx.view.hitEntry?.(...toCanvas(e));
+      const tIdx = entry ? findSlotIndex(drag.scene, entry) : -1;
+      drag.swapTarget = tIdx >= 0 && tIdx !== drag.idx ? tIdx : -1;
+      if (shiftHint) {
+        shiftHint.textContent = drag.swapTarget >= 0
+          ? `${t('Trocar com')} #${drag.swapTarget + 1} · ${t('Segure Shift para mover livremente')}`
+          : t('Segure Shift para mover livremente');
+        shiftHint.hidden = false;
+      }
+      if (swapMark && drag.swapTarget >= 0) {
+        const targetRect = rectOf(drag.scene, drag.swapTarget, ctx.view);
+        if (targetRect) {
+          swapMark.style.left = `${(targetRect.x * 100).toFixed(3)}%`;
+          swapMark.style.top = `${(targetRect.y * 100).toFixed(3)}%`;
+          swapMark.style.width = `${(targetRect.w * 100).toFixed(3)}%`;
+          swapMark.style.height = `${(targetRect.h * 100).toFixed(3)}%`;
+          const sp = swapMark.querySelector('span');
+          if (sp) sp.textContent = `${t('Trocar com')} #${drag.swapTarget + 1}`;
+          swapMark.hidden = false;
+        }
+      } else if (swapMark) {
+        swapMark.hidden = true;
+      }
+      return;
+    }
     if (!drag.moved) {
       drag.moved = true;
       ctx.scenes.pushUndo?.(drag.scene);
@@ -265,6 +307,13 @@ export function createMonitorTransformOverlay({ container, cv, target, getView, 
     const d = drag;
     drag = null;
     hideGuides();
+    if (d.mode === 'swap') {
+      if (d.moved && d.swapTarget >= 0 && d.swapTarget !== d.idx && d.scenes && d.scene) {
+        d.scenes.swapSlotPositions?.(d.scene, d.idx, d.swapTarget, { target });
+      }
+      sync();
+      return;
+    }
     if (d.moved && d.scenes && d.scene) {
       d.scenes.updateSlotLive(d.scene, d.idx, d.lastSlot, { commit: true, target });
     }
@@ -288,7 +337,7 @@ export function createMonitorTransformOverlay({ container, cv, target, getView, 
   // Botão direito sobre a caixa ou sobre o canvas abre menu de contexto da fonte/cena.
   const openCtx = (e, forcedIdx = -1) => {
     if (!onContextMenu) return;
-    const ctx = activeContext();
+    const ctx = activeContext({ allowFullscreen: true });
     if (!ctx) return;
     let idx = forcedIdx;
     if (idx < 0) {
@@ -320,7 +369,7 @@ export function createMonitorTransformOverlay({ container, cv, target, getView, 
     if (sel.sceneId !== ctx.scene.id || sel.idx < 0) return;
     e.preventDefault();
     e.stopPropagation();
-    ctx.scenes.toggleFullscreenItem?.(ctx.scene, sel.idx, ctx.view);
+    ctx.scenes.toggleFullscreenItem?.(ctx.scene, sel.idx, ctx.view, { target });
     sync();
   });
 
@@ -333,7 +382,7 @@ export function createMonitorTransformOverlay({ container, cv, target, getView, 
     if (idx < 0) return;
     e.preventDefault();
     e.stopPropagation();
-    ctx.scenes.toggleFullscreenItem?.(ctx.scene, idx, ctx.view);
+    ctx.scenes.toggleFullscreenItem?.(ctx.scene, idx, ctx.view, { target });
     sync();
   }, true);
 

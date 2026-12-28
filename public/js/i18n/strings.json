@@ -6371,6 +6371,36 @@
     "Supprimer",
     "Löschen"
   ],
+  "Remover do histórico": [
+    "Remove from history",
+    "Quitar del historial",
+    "Retirer de l'historique",
+    "Aus Verlauf entfernen"
+  ],
+  "Apagar título rápido": [
+    "Delete quick title",
+    "Borrar título rápido",
+    "Supprimer le titre rapide",
+    "Schnelltitel löschen"
+  ],
+  "Limpar histórico": [
+    "Clear history",
+    "Limpiar historial",
+    "Effacer l'historique",
+    "Verlauf leeren"
+  ],
+  "Apagar GC": [
+    "Delete lower-third",
+    "Borrar GC",
+    "Supprimer le bandeau",
+    "Bauchbinde löschen"
+  ],
+  "Título rápido removido.": [
+    "Quick title removed.",
+    "Título rápido eliminado.",
+    "Titre rapide supprimé.",
+    "Schnelltitel entfernt."
+  ],
   "Apagar a cena": [
     "Delete the scene",
     "Borrar la escena",
@@ -8298,10 +8328,10 @@
     "Version, System, Speicher, FFmpeg, Tunnel und Raumstatus herunterladen, um sie dem Support anzuhängen."
   ],
   "Baixo": [
-    "Low",
-    "Bajo",
+    "Down",
+    "Abajo",
     "Bas",
-    "Niedrig"
+    "Unten"
   ],
   "Baixo %": [
     "Low %",
@@ -10681,9 +10711,9 @@
   ],
   "Clique na miniatura = prévia · duplo clique = corte direto · botão direito = ações": [
     "Click thumbnail = preview · double-click = direct cut · right-click = actions",
-    "Clic en miniatura = vista previa · doble clic = corte directo · clic derecho = acciones",
-    "Clic sur vignette = aperçu · double-clic = coupe directe · clic droit = actions",
-    "Klick auf Vorschaubild = Vorschau · Doppelklick = Direktschnitt · Rechtsklick = Aktionen"
+    "Clic miniatura = vista previa · doble clic = corte directo · clic derecho = acciones",
+    "Clic miniature = aperçu · double-clic = coupe directe · clic droit = actions",
+    "Klick Vorschaubild = Vorschau · Doppelklick = Direktschnitt · Rechtsklick = Aktionen"
   ],
   "Clique no ponto da tela onde a legenda deve ficar. Embaixo e em cima ela desvia sozinha do GC e do letreiro.": [
     "Click the point on screen where captions should go. At the bottom and top, they automatically avoid the lower third (GC) and ticker.",
@@ -12732,10 +12762,10 @@
     "Direktschnitt: Sendet die Vorschau am exakten aktuellen Punkt direkt an den PGM-Ausgang (Enter)"
   ],
   "Corte indisponível durante a transição ou sem prévia diferente": [
-    "Cut unavailable during a transition or without a different preview",
-    "Corte no disponible durante una transición o sin una vista previa diferente",
-    "Cut indisponible pendant la transition ou sans prévisualisation différente",
-    "Schnitt während des Übergangs oder ohne abweichende Vorschau nicht verfügbar"
+    "Cut unavailable during transition or when preview matches program",
+    "Corte no disponible durante la transición o sin vista previa diferente",
+    "Coupe indisponible pendant la transition ou si l’aperçu est identique",
+    "Schnitt während Übergang oder bei identischer Vorschau nicht verfügbar"
   ],
   "Corte inteligente": [
     "Smart switching",
@@ -12751,7 +12781,7 @@
   ],
   "Corte seco": [
     "Hard cut",
-    "Corte seco",
+    "Corte directo",
     "Coupe sèche",
     "Harter Schnitt"
   ],
@@ -12762,10 +12792,10 @@
     "Harter Schnitt (CUT)"
   ],
   "Corte seco: a prévia entra no ar na hora (Espaço ou Enter)": [
-    "Hard cut: the preview goes on air instantly (Space or Enter)",
-    "Corte seco: la vista previa sale al aire al instante (Espacio o Enter)",
-    "Coupe sèche : la prévisualisation passe à l'antenne immédiatement (Espace ou Entrée)",
-    "Harter Schnitt: Die Vorschau geht sofort auf Sendung (Leertaste oder Enter)"
+    "Hard cut: preview goes live immediately (Space or Enter)",
+    "Corte directo: la vista previa sale al aire al instante (Espacio o Enter)",
+    "Coupe sèche : l’aperçu passe à l’antenne immédiatement (Espace ou Entrée)",
+    "Harter Schnitt: Vorschau geht sofort live (Leertaste oder Enter)"
   ],
   "Corte seco: a prévia entra no ar na hora (Espaço)": [
     "Hard cut: preview goes live immediately (Space)",
@@ -39269,6 +39299,12 @@
     "Scènes seul.",
     "Nur Szenen"
   ],
+  "Só Playlists": [
+    "Playlists only",
+    "Solo Playlists",
+    "Playlists seul.",
+    "Nur Playlists"
+  ],
   "Só GCs": [
     "GCs only",
     "Solo GCs",
@@ -40806,10 +40842,10 @@
     "Luma-Wipe"
   ],
   "Fade para cor": [
-    "Fade to Color",
+    "Fade to color",
     "Fundido a color",
     "Fondu vers couleur",
-    "Zu Farbe ausblenden"
+    "Farbblende"
   ],
   "Stinger": [
     "Stinger",
@@ -40818,16 +40854,16 @@
     "Stinger"
   ],
   "Swipe": [
-    "Swipe",
-    "Swipe",
-    "Swipe",
-    "Swipe"
+    "Wipe",
+    "Barrido",
+    "Volet",
+    "Wischen"
   ],
   "Slide": [
     "Slide",
-    "Slide",
-    "Slide",
-    "Slide"
+    "Deslizar",
+    "Glisser",
+    "Gleiten"
   ],
   "Luma": [
     "Luma",
@@ -40986,10 +41022,10 @@
     "WebM/MOV mit Alpha, MP4 + Track Matte oder animiertes PNG/GIF hochladen. Audio geht direkt in den Mixer."
   ],
   "Cross-dissolve padrão. Escolha Swipe, Slide, Luma, Cor ou Stinger para opções extras.": [
-    "Default cross-dissolve. Pick Swipe, Slide, Luma, Color or Stinger for extra options.",
-    "Fundido cruzado estándar. Elige Swipe, Slide, Luma, Color o Stinger para más opciones.",
-    "Fondu enchaîné standard. Choisissez Swipe, Slide, Luma, Couleur ou Stinger pour plus d’options.",
-    "Standard-Überblendung. Wähle Swipe, Slide, Luma, Farbe oder Stinger für weitere Optionen."
+    "Standard cross-dissolve. Choose Wipe, Slide, Luma, Color, or Stinger for extra options.",
+    "Disolvencia estándar. Elige Barrido, Deslizar, Luma, Color o Stinger para opciones extra.",
+    "Fondu enchaîné standard. Choisissez Volet, Glisser, Luma, Couleur ou Stinger pour plus d’options.",
+    "Standard-Überblendung. Wähle Wischen, Gleiten, Luma, Farbe oder Stinger für weitere Optionen."
   ],
   "Círculo": [
     "Circle",
@@ -41040,22 +41076,22 @@
     "Luma Uhr"
   ],
   "Swipe ←": [
-    "Swipe ←",
-    "Swipe ←",
-    "Swipe ←",
-    "Swipe ←"
+    "Wipe ←",
+    "Barrido ←",
+    "Volet ←",
+    "Wischen ←"
   ],
   "Swipe →": [
-    "Swipe →",
-    "Swipe →",
-    "Swipe →",
-    "Swipe →"
+    "Wipe →",
+    "Barrido →",
+    "Volet →",
+    "Wischen →"
   ],
   "Slide ←": [
     "Slide ←",
-    "Slide ←",
-    "Slide ←",
-    "Slide ←"
+    "Deslizar ←",
+    "Glisser ←",
+    "Gleiten ←"
   ],
   "Ao terminar": [
     "On end",
@@ -41166,52 +41202,52 @@
     "Bus-Lautstärke"
   ],
   "Swipe ↑": [
-    "Swipe ↑",
-    "Swipe ↑",
-    "Swipe ↑",
-    "Swipe ↑"
+    "Wipe ↑",
+    "Barrido ↑",
+    "Volet ↑",
+    "Wischen ↑"
   ],
   "Swipe ↓": [
-    "Swipe ↓",
-    "Swipe ↓",
-    "Swipe ↓",
-    "Swipe ↓"
+    "Wipe ↓",
+    "Barrido ↓",
+    "Volet ↓",
+    "Wischen ↓"
   ],
   "Slide →": [
     "Slide →",
-    "Slide →",
-    "Slide →",
-    "Slide →"
+    "Deslizar →",
+    "Glisser →",
+    "Gleiten →"
   ],
   "Slide ↑": [
     "Slide ↑",
-    "Slide ↑",
-    "Slide ↑",
-    "Slide ↑"
+    "Deslizar ↑",
+    "Glisser ↑",
+    "Gleiten ↑"
   ],
   "Slide ↓": [
     "Slide ↓",
-    "Slide ↓",
-    "Slide ↓",
-    "Slide ↓"
+    "Deslizar ↓",
+    "Glisser ↓",
+    "Gleiten ↓"
   ],
   "Luma Barra": [
     "Luma Bar",
     "Luma Barra",
     "Luma Barre",
-    "Luma-Balken"
+    "Luma Balken"
   ],
   "Luma Cortina": [
     "Luma Barn Door",
     "Luma Cortina",
     "Luma Rideau",
-    "Luma-Vorhang"
+    "Luma Vorhang"
   ],
   "Luma Diagonal": [
     "Luma Diagonal",
     "Luma Diagonal",
     "Luma Diagonale",
-    "Luma-Diagonal"
+    "Luma Diagonal"
   ],
   "Filtrar atalhos por nome, tecla ou ação…": [
     "Filter shortcuts by name, key, or action…",
@@ -44986,5 +45022,989 @@
     "MONITOR",
     "MONITEUR",
     "MONITOR"
+  ],
+  "Mover livremente (segure Shift)": [
+    "Move freely (hold Shift)",
+    "Mover libremente (mantén Shift)",
+    "Déplacer librement (maintenir Maj)",
+    "Frei verschieben (Shift halten)"
+  ],
+  "Modo mover ativo: arraste esta fonte para reposicionar. Atalho: segure Shift ao arrastar (arraste normal troca de lugar).": [
+    "Move mode active: drag this source to reposition. Shortcut: hold Shift while dragging (normal drag swaps slots).",
+    "Modo mover activo: arrastra esta fuente para reposicionar. Atajo: mantén Shift al arrastrar (arrastre normal intercambia espacios).",
+    "Mode déplacement actif : faites glisser cette source pour la repositionner. Raccourci : maintenez Maj en glissant (glisser normalement échange les emplacements).",
+    "Verschiebemodus aktiv: Quelle ziehen, um sie neu zu positionieren. Kürzel: Shift beim Ziehen halten (normales Ziehen tauscht Plätze)."
+  ],
+  "da prévia para o programa": [
+    "from preview to program",
+    "de vista previa a programa",
+    "de l’aperçu au programme",
+    "von Vorschau auf Programm"
+  ],
+  "Nenhum arquivo de stinger configurado — clique em ⚙ para enviar. Usando Mix.": [
+    "No stinger file configured — click ⚙ to upload. Using Mix.",
+    "Ningún archivo de stinger configurado — haz clic en ⚙ para subir. Usando Mix.",
+    "Aucun fichier stinger configuré — cliquez sur ⚙ pour importer. Mix utilisé.",
+    "Keine Stinger-Datei konfiguriert — klicke auf ⚙ zum Hochladen. Mix wird verwendet."
+  ],
+  "Blocos": [
+    "Blocks",
+    "Bloques",
+    "Blocs",
+    "Blöcke"
+  ],
+  "Faixa": [
+    "Strip",
+    "Franja",
+    "Bande",
+    "Leiste"
+  ],
+  "Visualização em blocos (grade) — clique para voltar à faixa horizontal": [
+    "Block view (grid) — click to switch back to horizontal strip",
+    "Vista en bloques (cuadrícula) — clic para volver a la franja horizontal",
+    "Vue en blocs (grille) — cliquez pour revenir à la bande horizontale",
+    "Blockansicht (Raster) — klicken, um zur horizontalen Leiste zurückzukehren"
+  ],
+  "Visualização em faixa horizontal — clique para ver miniaturas em blocos": [
+    "Horizontal strip view — click to view thumbnails in blocks",
+    "Vista en franja horizontal — clic para ver miniaturas en bloques",
+    "Vue en bande horizontale — cliquez pour afficher les miniatures en blocs",
+    "Horizontale Leiste — klicken, um Vorschaubilder in Blöcken anzuzeigen"
+  ],
+  "Soltar para trocar": [
+    "Drop to swap",
+    "Soltar para intercambiar",
+    "Déposer pour échanger",
+    "Loslassen zum Tauschen"
+  ],
+  "Trocar com": [
+    "Swap with",
+    "Intercambiar con",
+    "Échanger avec",
+    "Tauschen mit"
+  ],
+  "Cenário Virtual 3D": [
+    "3D Virtual Studio",
+    "Estudio Virtual 3D",
+    "Studio Virtuel 3D",
+    "3D-Virtuelles Studio"
+  ],
+  "AR · Esportes": [
+    "AR · Sports",
+    "AR · Deportes",
+    "AR · Sports",
+    "AR · Sport"
+  ],
+  "Escolha o modo do Cast AR": [
+    "Choose Cast AR mode",
+    "Elige el modo de Cast AR",
+    "Choisissez le mode Cast AR",
+    "Cast AR-Modus wählen"
+  ],
+  "Lembrar minha escolha": [
+    "Remember my choice",
+    "Recordar mi elección",
+    "Mémoriser mon choix",
+    "Auswahl merken"
+  ],
+  "Com bancada:": [
+    "With desk:",
+    "Con escritorio:",
+    "Avec pupitre :",
+    "Mit Pult:"
+  ],
+  "Sem bancada / sem sofá (fundo aberto):": [
+    "No desk / no sofa (open floor):",
+    "Sin escritorio / sin sofá (piso libre):",
+    "Sans pupitre / sans canapé (sol libre) :",
+    "Ohne Pult / ohne Sofa (offener Boden):"
+  ],
+  "Estúdio Clean": [
+    "Clean Studio",
+    "Estudio Limpio",
+    "Studio Épuré",
+    "Clean-Studio"
+  ],
+  "Lounge Esportes": [
+    "Sports Lounge",
+    "Lounge Deportes",
+    "Lounge Sports",
+    "Sport-Lounge"
+  ],
+  "Imagem/vídeo da janela": [
+    "Window image/video",
+    "Imagen/video de ventana",
+    "Image/vidéo de fenêtre",
+    "Fensterbild/-video"
+  ],
+  "Enviar meu cenário (img/vídeo)": [
+    "Upload my studio (img/video)",
+    "Subir mi escenario (img/video)",
+    "Importer mon décor (img/vidéo)",
+    "Eigenes Studio hochladen (Bild/Video)"
+  ],
+  "Baixar modelo PNG": [
+    "Download PNG template",
+    "Descargar plantilla PNG",
+    "Télécharger modèle PNG",
+    "PNG-Vorlage laden"
+  ],
+  "Guia JSON": [
+    "JSON Guide",
+    "Guía JSON",
+    "Guide JSON",
+    "JSON-Leitfaden"
+  ],
+  "+ Adicionar imgs/vídeos": [
+    "+ Add imgs/videos",
+    "+ Añadir imgs/videos",
+    "+ Ajouter imgs/vidéos",
+    "+ Bilder/Videos hinzufügen"
+  ],
+  "Nenhum arquivo na playlist.": [
+    "No files in playlist.",
+    "No hay archivos en la lista.",
+    "Aucun fichier dans la liste.",
+    "Keine Dateien in der Playlist."
+  ],
+  "Texto de cima (ex: ESPORTES)": [
+    "Top label (e.g. SPORTS)",
+    "Texto superior (ej: DEPORTES)",
+    "Texte du haut (ex : SPORTS)",
+    "Oberer Text (z. B. SPORT)"
+  ],
+  "Título do telão": [
+    "Screen title",
+    "Título de pantalla",
+    "Titre de l’écran",
+    "Bildschirmtitel"
+  ],
+  "Telão em tela cheia": [
+    "Screen fullscreen",
+    "Pantalla completa",
+    "Écran plein écran",
+    "Leinwand Vollbild"
+  ],
+  "Telão em tela cheia (VT)": [
+    "Screen fullscreen (VT)",
+    "Pantalla completa (VT)",
+    "Écran plein écran (VT)",
+    "Leinwand Vollbild (VT)"
+  ],
+  "Voltar ao estúdio": [
+    "Back to studio",
+    "Volver al estudio",
+    "Retour au studio",
+    "Zurück zum Studio"
+  ],
+  "5 · Tela cheia": [
+    "5 · Fullscreen",
+    "5 · Pantalla completa",
+    "5 · Plein écran",
+    "5 · Vollbild"
+  ],
+  "Câmeras virtuais": [
+    "Virtual cameras",
+    "Cámaras virtuales",
+    "Caméras virtuelles",
+    "Virtuelle Kameras"
+  ],
+  "Trocar cenário": [
+    "Switch studio set",
+    "Cambiar escenario",
+    "Changer de décor",
+    "Studio wechseln"
+  ],
+  "Playlist do telão": [
+    "Screen playlist",
+    "Lista de pantalla",
+    "Playlist de l’écran",
+    "Bildschirm-Playlist"
+  ],
+  "Próximo item": [
+    "Next item",
+    "Siguiente elemento",
+    "Élément suivant",
+    "Nächstes Element"
+  ],
+  "Item anterior": [
+    "Previous item",
+    "Elemento anterior",
+    "Élément précédent",
+    "Vorheriges Element"
+  ],
+  "Pausar / Reproduzir vídeo": [
+    "Pause / Play video",
+    "Pausar / Reproducir video",
+    "Pause / Lire la vidéo",
+    "Video pausieren / abspielen"
+  ],
+  "Ativar áudio do vídeo": [
+    "Unmute video audio",
+    "Activar audio del video",
+    "Activer le son vidéo",
+    "Videoton einschalten"
+  ],
+  "Mutar áudio do vídeo": [
+    "Mute video audio",
+    "Silenciar audio del video",
+    "Couper le son vidéo",
+    "Videoton stummschalten"
+  ],
+  "Áudio do vídeo do telão": [
+    "Screen video audio",
+    "Audio del video de pantalla",
+    "Audio de la vidéo d’écran",
+    "Ton des Bildschirmvideos"
+  ],
+  "Cortar para PGM (Tela cheia)": [
+    "Cut to PGM (Fullscreen)",
+    "Cortar a PGM (Pantalla completa)",
+    "Couper vers PGM (Plein écran)",
+    "Auf PGM schneiden (Vollbild)"
+  ],
+  "Voltar para AR Esportes": [
+    "Back to AR Sports",
+    "Volver a AR Deportes",
+    "Retour à AR Sports",
+    "Zurück zu AR Sport"
+  ],
+  "Cast AR · Saída ao vivo": [
+    "Cast AR · Live output",
+    "Cast AR · Salida en vivo",
+    "Cast AR · Sortie en direct",
+    "Cast AR · Live-Ausgabe"
+  ],
+  "Aguardando sinal do Cast AR…": [
+    "Waiting for Cast AR signal…",
+    "Esperando señal de Cast AR…",
+    "En attente du signal Cast AR…",
+    "Warte auf Cast AR-Signal…"
+  ],
+  "Chave de saída inválida.": [
+    "Invalid output key.",
+    "Clave de salida inválida.",
+    "Clé de sortie invalide.",
+    "Ungültiger Ausgabeschlüssel."
+  ],
+  "Reconectando ao Cast AR…": [
+    "Reconnecting to Cast AR…",
+    "Reconectando a Cast AR…",
+    "Reconnexion à Cast AR…",
+    "Verbindung zu Cast AR wird wiederhergestellt…"
+  ],
+  "Falha ao criar o túnel: ": [
+    "Failed to create tunnel: ",
+    "Error al crear el túnel: ",
+    "Échec de la création du tunnel : ",
+    "Tunnel konnte nicht erstellt werden: "
+  ],
+  "Mix": [
+    "Mix",
+    "Mezcla",
+    "Mix",
+    "Mix"
+  ],
+  "Varredura": [
+    "Wipe",
+    "Barrido",
+    "Volet",
+    "Wischen"
+  ],
+  "Deslizar": [
+    "Slide",
+    "Deslizar",
+    "Glisser",
+    "Gleiten"
+  ],
+  "Dissolver": [
+    "Dissolve",
+    "Disolver",
+    "Fondu",
+    "Überblenden"
+  ],
+  "Inverter": [
+    "Invert",
+    "Invertir",
+    "Inverser",
+    "Umkehren"
+  ],
+  "Cortina": [
+    "Barn Door",
+    "Cortina",
+    "Rideau",
+    "Vorhang"
+  ],
+  "Stinger (sem arquivo → Mix)": [
+    "Stinger (no file → Mix)",
+    "Stinger (sin archivo → Mezcla)",
+    "Stinger (sans fichier → Mix)",
+    "Stinger (keine Datei → Mix)"
+  ],
+  "Clique na cena = prévia · duplo clique = no ar · arraste na prévia p/ mover/redimensionar": [
+    "Click scene = preview · double-click = live · drag = swap (Shift+drag = move)",
+    "Clic escena = vista previa · doble clic = al aire · arrastra = intercambiar (Shift = mover)",
+    "Clic scène = aperçu · double-clic = direct · glisser = échanger (Maj = déplacer)",
+    "Klick Szene = Vorschau · Doppelklick = live · ziehen = tauschen (Shift = verschieben)"
+  ],
+  "Mesa de corte ligada em Cenas: escolha a prévia e corte com Espaço (ou T para dissolver).": [
+    "Switcher enabled in Scenes: pick preview and cut with Space (or T to dissolve).",
+    "Mesa de corte activada en Escenas: elige vista previa y corta con Espacio (o T para disolver).",
+    "Régie activée dans Scènes : choisissez l’aperçu et coupez avec Espace (ou T pour fondu).",
+    "Mischer in Szenen aktiviert: Vorschau wählen und mit Leertaste schneiden (oder T zum Überblenden)."
+  ],
+  "Playlist de Vídeo": [
+    "Video Playlist",
+    "Lista de Video",
+    "Playlist Vidéo",
+    "Video-Playlist"
+  ],
+  "Gerenciar playlist…": [
+    "Manage playlist…",
+    "Gestionar lista…",
+    "Gérer la playlist…",
+    "Playlist verwalten…"
+  ],
+  "Adicionar vídeos…": [
+    "Add videos…",
+    "Añadir videos…",
+    "Ajouter des vidéos…",
+    "Videos hinzufügen…"
+  ],
+  "Adicionar vídeos": [
+    "Add videos",
+    "Añadir videos",
+    "Ajouter des vidéos",
+    "Videos hinzufügen"
+  ],
+  "Próximo vídeo": [
+    "Next video",
+    "Siguiente video",
+    "Vidéo suivante",
+    "Nächstes Video"
+  ],
+  "Vídeo anterior": [
+    "Previous video",
+    "Video anterior",
+    "Vidéo précédente",
+    "Vorheriges Video"
+  ],
+  "Recomeçar": [
+    "Restart",
+    "Reiniciar",
+    "Recommencer",
+    "Neu starten"
+  ],
+  "Pausar / Reproduzir": [
+    "Pause / Play",
+    "Pausar / Reproducir",
+    "Pause / Lecture",
+    "Pause / Wiedergabe"
+  ],
+  "Nova Playlist de Vídeo…": [
+    "New Video Playlist…",
+    "Nueva Lista de Video…",
+    "Nouvelle Playlist Vidéo…",
+    "Neue Video-Playlist…"
+  ],
+  "Importar fila do PLAYOUT como Playlist": [
+    "Import PLAYOUT queue as Playlist",
+    "Importar cola de PLAYOUT como Lista",
+    "Importer la file PLAYOUT en Playlist",
+    "PLAYOUT-Warteschlange als Playlist importieren"
+  ],
+  "Vídeo adicionado à playlist!": [
+    "Video added to playlist!",
+    "¡Video añadido a la lista!",
+    "Vidéo ajoutée à la playlist !",
+    "Video zur Playlist hinzugefügt!"
+  ],
+  "vídeos adicionados à playlist!": [
+    "videos added to playlist!",
+    "videos añadidos a la lista!",
+    "vidéos ajoutées à la playlist !",
+    "Videos zur Playlist hinzugefügt!"
+  ],
+  "Playlist do Playout": [
+    "Playout Playlist",
+    "Lista de Playout",
+    "Playlist Playout",
+    "Playout-Playlist"
+  ],
+  "Nenhum vídeo na fila do PLAYOUT para importar.": [
+    "No video in the PLAYOUT queue to import.",
+    "No hay videos en la cola de PLAYOUT para importar.",
+    "Aucune vidéo dans la file PLAYOUT à importer.",
+    "Kein Video in der PLAYOUT-Warteschlange zum Importieren."
+  ],
+  "vídeos importados para a nova Playlist!": [
+    "videos imported into the new Playlist!",
+    "videos importados a la nueva Lista!",
+    "vidéos importées dans la nouvelle Playlist !",
+    "Videos in die neue Playlist importiert!"
+  ],
+  "Nenhum vídeo na playlist. Clique em \"+ Adicionar vídeos\".": [
+    "No videos in playlist. Click \"+ Add videos\".",
+    "No hay videos en la lista. Haz clic en \"+ Añadir videos\".",
+    "Aucune vidéo dans la playlist. Cliquez sur « + Ajouter des vidéos ».",
+    "Keine Videos in der Playlist. Klicke auf „+ Videos hinzufügen“."
+  ],
+  "Lista inteira": [
+    "Entire list",
+    "Lista completa",
+    "Liste entière",
+    "Gesamte Liste"
+  ],
+  "Item atual": [
+    "Current item",
+    "Elemento actual",
+    "Élément actuel",
+    "Aktuelles Element"
+  ],
+  "Sem loop": [
+    "No loop",
+    "Sin bucle",
+    "Sans boucle",
+    "Keine Schleife"
+  ],
+  "Ao entrar na cena": [
+    "On scene enter",
+    "Al entrar en la escena",
+    "À l’entrée dans la scène",
+    "Beim Betreten der Szene"
+  ],
+  "Recomeçar do início": [
+    "Restart from beginning",
+    "Reiniciar desde el inicio",
+    "Recommencer au début",
+    "Von vorne beginnen"
+  ],
+  "Continuar de onde parou": [
+    "Resume where it left off",
+    "Continuar donde quedó",
+    "Reprendre là où elle s’est arrêtée",
+    "Dort fortsetzen, wo gestoppt"
+  ],
+  "Ao sair da cena": [
+    "On scene leave",
+    "Al salir de la escena",
+    "À la sortie de la scène",
+    "Beim Verlassen der Szene"
+  ],
+  "Pausar vídeo": [
+    "Pause video",
+    "Pausar video",
+    "Mettre la vidéo en pause",
+    "Video pausieren"
+  ],
+  "Continuar tocando": [
+    "Keep playing",
+    "Seguir reproduciendo",
+    "Continuer la lecture",
+    "Weiter abspielen"
+  ],
+  "Ao terminar a playlist": [
+    "When playlist ends",
+    "Al terminar la lista",
+    "À la fin de la playlist",
+    "Am Ende der Playlist"
+  ],
+  "Congelar último quadro": [
+    "Hold last frame",
+    "Congelar último fotograma",
+    "Figer la dernière image",
+    "Letztes Bild halten"
+  ],
+  "Ocultar (transparente)": [
+    "Hide (transparent)",
+    "Ocultar (transparente)",
+    "Masquer (transparent)",
+    "Ausblenden (transparent)"
+  ],
+  "Cortar para cena…": [
+    "Cut to scene…",
+    "Cortar a escena…",
+    "Couper vers scène…",
+    "Zu Szene schneiden…"
+  ],
+  "Cena de destino": [
+    "Target scene",
+    "Escena de destino",
+    "Scène de destination",
+    "Zielszene"
+  ],
+  "Todos os vídeos desta playlist usam o mesmo canal de áudio no Mixer e o mesmo slot/recorte na cena.": [
+    "All videos in this playlist share the same Mixer audio channel and the same slot/crop in the scene.",
+    "Todos los videos de esta lista usan el mismo canal de audio en el Mezclador y el mismo espacio/recorte en la escena.",
+    "Toutes les vidéos de cette playlist utilisent le même canal audio dans le Mixeur et le même emplacement/recadrage.",
+    "Alle Videos dieser Playlist teilen sich denselben Audiokanal im Mixer und denselben Platz/Zuschnitt in der Szene."
+  ],
+  "Playlists": [
+    "Playlists",
+    "Listas de reproducción",
+    "Listes de lecture",
+    "Wiedergabelisten"
+  ],
+  "PLAYLIST": [
+    "PLAYLIST",
+    "LISTA",
+    "PLAYLIST",
+    "PLAYLIST"
+  ],
+  "LISTA": [
+    "LIST",
+    "LISTA",
+    "LISTE",
+    "LISTE"
+  ],
+  "Lista": [
+    "List",
+    "Lista",
+    "Liste",
+    "Liste"
+  ],
+  "+ Vídeos": [
+    "+ Videos",
+    "+ Vídeos",
+    "+ Vidéos",
+    "+ Videos"
+  ],
+  "Nenhuma Playlist criada. Clique em + acima.": [
+    "No Playlist created. Click + above.",
+    "Ninguna Playlist creada. Haz clic en + arriba.",
+    "Aucune Playlist créée. Cliquez sur + ci-dessus.",
+    "Keine Playlist erstellt. Oben auf + klicken."
+  ],
+  "Playlist ativa": [
+    "Active playlist",
+    "Playlist activa",
+    "Playlist active",
+    "Aktive Playlist"
+  ],
+  "Nova Playlist": [
+    "New Playlist",
+    "Nueva Playlist",
+    "Nouvelle Playlist",
+    "Neue Playlist"
+  ],
+  "Arraste para mover sem cobrir a mesa": [
+    "Drag to move without covering the switcher",
+    "Arrastra para mover sin cubrir la mesa",
+    "Glissez pour déplacer sans masquer la régie",
+    "Ziehen, um zu verschieben ohne den Mischer zu verdecken"
+  ],
+  "Playlist de vídeo": [
+    "Video playlist",
+    "Playlist de vídeo",
+    "Playlist vidéo",
+    "Video-Playlist"
+  ],
+  "Lista de 1 ou mais vídeos com painel flutuante sobre a mesa.": [
+    "List of 1 or more videos with a floating panel over the switcher.",
+    "Lista de 1 o más vídeos con panel flotante sobre la mesa.",
+    "Liste d’une ou plusieurs vidéos avec panneau flottant sur la régie.",
+    "Liste mit 1 oder mehr Videos und schwebendem Bedienfeld über dem Mischer."
+  ],
+  "Abrir painel flutuante da Playlist (sem cobrir a mesa)": [
+    "Open floating Playlist panel (without covering the switcher)",
+    "Abrir panel flotante de la Playlist (sin cubrir la mesa)",
+    "Ouvrir le panneau flottant de la Playlist (sans masquer la régie)",
+    "Schwebendes Playlist-Panel öffnen (ohne den Mischer zu verdecken)"
+  ],
+  "Vídeo anterior da Playlist": [
+    "Previous video in Playlist",
+    "Vídeo anterior de la Playlist",
+    "Vidéo précédente de la Playlist",
+    "Vorheriges Video der Playlist"
+  ],
+  "Próximo vídeo da Playlist": [
+    "Next video in Playlist",
+    "Siguiente vídeo de la Playlist",
+    "Vidéo suivante de la Playlist",
+    "Nächstes Video der Playlist"
+  ],
+  "Recomeçar Playlist": [
+    "Restart Playlist",
+    "Reiniciar Playlist",
+    "Redémarrer la Playlist",
+    "Playlist neu starten"
+  ],
+  "Adicionar vídeos à Playlist": [
+    "Add videos to Playlist",
+    "Añadir vídeos a la Playlist",
+    "Ajouter des vidéos à la Playlist",
+    "Videos zur Playlist hinzufügen"
+  ],
+  "Abrir painel da Playlist…": [
+    "Open Playlist panel…",
+    "Abrir panel de la Playlist…",
+    "Ouvrir le panneau de la Playlist…",
+    "Playlist-Panel öffnen…"
+  ],
+  "Abrir painel da Playlist": [
+    "Open Playlist panel",
+    "Abrir panel de la Playlist",
+    "Ouvrir le panneau de la Playlist",
+    "Playlist-Panel öffnen"
+  ],
+  "VAZIA": [
+    "EMPTY",
+    "VACÍA",
+    "VIDE",
+    "LEER"
+  ],
+  "TOCANDO": [
+    "PLAYING",
+    "REPRODUCIENDO",
+    "EN LECTURE",
+    "LÄUFT"
+  ],
+  "PAUSADO": [
+    "PAUSED",
+    "PAUSADO",
+    "EN PAUSE",
+    "PAUSIERT"
+  ],
+  "Expandir painel": [
+    "Expand panel",
+    "Expandir panel",
+    "Agrandir le panneau",
+    "Panel erweitern"
+  ],
+  "Minimizar painel": [
+    "Minimize panel",
+    "Minimizar panel",
+    "Réduire le panneau",
+    "Panel minimieren"
+  ],
+  "Renomear Playlist": [
+    "Rename Playlist",
+    "Renombrar Playlist",
+    "Renommer la Playlist",
+    "Playlist umbenennen"
+  ],
+  "Excluir Playlist": [
+    "Delete Playlist",
+    "Eliminar Playlist",
+    "Supprimer la Playlist",
+    "Playlist löschen"
+  ],
+  "Novo nome da Playlist:": [
+    "New Playlist name:",
+    "Nuevo nombre de la Playlist:",
+    "Nouveau nom de la Playlist :",
+    "Neuer Playlist-Name:"
+  ],
+  "Excluir a Playlist": [
+    "Delete Playlist",
+    "Eliminar la Playlist",
+    "Supprimer la Playlist",
+    "Playlist löschen"
+  ],
+  "Silenciar / Ativar áudio": [
+    "Mute / Unmute audio",
+    "Silenciar / Activar audio",
+    "Couper / Activer le son",
+    "Ton stummschalten / aktivieren"
+  ],
+  "Restante": [
+    "Remaining",
+    "Restante",
+    "Restant",
+    "Verbleibend"
+  ],
+  "vídeos": [
+    "videos",
+    "vídeos",
+    "vidéos",
+    "Videos"
+  ],
+  "Arraste vídeos aqui ou clique em \"+ Vídeos\".": [
+    "Drag videos here or click \"+ Videos\".",
+    "Arrastra vídeos aquí o haz clic en \"+ Vídeos\".",
+    "Glissez des vidéos ici ou cliquez sur \"+ Vidéos\".",
+    "Videos hierher ziehen oder auf \"+ Videos\" klicken."
+  ],
+  "Arraste para reordenar": [
+    "Drag to reorder",
+    "Arrastra para reordenar",
+    "Glissez pour réorganiser",
+    "Ziehen zum Sortieren"
+  ],
+  "Principais": [
+    "Main",
+    "Principales",
+    "Principaux",
+    "Wichtige"
+  ],
+  "Ao vivo & Operação": [
+    "Live & Operation",
+    "En vivo y Operación",
+    "Direct et Régie",
+    "Live & Betrieb"
+  ],
+  "Sistema & Efeitos": [
+    "System & Effects",
+    "Sistema y Efectos",
+    "Système et Effets",
+    "System & Effekte"
+  ],
+  "Todos os GCs e overlays foram retirados do ar": [
+    "All lower thirds and overlays cleared from air",
+    "Todos los rótulos y overlays fueron retirados del aire",
+    "Tous les bandeaux et overlays ont été retirés de l’antenne",
+    "Alle Bauchbinden und Overlays wurden aus der Sendung entfernt"
+  ],
+  "Limpar tela: tira todos os GCs, letreiro, DSK, placar e widgets do ar (sem pausar vídeos)": [
+    "Clear screen: removes all lower thirds, ticker, DSK, scoreboard, and widgets from air (without pausing videos)",
+    "Limpiar pantalla: retira todos los rótulos, ticker, DSK, marcador y widgets del aire (sin pausar vídeos)",
+    "Effacer l’écran : retire tous les bandeaux, bandeau défilant, DSK, score et widgets (sans mettre les vidéos en pause)",
+    "Bildschirm leeren: entfernt alle Bauchbinden, Ticker, DSK, Anzeigetafel und Widgets (ohne Videos zu pausieren)"
+  ],
+  "tira todos os GCs, letreiro, DSK e widgets do ar (sem pausar vídeos)": [
+    "removes all lower thirds, ticker, DSK, and widgets from air (without pausing videos)",
+    "retira todos los rótulos, ticker, DSK y widgets del aire (sin pausar vídeos)",
+    "retire tous les bandeaux, ticker, DSK et widgets de l’antenne (sans mettre les vidéos en pause)",
+    "entfernt alle Bauchbinden, Ticker, DSK und Widgets (ohne Videos zu pausieren)"
+  ],
+  "TRIM": [
+    "TRIM",
+    "TRIM",
+    "TRIM",
+    "TRIM"
+  ],
+  "Marcar ponto IN na posição atual": [
+    "Set IN point at current position",
+    "Marcar punto IN en la posición actual",
+    "Définir le point IN à la position actuelle",
+    "IN-Punkt an aktueller Position setzen"
+  ],
+  "Marcar ponto OUT na posição atual": [
+    "Set OUT point at current position",
+    "Marcar punto OUT en la posición actual",
+    "Définir le point OUT à la position actuelle",
+    "OUT-Punkt an aktueller Position setzen"
+  ],
+  "Limpar IN/OUT": [
+    "Clear IN/OUT",
+    "Limpiar IN/OUT",
+    "Effacer IN/OUT",
+    "IN/OUT löschen"
+  ],
+  "Corte IN/OUT ativo": [
+    "IN/OUT trim active",
+    "Recorte IN/OUT activo",
+    "Découpe IN/OUT active",
+    "IN/OUT-Schnitt aktiv"
+  ],
+  "Corte IN/OUT removido.": [
+    "IN/OUT trim cleared.",
+    "Recorte IN/OUT eliminado.",
+    "Découpe IN/OUT supprimée.",
+    "IN/OUT-Schnitt entfernt."
+  ],
+  "Definir IN aqui": [
+    "Set IN here",
+    "Definir IN aquí",
+    "Définir IN ici",
+    "IN hier setzen"
+  ],
+  "Definir OUT aqui": [
+    "Set OUT here",
+    "Definir OUT aquí",
+    "Définir OUT ici",
+    "OUT hier setzen"
+  ],
+  "Aviso: não foi possível salvar o arquivo localmente (limite de espaço?).": [
+    "Warning: could not save file locally (storage limit?).",
+    "Aviso: no se pudo guardar el archivo localmente (¿límite de espacio?).",
+    "Attention : impossible d’enregistrer le fichier localement (limite d’espace ?).",
+    "Warnung: Datei konnte nicht lokal gespeichert werden (Speicherlimit?)."
+  ],
+  "Arquivo local não encontrado — adicione novamente": [
+    "Local file not found — add it again",
+    "Archivo local no encontrado — añádelo de nuevo",
+    "Fichier local introuvable — ajoutez-le à nouveau",
+    "Lokale Datei nicht gefunden — erneut hinzufügen"
+  ],
+  "Faltando": [
+    "Missing",
+    "Faltante",
+    "Manquant",
+    "Fehlt"
+  ],
+  "Autoplay": [
+    "Autoplay",
+    "Reproducción automática",
+    "Lecture auto",
+    "Autoplay"
+  ],
+  "Autoplay: inicia e avança vídeos automaticamente": [
+    "Autoplay: starts and advances videos automatically",
+    "Autoplay: inicia y avanza vídeos automáticamente",
+    "Lecture auto : démarre et enchaîne les vidéos automatiquement",
+    "Autoplay: startet und wechselt Videos automatisch"
+  ],
+  "Autoplay ativado.": [
+    "Autoplay enabled.",
+    "Reproducción automática activada.",
+    "Lecture automatique activée.",
+    "Autoplay aktiviert."
+  ],
+  "Autoplay desativado.": [
+    "Autoplay disabled.",
+    "Reproducción automática desactivada.",
+    "Lecture automatique désactivée.",
+    "Autoplay deaktiviert."
+  ],
+  "Cole um link (YouTube, etc.) para baixar…": [
+    "Paste a link (YouTube, etc.) to download…",
+    "Pega un enlace (YouTube, etc.) para descargar…",
+    "Collez un lien (YouTube, etc.) pour télécharger…",
+    "Link (YouTube usw.) zum Herunterladen einfügen…"
+  ],
+  "Baixar link para a playlist": [
+    "Download link to playlist",
+    "Descargar enlace a la playlist",
+    "Télécharger le lien dans la playlist",
+    "Link in Playlist herunterladen"
+  ],
+  "Cole um link válido (http:// ou https://).": [
+    "Paste a valid link (http:// or https://).",
+    "Pega un enlace válido (http:// o https://).",
+    "Collez un lien valide (http:// ou https://).",
+    "Fügen Sie einen gültigen Link ein (http:// oder https://)."
+  ],
+  "Aguarde o download atual terminar.": [
+    "Wait for the current download to finish.",
+    "Espera a que termine la descarga actual.",
+    "Attendez la fin du téléchargement en cours.",
+    "Warten Sie, bis der aktuelle Download abgeschlossen ist."
+  ],
+  "API de download indisponível.": [
+    "Download API unavailable.",
+    "API de descarga no disponible.",
+    "API de téléchargement indisponible.",
+    "Download-API nicht verfügbar."
+  ],
+  "Servidor não iniciou o download.": [
+    "Server did not start the download.",
+    "El servidor no inició la descarga.",
+    "Le serveur n’a pas démarré le téléchargement.",
+    "Der Server hat den Download nicht gestartet."
+  ],
+  "Tempo limite do download excedido.": [
+    "Download timed out.",
+    "Tiempo de descarga agotado.",
+    "Délai de téléchargement dépassé.",
+    "Download-Zeitüberschreitung."
+  ],
+  "Baixando": [
+    "Downloading",
+    "Descargando",
+    "Téléchargement",
+    "Herunterladen"
+  ],
+  "Baixando vídeo…": [
+    "Downloading video…",
+    "Descargando vídeo…",
+    "Téléchargement de la vidéo…",
+    "Video wird heruntergeladen…"
+  ],
+  "adicionado à playlist!": [
+    "added to playlist!",
+    "¡añadido a la playlist!",
+    "ajouté à la playlist !",
+    "zur Playlist hinzugefügt!"
+  ],
+  "Usar padrão CastDeck 3D": [
+    "Use CastDeck 3D default",
+    "Usar predeterminado CastDeck 3D",
+    "Utiliser CastDeck 3D par défaut",
+    "CastDeck 3D-Standard verwenden"
+  ],
+  "Usar o stinger 3D oficial do CastDeck": [
+    "Use the official CastDeck 3D stinger",
+    "Usar el stinger 3D oficial de CastDeck",
+    "Utiliser le stinger 3D officiel de CastDeck",
+    "Den offiziellen CastDeck 3D-Stinger verwenden"
+  ],
+  "Stinger padrão CastDeck 3D carregado! Clique em Salvar para confirmar.": [
+    "Default CastDeck 3D stinger loaded! Click Save to confirm.",
+    "¡Stinger predeterminado CastDeck 3D cargado! Haz clic en Guardar para confirmar.",
+    "Stinger CastDeck 3D par défaut chargé ! Cliquez sur Enregistrer pour confirmer.",
+    "Standard-Stinger CastDeck 3D geladen! Zum Bestätigen auf Speichern klicken."
+  ],
+  "Autoplay global ativado.": [
+    "Global autoplay enabled.",
+    "Autoplay global activado.",
+    "Lecture auto globale activée.",
+    "Globales Autoplay aktiviert."
+  ],
+  "Autoplay global desativado.": [
+    "Global autoplay disabled.",
+    "Autoplay global desactivado.",
+    "Lecture auto globale désactivée.",
+    "Globales Autoplay deaktiviert."
+  ],
+  "Autoplay global (sincronizado com o estúdio): inicia e avança vídeos automaticamente": [
+    "Global autoplay (synced with studio): starts and advances videos automatically",
+    "Autoplay global (sincronizado con el estudio): inicia y avanza vídeos automáticamente",
+    "Lecture auto globale (synchronisée avec le studio) : démarre et enchaîne les vidéos automatiquement",
+    "Globales Autoplay (mit Studio synchronisiert): startet und wechselt Videos automatisch"
+  ],
+  "Clique para tela cheia em": [
+    "Click for fullscreen on",
+    "Haz clic para pantalla completa en",
+    "Cliquez pour plein écran sur",
+    "Klicken für Vollbild auf"
+  ],
+  "Clique para entrar em tela cheia": [
+    "Click to enter fullscreen",
+    "Haz clic para entrar en pantalla completa",
+    "Cliquez pour passer en plein écran",
+    "Klicken für Vollbild"
+  ],
+  "Volume do retorno/fone (duplo clique: 100%)": [
+    "Headphone/monitor volume (double-click: 100%)",
+    "Volumen del retorno/auriculares (doble clic: 100%)",
+    "Volume du retour/casque (double-clic : 100 %)",
+    "Kopfhörer-/Monitorlautstärke (Doppelklick: 100 %)"
+  ],
+  "Ouvir saída do programa no fone": [
+    "Listen to program output in headphones",
+    "Escuchar salida del programa en auriculares",
+    "Écouter la sortie programme au casque",
+    "Programmausgabe im Kopfhörer hören"
+  ],
+  "Segure Shift para mover livremente": [
+    "Hold Shift to move freely",
+    "Mantén Shift para mover libremente",
+    "Maintenez Maj pour déplacer librement",
+    "Umschalt halten zum freien Verschieben"
+  ],
+  "Você está ouvindo a saída do programa (use fones).": [
+    "You are listening to the program output (use headphones).",
+    "Estás escuchando la salida del programa (usa auriculares).",
+    "Vous écoutez la sortie programme (utilisez un casque).",
+    "Sie hören die Programmausgabe (Kopfhörer verwenden)."
+  ],
+  "PGM": [
+    "PGM",
+    "PGM",
+    "PGM",
+    "PGM"
+  ],
+  "Baixar vídeo por link (YouTube, etc.)": [
+    "Download video from link (YouTube, etc.)",
+    "Descargar vídeo por enlace (YouTube, etc.)",
+    "Télécharger une vidéo par lien (YouTube, etc.)",
+    "Video per Link herunterladen (YouTube usw.)"
+  ],
+  "Configurar regras de loop e cenas": [
+    "Configure loop and scene rules",
+    "Configurar reglas de bucle y escenas",
+    "Configurer les règles de boucle et scènes",
+    "Schleifen- und Szenenregeln konfigurieren"
   ]
 }

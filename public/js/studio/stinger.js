@@ -6,6 +6,23 @@
 
 const T = (s) => window.CDi18n?.t(s) ?? s;
 
+export const DEFAULT_PLATFORM_STINGER = {
+  url: '/assets/stingers/castdeck-3d.webm',
+  name: 'CastDeck 3D (padrão)',
+  kind: 'video',
+  enabled: true,
+  cutMode: 'frame',
+  cutFrame: 19,
+  cutMs: 633,
+  fps: 30,
+  durationMs: 1300,
+  volume: 0.7,
+  audioFadeStyle: 'fade_out_in',
+  matte: { mode: 'none', type: 'alpha', url: '', name: '', invert: false },
+  matteTransition: false,
+  meta: { width: 1280, height: 720, fps: 30, durationMs: 1300, hasAlphaHint: true, hasAudio: true },
+};
+
 const DEFAULT_REPLAY_STINGER = {
   mode: 'builtin',     // 'builtin' | 'studio' | 'custom' | 'none'
   builtinMs: 520,
@@ -94,8 +111,13 @@ export function createStinger({ S, comp, mixer, $, esc, toast, modal, saveStudio
   }
 
   function getCfg() {
-    const st = normCfg(S.brand?.stinger);
-    return st && st.url ? st : null;
+    // Se o usuário removeu explicitamente (null ou disabled), respeita; caso contrário usa o CastDeck 3D padrão!
+    if (S.brand && Object.prototype.hasOwnProperty.call(S.brand, 'stinger')) {
+      if (S.brand.stinger === null || S.brand.stinger?.disabled === true) return null;
+      const st = normCfg(S.brand.stinger);
+      if (st && st.url) return st;
+    }
+    return normCfg(DEFAULT_PLATFORM_STINGER);
   }
 
   function getReplayState() {
@@ -362,6 +384,7 @@ export function createStinger({ S, comp, mixer, $, esc, toast, modal, saveStudio
       <div class="stg-section">
         <div class="stg-file-row">
           <span id="stg-fname" class="hint" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${cur.url ? esc(cur.name || cur.url.split('/').pop()) : esc(T('Nenhum arquivo selecionado'))}</span>
+          <button type="button" class="btn sm ghost" id="stg-use-default" title="${esc(T('Usar o stinger 3D oficial do CastDeck'))}">${esc(T('Usar padrão CastDeck 3D'))}</button>
           <button type="button" class="btn sm primary" id="stg-pick">${esc(T('Escolher arquivo…'))}</button>
           <input type="file" id="stg-file" class="file-input-offscreen" accept="video/webm,video/quicktime,video/mp4,image/png,image/gif,image/webp">
         </div>
@@ -578,6 +601,24 @@ export function createStinger({ S, comp, mixer, $, esc, toast, modal, saveStudio
           };
         };
 
+        $('#stg-use-default', m)?.addEventListener('click', () => {
+          draft = normCfg(DEFAULT_PLATFORM_STINGER);
+          $('#stg-fname', m).textContent = T(DEFAULT_PLATFORM_STINGER.name);
+          $('#stg-meta', m).textContent = formatMeta(draft.meta);
+          $('#stg-on', m).checked = true;
+          $('#stg-cut-mode', m).value = 'frame';
+          $('#stg-cut-frame', m).value = String(draft.cutFrame);
+          $('#stg-fps', m).value = String(draft.fps);
+          $('#stg-cut', m).value = String(draft.cutMs);
+          $('#stg-dur', m).value = String(draft.durationMs);
+          $('#stg-vol', m).value = String(Math.round(draft.volume * 100));
+          $('#stg-cut-ms-wrap', m).style.display = 'none';
+          $('#stg-cut-fr-wrap', m).style.display = '';
+          $('#stg-fps-wrap', m).style.display = '';
+          testBtn.disabled = false;
+          clrBtn.disabled = false;
+          toast?.(T('Stinger padrão CastDeck 3D carregado! Clique em Salvar para confirmar.'), 'ok');
+        });
         // Testa o rascunho no slot 'preview' sem sobrescrever S.brand.stinger nem o canal do mixer!
         testBtn.onclick = () => {
           const d = readDraft();

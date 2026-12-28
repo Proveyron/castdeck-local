@@ -188,6 +188,22 @@ export function confirmDialog(text, { ok = 'Confirmar', cancel = 'Cancelar', dan
   ).then((v) => v === true);
 }
 
+export function alertDialog(text, { ok = 'OK', title = '' } = {}) {
+  const parts = String(text ?? '').split('\n\n');
+  const head = title || (parts.length > 1 ? parts[0] : 'Aviso');
+  const body = title ? String(text ?? '') : (parts.length > 1 ? parts.slice(1).join('\n\n') : parts[0]);
+  return modal(
+    `<h3>${esc(head)}</h3><p class="sub">${esc(body).replace(/\n/g, '<br>')}</p><div class="modal-actions"><button class="btn primary" data-ok>${esc(ok)}</button></div>`,
+    {
+      onMount: (el, close) => {
+        const b = el.querySelector('[data-ok]');
+        b.onclick = () => close(true);
+        b.focus();
+      },
+    },
+  ).then(() => true);
+}
+
 // Devolve o texto digitado (sem espaços nas pontas) ou null se cancelar.
 export function promptDialog(title, value = '', { ok = 'Salvar', cancel = 'Cancelar', placeholder = '', maxLength = 120 } = {}) {
   return modal(
@@ -205,6 +221,10 @@ export function promptDialog(title, value = '', { ok = 'Salvar', cancel = 'Cance
     },
   ).then((v) => (typeof v === 'string' ? v : null));
 }
+
+try {
+  window.__castdeckDialog = { alert: alertDialog, confirm: confirmDialog, prompt: promptDialog, modal };
+} catch {}
 
 export async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch('/api' + path, {

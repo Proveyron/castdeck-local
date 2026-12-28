@@ -102,19 +102,89 @@ video.addEventListener('playing', () => status(''));
 setInterval(poll, 1000);
 poll();
 
-// ---------- tela cheia ----------
+// ---------- tela cheia (com suporte real a múltiplos monitores via Window Management API) ----------
+const wantFs = params.get('fs') === '1';
+const targetIdx = params.has('si') ? Number(params.get('si')) : -1;
+const targetLabel = params.get('sl') || (targetIdx >= 0 ? `Tela ${targetIdx + 1}` : '');
+const targetBounds = params.has('sx') && params.has('sw')
+  ? { x: Number(params.get('sx')) || 0, y: Number(params.get('sy')) || 0, w: Number(params.get('sw')) || 0, h: Number(params.get('sh')) || 0 }
+  : null;
+let targetScreen = null;
+
+function moveToTargetBounds() {
+  if (!targetBounds || !(targetBounds.w > 0 && targetBounds.h > 0)) return;
+  try {
+    window.moveTo(Math.round(targetBounds.x), Math.round(targetBounds.y));
+    window.resizeTo(Math.round(targetBounds.w), Math.round(targetBounds.h));
+  } catch {}
+}
+
+async function resolveTargetScreen() {
+  if (targetScreen) return targetScreen;
+  // 1) Tenta pegar direto do ScreenDetailed guardado pelo estúdio (mesmo processo/origem!)
+  try {
+    const opTarget = window.opener && !window.opener.closed ? window.opener.__castdeckProjectorTarget : null;
+    if (opTarget?.screen && (!targetLabel || opTarget.label === targetLabel || opTarget.index === targetIdx)) {
+      targetScreen = opTarget.screen;
+      return targetScreen;
+    }
+  } catch {}
+  // 2) Fallback: consulta getScreenDetails() nesta própria janela
+  if ('getScreenDetails' in window) {
+    try {
+      const d = await window.getScreenDetails();
+      const screens = d?.screens || [];
+      if (targetIdx >= 0 && screens[targetIdx]) {
+        targetScreen = screens[targetIdx];
+        return targetScreen;
+      }
+      if (targetLabel) {
+        const hit = screens.find((s) => s.label === targetLabel);
+        if (hit) { targetScreen = hit; return targetScreen; }
+      }
+    } catch {}
+  }
+  return null;
+}
+
 const isFs = () => !!document.fullscreenElement;
+async function enterTargetFs() {
+  moveToTargetBounds();
+  const scr = await resolveTargetScreen();
+  const opts = scr ? { screen: scr, navigationUI: 'hide' } : { navigationUI: 'hide' };
+  try {
+    await document.documentElement.requestFullscreen(opts);
+    return true;
+  } catch {
+    // Alguns drivers/versões recusam `screen` se o objeto veio de outra janela; tenta sem `screen` já posicionado no monitor 2!
+    try {
+      moveToTargetBounds();
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
 async function toggleFs() {
   try {
     if (isFs()) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    else await enterTargetFs();
   } catch {}
 }
 function syncFs() {
-  $('#pj-fs').textContent = isFs() ? 'Sair da tela cheia' : 'Tela cheia';
-  $('#pj-hint').hidden = isFs();
+  const fsNow = isFs();
+  $('#pj-fs').textContent = fsNow ? 'Sair da tela cheia' : 'Tela cheia';
+  const prompt = $('#pj-fs-prompt');
+  if (prompt) prompt.hidden = fsNow || !wantFs;
+  if (fsNow) $('#pj-hint').hidden = true;
 }
 document.addEventListener('fullscreenchange', syncFs);
+document.addEventListener('pointerdown', (e) => {
+  if (wantFs && !isFs() && !e.target.closest('.bar')) {
+    enterTargetFs().then(syncFs);
+  }
+});
 document.addEventListener('dblclick', (e) => {
   if (!e.target.closest('.bar')) toggleFs();
 });
@@ -123,11 +193,42 @@ document.addEventListener('keydown', (e) => {
 });
 $('#pj-fs').onclick = toggleFs;
 $('#pj-close').onclick = () => window.close();
-// sem a permissão de janelas, o navegador abre como janela comum: mostra a dica por alguns segundos
-setTimeout(() => {
-  syncFs();
-  if (!isFs()) setTimeout(() => ($('#pj-hint').hidden = true), 6000);
-}, 600);
+
+// Botão grande de 1 clique se o navegador bloquear fullscreen automático sem clique dentro do pop-up
+const fsPrompt = $('#pj-fs-prompt');
+if (fsPrompt) {
+  const fsPromptLabel = $('#pj-fs-prompt-txt');
+  if (fsPromptLabel && targetLabel) {
+    const t = (s) => window.CDi18n?.t?.(s) ?? s;
+    fsPromptLabel.textContent = `${t('Clique para tela cheia em')} ${targetLabel}`;
+  }
+  fsPrompt.onclick = async () => {
+    await enterTargetFs();
+    syncFs();
+  };
+}
+
+if (wantFs) {
+  moveToTargetBounds();
+  setTimeout(moveToTargetBounds, 100);
+  setTimeout(moveToTargetBounds, 350);
+  // Tenta entrar automaticamente em tela cheia no monitor escolhido!
+  (async () => {
+    const ok = await enterTargetFs();
+    if (!ok) {
+      await new Promise((r) => setTimeout(r, 250));
+      moveToTargetBounds();
+      await enterTargetFs();
+    }
+    syncFs();
+  })();
+} else {
+  // sem a permissão de janelas, o navegador abre como janela comum: mostra a dica por alguns segundos
+  setTimeout(() => {
+    syncFs();
+    if (!isFs()) setTimeout(() => ($('#pj-hint').hidden = true), 6000);
+  }, 600);
+}
 
 // ---------- barra e cursor somem quando o mouse para ----------
 let idleT = 0;

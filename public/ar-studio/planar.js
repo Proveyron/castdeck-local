@@ -46,7 +46,7 @@ const Motion=(()=>{
   }
   if(q<1e-5)return null;c/=q;s/=q;return [c,-s,u-c*x+s*y,s,c,v-s*x-c*y,0,0,1]
  }
- function fit(pairs,w,h,perspective){
+ function fit(pairs,w,h,perspective,coarse=false){
   const len=pairs.length;if(len<6)return null;
   let rnd=117,rand=()=>((rnd=Math.imul(rnd,1664525)+1013904223>>>0)/4294967296*len)|0;
   function score(m,tol){
@@ -62,11 +62,11 @@ const Motion=(()=>{
    let best=null,model=useH?homography:similarity;
    for(let t=0;t<tries;t++){
     const p=useH?[pairs[rand()],pairs[rand()],pairs[rand()],pairs[rand()]]:[pairs[rand()],pairs[rand()]];
-    const r=score(model(p),1.8);
+    const r=score(model(p),coarse?6:1.8);
     if(r&&(!best||r.cost>best.cost))best=r;
     if(best?.cost>.972*len)break
    }
-   for(const radius of [1.65,1.25,1.25]){
+   for(const radius of coarse?[5.2,4.7]:[1.65,1.25,1.25]){
     if(!best||best.pts.length<6)return null;
     best=score(model(best.pts),radius)
    }
@@ -81,7 +81,7 @@ const Motion=(()=>{
     if(spread[0]>w*.28&&spread[1]>h*.23&&Math.abs(alt.m[6]*w)+Math.abs(alt.m[7]*h)<.43)best=alt
    }
   }
-  if(!best||best.pts.length<Math.max(6,.40*len))return null;
+  if(!best||best.pts.length<Math.max(6,(coarse ? .20 : .40)*len))return null;
   const [a,b,c,d,e]=best.m,det=a*e-b*d;
   if(det<.25||det>4.5)return null;
   return best
@@ -120,6 +120,73 @@ const Motion=(()=>{
   }return pts
  }
  const N=81;
+ // A coarse patch search is a *seed*, never a pose on its own. Search only
+ // the best spatially separated templates, then refine across all levels.
+ // Choose landmarks inside the observed region, even for a small operator ROI.
+ // The last accepted image provides the appearance at the current zoom and roll.
+ // For recent frames keep only level 2. A rejected frame never replaces it.
+ function landmarks(level,pts){
+  const {a,w,h}=level,bins=new Array(32);
+  let left=w,top=h,right=0,bottom=0;
+  const samples=[];
+  for(const pt of pts){
+   const x=Math.round((pt[2]-1.5)/4),y=Math.round((pt[3]-1.5)/4);
+   if(x<4||x>w-5||y<4||y>h-5)continue;
+   left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);
+   samples.push([x,y])
+  }
+  for(const [x,y] of samples){
+   const f=new Float32Array(25);let i=0,sum=0,ss=0;
+   for(let j=-4;j<=4;j+=2)for(let k=-4;k<=4;k+=2)sum+=f[i++]=a[(y+j)*w+x+k];
+   for(let k=0;k<25;k++){f[k]-=sum/25;ss+=f[k]*f[k]}
+   if(ss<25*72)continue;
+   const col=Math.floor(8*(x-left)/(right-left+1)),row=Math.floor(4*(y-top)/(bottom-top+1));
+   const b=row*8+col;
+   if(!bins[b]||ss>bins[b].ss)bins[b]={x,y,f,ss}
+  }
+  return bins.filter(Boolean)
+ }
+ // All templates use the same sampled stencil. Cache its inverse variance
+ // once per target pixel, and reuse it across both searches after a cut.
+ function patchWeights({a,w,h}){
+  const weights=new Float32Array(w*h);
+  for(let y=4;y<h-4;y++)for(let x=4;x<w-4;x++){
+   let sum=0,sq=0;
+   for(let j=(y-4)*w+x-4,r=0;r<5;r++,j+=2*w){
+    for(let k=0;k<9;k+=2){const v=a[j+k];sum+=v;sq+=v*v}
+   }
+   const variance=sq-sum*sum/25;
+   if(variance>=25*36)weights[y*w+x]=1/variance
+  }
+  return weights
+ }
+ function relocate(source,pyr,w,h,wide){
+  const guides=source.guides??=landmarks(source.level,source.pts);
+  if(guides.length<6)return null;
+  const {a,w:W,h:H}=pyr[2],pairs=[],rx=wide?38:26,ry=wide?23:16;
+  const weights=pyr[2].weights??=patchWeights(pyr[2]);
+  for(const {x,y,f,ss} of guides){
+   const x0=Math.max(4,x-rx),x1=Math.min(W-5,x+rx),y0=Math.max(4,y-ry),y1=Math.min(H-5,y+ry);
+   let best=.77*.77,second=0,bx=-1,by=-1;
+   for(let v=y0;v<=y1;v++)for(let u=x0;u<=x1;u++){
+    const weight=weights[v*W+u];if(!weight)continue;
+    let dot=0,k=0,j=(v-4)*W+u-4;
+    for(let r=0;r<5;r++,j+=2*W){
+     dot+=f[k]*a[j]+f[k+1]*a[j+2]+f[k+2]*a[j+4]+f[k+3]*a[j+6]+f[k+4]*a[j+8];k+=5
+    }
+    if(dot<=0)continue;
+    const score=dot*dot*weight/ss;
+    if(score>best){
+     if(Math.abs(u-bx)>1||Math.abs(v-by)>1)second=best;
+     best=score;bx=u;by=v
+    }else if((Math.abs(u-bx)>1||Math.abs(v-by)>1)&&score>second)second=score
+   }
+   // Discard ambiguous matches on repetitive signage or pitch markings.
+   if(bx>=0&&best-second>.012)pairs.push([x*4+1.5,y*4+1.5,bx*4+1.5,by*4+1.5,Math.sqrt(best)])
+  }
+  const rough=fit(pairs,w,h,false,true);
+  return rough&&rough.pts.length>=6?rough.m:null
+ }
  function descriptor(level,x,y){
   const {a,w,h}=level;
   x=Math.round(x);y=Math.round(y);if(x<6||y<6||x>w-7||y>h-7)return null;
@@ -136,8 +203,8 @@ const Motion=(()=>{
   if(ss<550||det<40*(xx+yy))return null;
   return {v,dx,dy,xx:xx/det,xy:xy/det,yy:yy/det,ss,x,y}
  }
- function keyframe(pyr,box){
-  const pts=corners(pyr[0],box).map(p=>({...p,l:pyr.map((a,i)=>descriptor(a,p.x/(1<<i),p.y/(1<<i)))})).filter(p=>p.l[0]);
+ function keyframe(pyr,box,inside=()=>true){
+  const pts=corners(pyr[0],box).filter(inside).map(p=>({...p,l:pyr.map((a,i)=>descriptor(a,p.x/(1<<i),p.y/(1<<i)))})).filter(p=>p.l[0]);
   return {pts,box}
  }
  // Inverse-compositional Lucas-Kanade with a local Jacobian, brightness compensation and NCC rejection.
@@ -150,7 +217,9 @@ const Motion=(()=>{
    for(let l=2;l>=0;l--){
     const d=pt.l[l];if(!d)continue;
     const {w,h,a}=pyr[l],s=1<<l;
-    let [x,y]=map(m,d.x*s,d.y*s);x=(x+du)/s;y=(y+dv)/s;
+    // The 2x2 box filter centers level l at (2^l-1)/2 full-resolution pixels.
+    const offset=(s-1)*.5;
+    let [x,y]=map(m,d.x*s+offset,d.y*s+offset);x=(x+du-offset)/s;y=(y+dv-offset)/s;
     const startX=x,startY=y,margin=Math.ceil(4*Math.max(Math.abs(aa)+Math.abs(bb),Math.abs(cc)+Math.abs(dd)))+1;
     let valid=true;
     for(let iter=0;iter<8;iter++){
@@ -181,56 +250,113 @@ const Motion=(()=>{
   return pairs
  }
  function boxCorners([l,t,r,b]){return [[l,t],[r,t],[r,b],[l,b]]}
+ // Reject new corners on a foreground object by comparing the projected
+ // neighborhood to the original image. Run only when replacing a keyframe.
+ function agrees(anchor,frame,back,x,y){
+  const {a,w,h}=anchor;
+  let u=0,v=0,uu=0,uv=0,vv=0;
+  for(let r=-3;r<=3;r++)for(let j=-3;j<=3;j++){
+   const [X,Y]=map(back,x+j,y+r);
+   if(X<0||X>=w-1||Y<0||Y>=h-1)return false;
+   const xi=X|0,yi=Y|0,i=yi*w+xi,fx=X-xi,fy=Y-yi;
+   const src=(a[i]*(1-fx)+a[i+1]*fx)*(1-fy)+(a[i+w]*(1-fx)+a[i+w+1]*fx)*fy;
+   const dst=frame[(y+r)*w+x+j];
+   u+=src;v+=dst;uu+=src*src;uv+=src*dst;vv+=dst*dst
+  }
+  const s=uu-u*u/49,t=vv-v*v/49;
+  return s>400&&t>400&&uv-u*v/49>.80*Math.sqrt(s*t)
+ }
+ function refresh(p,anchor,box,result){
+  const {w,h}=p[0];
+  const back=inv(result.m),corners=boxCorners(box).map(q=>map(result.m,...q));
+  const xs=corners.map(q=>q[0]),ys=corners.map(q=>q[1]);
+  const bounds=[Math.max(0,Math.min(...xs)),Math.max(0,Math.min(...ys)),Math.min(w,Math.max(...xs)),Math.min(h,Math.max(...ys))];
+  const fresh=keyframe(p,bounds,pt=>{
+   const [x,y]=map(back,pt.x,pt.y);
+   return x>=box[0]&&y>=box[1]&&x<=box[2]&&y<=box[3]&&agrees(anchor,p[0].a,back,pt.x,pt.y)
+  });
+  return fresh.pts.length>=24?fresh:null
+ }
  class Plane{
   constructor(w=448,h=252){this.w=w;this.h=h;this.pose=I();this.display=I();this.lost=0;this.frame=0;this.smooth=.32;this.perspective=true}
   lock(gray,box=[0,0,this.w,this.h]){
-   this.key=keyframe(pyramid(gray,this.w,this.h),box);
-   this.anchor=this.key;this.box=box;this.base=I();this.pose=I();this.display=I();this.lost=this.frame=0;
+   const p=pyramid(gray,this.w,this.h);this.key=keyframe(p,box);
+   this.anchor=this.key;this.box=box;this.base=I();this.pose=I();this.display=I();this.lost=this.frame=0;this.velocity=null;this.recent=this.home=null;
    if(this.key.pts.length<9){this.key=null;return null}
-   return {m:I(),pts:this.key.pts.map(p=>[p.x,p.y,p.x,p.y,1]),total:this.key.pts.length,confidence:1,rms:0,zoom:1,angle:0}
+   const pts=this.key.pts.map(p=>[p.x,p.y,p.x,p.y,1]);
+   this.recent=this.home={level:p[2],pts,original:{a:new Uint8Array(gray),w:this.w,h:this.h}};
+   return {m:I(),pts,total:pts.length,confidence:1,rms:0,zoom:1,angle:0,recovered:false,method:'lock'}
   }
   update(gray){
    if(!this.key)return null;
-   const {w,h}=this,p=pyramid(gray,w,h);this.frame++;
+   this.frame++;
+   // Skip both searches during a flat fade to black or signal dropout.
+   let i=1;
+   while(i<gray.length&&Math.abs(gray[i]-gray[0])<4)i++;
+   if(i>=gray.length){this.lost++;this.velocity=null;return null}
+   const {w,h}=this,p=pyramid(gray,w,h);
    const evaluate=(key,pred,base)=>{
-    const pairs=flow(key,p,pred),f=fit(pairs,w,h,this.perspective);
+    const pairs=flow(key,p,pred);
+    if(pairs.length<Math.max(7,.23*key.pts.length))return null;
+    const f=fit(pairs,w,h,this.perspective);
     if(!f||f.pts.length<Math.max(7,.23*key.pts.length))return null;
     let m=mul(f.m,base);
     const X=map(m,w*.5,h*.5),Y=map(m,w*.5+1,h*.5),Z=map(m,w*.5,h*.5+1);
     const zoom=Math.hypot(Y[0]-X[0],Y[1]-X[1]),angle=Math.atan2(Y[1]-X[1],Y[0]-X[0])*180/Math.PI;
     const ratio=Math.hypot(Z[0]-X[0],Z[1]-X[1])/zoom;
-    if(!Number.isFinite(zoom)||zoom<.35||zoom>3.2||ratio<.62||ratio>1.62||Math.abs(m[6])*w+Math.abs(m[7])*h>.62)return null;
+    if(!m.every(Number.isFinite)||!Number.isFinite(zoom)||!Number.isFinite(ratio)||zoom<.35||zoom>3.2||ratio<.62||ratio>1.62||Math.abs(m[6])*w+Math.abs(m[7])*h>.62)return null;
     const last=map(this.pose,w/2,h/2);
-    if(!this.lost&&Math.hypot(last[0]-X[0],last[1]-X[1])>w*.16)return null;
+    if(!this.lost&&Math.hypot(last[0]-X[0],last[1]-X[1])>w*.26)return null;
     const share=f.pts.length/key.pts.length,quality=f.pts.reduce((t,v)=>t+v[4],0)/f.pts.length;
     const confidence=Math.min(1,Math.sqrt(share)*quality*Math.exp(-.28*f.rms));
     if(confidence<.38)return null;
     return {...f,m,total:key.pts.length,zoom,angle,confidence,share}
    };
-   let result=evaluate(this.key,mul(this.pose,inv(this.base)),this.base);
-   if(this.key!==this.anchor&&(!result||this.frame%20===0)){
-    const original=evaluate(this.anchor,this.pose,I());
-    if(original&&(!result||original.confidence>=result.confidence*.78)){
-     result=original;this.key=this.anchor;this.base=I()
+   const current=mul(this.pose,inv(this.base));
+   const canPredict=this.velocity&&this.lost===0;
+   const pred=canPredict?mul(this.velocity,current):current;
+   let result=evaluate(this.key,pred,this.base),method=canPredict?'predict':'direct';
+   if(canPredict&&(!result||result.confidence<.53)){
+    const stable=evaluate(this.key,current,this.base);
+    if(stable&&(!result||stable.confidence>result.confidence)){result=stable;method='direct'}
+   }
+   if(this.key!==this.anchor&&(!result||this.frame%15===0)){
+    const original=evaluate(this.anchor,result?.m||this.pose,I());
+    if(original&&(!result||original.confidence>=result.confidence*.85)){
+     result=original;this.key=this.anchor;this.base=I();method='anchor'
     }
    }
-   if(!result&&this.lost>0&&this.lost%3===1){
-    const original=evaluate(this.anchor,I(),I());
-    if(original){result=original;this.key=this.anchor;this.base=I()}
+   if(!result){
+    // Recovery seeds are measured from two immutable snapshots. Validate against
+    // the full-resolution key, never integrate unverified inter-frame motion.
+    const step=relocate(this.recent,p,w,h,this.lost>0);
+    if(step){
+     const found=evaluate(this.key,mul(step,current),this.base);
+     if(found&&found.confidence>.46){result=found;method='search'}
+    }
+    if(!result&&this.recent!==this.home&&this.lost>0){
+     const seed=relocate(this.home,p,w,h,true);
+     const found=evaluate(this.anchor,seed||I(),I());
+     if(found&&found.confidence>.46){result=found;this.key=this.anchor;this.base=I();method='anchor'}
+    }
    }
-   if(!result){this.lost++;return null}
+   if(!result){this.lost++;this.velocity=null;return null}
+   const recovered=this.lost>0;
    const dist=Math.max(...boxCorners([0,0,w,h]).map(q=>{
     const a=map(this.display,...q),b=map(result.m,...q);return Math.hypot(a[0]-b[0],a[1]-b[1])
    }));
-   const alpha=this.lost?1:1-this.smooth/(1+dist*.95);
+   // Suppress subpixel tremor without dragging the overlay behind a pan.
+   const still=1/(1+(dist/.76)**2);
+   const alpha=recovered?1:1-Math.min(.98,this.smooth*1.5)*still;
+   const step=mul(result.m,inv(this.pose));
+   this.velocity=!recovered&&result.confidence>.52&&dist>.48&&dist<w*.128?step:null;
    this.display=this.display.map((v,k)=>v+(result.m[k]-v)*alpha);
-   this.lost=0;this.pose=result.m;
+   this.lost=0;this.pose=result.m;this.recent={level:p[2],pts:result.pts};
    if(result.share<.56&&result.confidence>.5&&this.frame%6===0){
-    const corners=boxCorners(this.box).map(q=>map(result.m,...q));
-    const box=[Math.max(0,Math.min(...corners.map(q=>q[0]))),Math.max(0,Math.min(...corners.map(q=>q[1]))),Math.min(w,Math.max(...corners.map(q=>q[0]))),Math.min(h,Math.max(...corners.map(q=>q[1])))];
-    const fresh=keyframe(p,box);if(fresh.pts.length>=24){this.key=fresh;this.base=result.m}
+    const fresh=refresh(p,this.home.original,this.box,result);
+    if(fresh){this.key=fresh;this.base=result.m}
    }
-   return {...result,m:this.display}
+   return {...result,m:this.display,method,recovered}
   }
  }
  return {Plane,map,homography,mul,inv,resized,I,fit,boxCorners}

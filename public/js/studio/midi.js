@@ -180,8 +180,13 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
       pushId('pgm.ftb');
       pushId('mode.studio');
       pushId('mode.switcher');
+      pushId('pscene.prev');
+      pushId('pscene.next');
+      pushId('pscene.cut.prev');
+      pushId('pscene.cut.next');
       usable.filter((a) => a.id.startsWith('pscene.preview.')).slice(0, 8).forEach(push);
-      usable.filter((a) => a.id.startsWith('pscene.cut.')).slice(0, 8).forEach(push);
+      usable.filter((a) => a.id.startsWith('pscene.cut.') && a.id !== 'pscene.cut.prev' && a.id !== 'pscene.cut.next').slice(0, 8).forEach(push);
+      usable.filter((a) => a.id.startsWith('playlist.toggle.') || a.id.startsWith('playlist.next.')).slice(0, 6).forEach(push);
       usable.filter((a) => /^scene\.[1-6]$/.test(a.id)).forEach(push);
       usable.filter((a) => a.id.startsWith('source.pgm.')).slice(0, 8).forEach(push);
     } else if (preset === 'filtered') {
@@ -310,7 +315,7 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
       return;
     }
     wiz.idx = next;
-    setLearnId(queue[next].id);
+    setLearnId(wiz.queue[next].id);
     renderAutoPanel();
     renderModalList();
     scrollCurrentRowIntoView();

@@ -25,9 +25,9 @@ const TRANS_TYPES = [
 ];
 const TRANS_TYPE_IDS = new Set(TRANS_TYPES.map(([id]) => id));
 const DEFAULT_TRANS_OPTS = { dir: 'left', color: '#000000', mask: 'circle', softness: 0.12, invert: false };
-const BUS_KINDS = new Set(['camera', 'screen', 'media', 'image', 'uvc', 'ar']);
+const BUS_KINDS = new Set(['camera', 'screen', 'media', 'image', 'uvc', 'ar', 'scene']);
 
-export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTally, onAir, onPreview, toggleStage, addCamera, onMode, onDockChange, openFx, fxActive, toggleCohost, isCohost, getScenePreview, getProgramSceneName, getProgramScenePreview, hasPreviewDirty, onTakeScene, onRevertScene, isRebound }) {
+export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTally, onAir, onPreview, toggleStage, addCamera, onMode, onDockChange, openFx, fxActive, toggleCohost, isCohost, getScenePreview, getProgramSceneName, getProgramScenePreview, hasPreviewDirty, onTakeScene, onRevertScene, onPreviewSceneId, onCutSceneId, isRebound }) {
   let pref = {};
   try {
     pref = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -61,7 +61,8 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
     const bgVideo = bg?.type === 'video' ? bg.value : '';
     // mesma ordem dos bastidores (S.bsOrder, a que o usuário arrasta); fontes novas sem posição vão ao fim pela ordem antiga
     const pos = (s) => { const i = (S.bsOrder || []).indexOf(s.id); return i < 0 ? Infinity : i; };
-    return [...S.sources.values()].filter((s) => BUS_KINDS.has(s.kind) && s.id !== bgVideo).sort((a, b) => pos(a) - pos(b) || rank(a) - rank(b));
+    const arOpen = !!window.__castdeck?.castAr?.isWindowOpen?.();
+    return [...S.sources.values()].filter((s) => BUS_KINDS.has(s.kind) && s.id !== bgVideo && (s.kind !== 'ar' || arOpen)).sort((a, b) => pos(a) - pos(b) || rank(a) - rank(b));
   }
   const toPreviewData = (sc) => sc ? {
     take: null,
@@ -114,8 +115,8 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
     const help = $('#sw-bus-help');
     if (help) {
       help.textContent = dockMode === 'scenes'
-        ? 'Clique na cena = prévia · duplo clique = no ar · arraste na prévia p/ mover/redimensionar'
-        : 'Clique na miniatura = prévia · duplo clique = corte direto · botão direito = ações';
+        ? t('Clique na cena = prévia · duplo clique = no ar · arraste na prévia p/ mover/redimensionar')
+        : t('Clique na miniatura = prévia · duplo clique = corte direto · botão direito = ações');
     }
     const learnBtn = $('#sw-learn-btn');
     if (learnBtn) learnBtn.hidden = dockMode !== 'scenes';
@@ -366,7 +367,7 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
         S.pvwMode = S.pvw ? 'source' : 'scene';
         preview.set(S.pvw ? { take: S.pvw } : toPreviewData(pvwSc));
       }
-      if (!silent) toast('Mesa de corte ligada em Cenas: escolha a prévia e corte com Espaço (ou T para dissolver).', 'ok');
+      if (!silent) toast(t('Mesa de corte ligada em Cenas: escolha a prévia e corte com Espaço (ou T para dissolver).'), 'ok');
     }
     onMode?.(S.switcher);
     refresh();
@@ -383,6 +384,9 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
   }
 
   function setPreview(id) {
+    if (typeof id === 'string' && id.startsWith('scene:') && onPreviewSceneId) {
+      if (onPreviewSceneId(id.slice(6))) return;
+    }
     if (id && !S.sources.has(id)) return;
     if (id === null) {
       setPreviewScene(getScenePreview?.());
@@ -396,9 +400,9 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
     syncTally();
   }
 
-  function refreshScenePreview(sceneData) {
+  function refreshScenePreview(sceneData, opts = {}) {
     if (!S.switcher || S.pvwMode !== 'scene') return;
-    preview?.set(toPreviewData(sceneData || getScenePreview?.()));
+    preview?.set(toPreviewData(sceneData || getScenePreview?.()), { animate: !!opts.animate });
     refresh();
     syncTally();
   }
@@ -536,6 +540,9 @@ export function createSwitcher({ S, comp, $, esc, toast, sendControl, onIngestTa
 
   function cutTo(id) {
     if (!S.switcher || comp?.fade) return;
+    if (typeof id === 'string' && id.startsWith('scene:') && onCutSceneId) {
+      if (onCutSceneId(id.slice(6))) return;
+    }
     if (id && !S.sources.has(id)) return;
     if (id === null) {
       setPreviewScene(getScenePreview?.());

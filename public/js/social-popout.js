@@ -567,9 +567,12 @@ $('#pop-onair-hide').onclick = () => {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'hide' }));
 };
 
-$('#pop-clear').onclick = () => {
+$('#pop-clear').onclick = async () => {
   if (!msgs.length) return;
-  if (!window.confirm('Deseja realmente apagar todas as mensagens da lista de chat?')) return;
+  const ok = window.__castdeckDialog?.confirm
+    ? await window.__castdeckDialog.confirm('Deseja realmente apagar todas as mensagens da lista de chat?', { ok: 'Apagar', danger: true })
+    : window.confirm('Deseja realmente apagar todas as mensagens da lista de chat?');
+  if (!ok) return;
   clearAllMessages(true);
 };
 

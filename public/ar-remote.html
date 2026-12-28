@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Cast AR · Controle Remoto</title>
+<style>
+  :root{--bg:#08090f;--card:#141722;--line:#2b3145;--ink:#f5f6fa;--muted:#959cae;--violet:#7c5cff;--cyan:#00d1ff;--red:#ef3946;--green:#17be80;--amber:#f8a51b}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font:15px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{padding:10px 12px 28px;max-width:760px;margin:0 auto}
+  .top{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);position:sticky;top:6px;z-index:10;backdrop-filter:blur(8px)}
+  .brand{font-weight:800;font-size:1rem;letter-spacing:-.02em}
+  .brand em{color:#b8a3ff;font-style:normal}
+  .meta{font-size:.76rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+  .tally{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:.72rem;font-weight:800;letter-spacing:.06em;border:1px solid var(--line);background:#1b1f2d;color:var(--muted);flex:none}
+  .tally i{width:8px;height:8px;border-radius:50%;background:currentColor}
+  .tally.air{background:var(--red);border-color:#ff7b85;color:#fff;animation:pulse 1.3s ease-in-out infinite}
+  .tally.pvw{background:#0f3a2a;border-color:var(--green);color:#a7f3d0}
+  .tally.off{color:var(--amber);border-color:#5a4316}
+  @keyframes pulse{50%{box-shadow:0 0 0 4px rgba(239,57,70,.28)}}
+
+  .monitor{margin-top:10px;border-radius:12px;overflow:hidden;border:2px solid var(--line);background:#000;aspect-ratio:16/9;position:relative;display:flex;align-items:center;justify-content:center}
+  .monitor.air{border-color:var(--red)}
+  .monitor.pvw{border-color:var(--green)}
+  .monitor img{width:100%;height:100%;object-fit:contain;display:block}
+  .monitor .empty{position:absolute;color:var(--muted);font-size:.86rem;text-align:center;padding:16px}
+
+  .card{margin-top:10px;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  .card h2{margin:0 0 9px;font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);display:flex;align-items:center;justify-content:space-between}
+  button{font:inherit;color:inherit;background:#1b1f2d;border:1px solid #3c4460;border-radius:10px;min-height:44px;padding:0 12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.4}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+  .b-pvw{border-color:var(--cyan);color:#b8f3ff;background:#112333}
+  .b-cut{background:var(--red);border-color:#ff7b85;color:#fff}
+  .b-auto{background:#12382a;border-color:var(--green);color:#a7f3d0}
+  .b-exit{background:#2d1419;border-color:#8a2c36;color:#ffd5d9}
+  .b-pri{background:linear-gradient(135deg,var(--violet),#6840ef);border-color:rgba(184,163,255,.45);color:#fff}
+  .b-on{background:#0e5c78;border-color:var(--cyan);color:#ecfeff}
+
+  .score-wrap{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .team{padding:9px;border:1px solid #2b3145;border-radius:10px;background:#0c0f18;text-align:center}
+  .tname{font-size:.82rem;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tname i{width:9px;height:9px;border-radius:50%;flex:none}
+  .step{display:grid;grid-template-columns:46px 1fr 46px;align-items:center;gap:6px}
+  .step b{font:800 1.65rem/1 Consolas,monospace}
+  .clock-row{display:flex;align-items:center;gap:7px;margin-top:8px}
+  .clock-val{font:800 1.25rem Consolas,monospace;padding:0 10px;min-width:86px;text-align:center;color:var(--cyan)}
+
+  .chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:2px}
+  .chip{flex:none;min-height:38px;padding:0 12px;border-radius:999px;font-size:.8rem;white-space:nowrap}
+  .chip.active{background:rgba(124,92,255,.26);border-color:var(--cyan);color:#fff}
+
+  .tpls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .tpl{min-height:46px;padding:6px 8px;font-size:.8rem;line-height:1.15;text-align:center;background:#0f131f}
+  .tpl.active{background:linear-gradient(135deg,rgba(124,92,255,.32),rgba(0,209,255,.18));border-color:var(--violet);color:#fff}
+
+  .slider{display:grid;grid-template-columns:76px 1fr 48px;align-items:center;gap:8px;margin-top:8px;font-size:.8rem;color:#c7cbd6}
+  .slider input[type=range]{width:100%;accent-color:var(--violet);height:28px}
+  .slider output{font-family:Consolas,monospace;text-align:right;color:#fff}
+
+  .err{margin:14px 0;padding:12px;border-radius:10px;border:1px solid #8a2c36;background:#2d1419;color:#ffd5d9;font-size:.86rem}
+  @media(max-width:440px){.grid4{grid-template-columns:repeat(2,1fr)}.tpls{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="brand">Cast <em>AR</em></div>
+    <div class="meta" id="meta">Conectando…</div>
+    <span class="tally off" id="tally"><i></i><span>OFF</span></span>
+  </div>
+
+  <div class="monitor" id="mon">
+    <img id="frame" alt="Retorno do Cast AR" hidden />
+    <div class="empty" id="empty">Aguardando retorno de imagem do Cast AR…</div>
+  </div>
+
+  <div id="err" class="err" hidden></div>
+
+  <div class="card">
+    <h2>Mesa de Corte &amp; Ar</h2>
+    <div class="grid4">
+      <button class="b-pvw" data-cmd="pvw">PRÉVIA</button>
+      <button class="b-cut" data-cmd="cut">CORTE</button>
+      <button class="b-auto" data-cmd="auto">AUTO</button>
+      <button class="b-exit" data-cmd="exit">SAIR</button>
+    </div>
+    <div class="grid2" style="margin-top:7px">
+      <button id="btnAir" data-cmd="toggleAir">Ocultar / Exibir</button>
+      <button id="btnOv" data-cmd="toggleOv">PGM α OFF</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>Placar e tempo</span><span id="periodLbl">1 / 2</span></h2>
+    <div class="score-wrap">
+      <div class="team">
+        <div class="tname"><i id="t0col" style="background:#27d9c5"></i><span id="t0name">Time A</span></div>
+        <div class="step">
+          <button data-score="0,-1">−</button>
+          <b id="t0score">0</b>
+          <button data-score="0,1">+</button>
+        </div>
+      </div>
+      <div class="team">
+        <div class="tname"><i id="t1col" style="background:#977bff"></i><span id="t1name">Time B</span></div>
+        <div class="step">
+          <button data-score="1,-1">−</button>
+          <b id="t1score">0</b>
+          <button data-score="1,1">+</button>
+        </div>
+      </div>
+    </div>
+    <div class="clock-row">
+      <button id="btnClock" data-cmd="toggleClock" style="flex:1">▶ Tempo</button>
+      <span class="clock-val" id="clock">00:00</span>
+      <button data-cmd="resetClock" title="Zerar tempo">↺</button>
+      <button data-period="-1">−</button>
+      <button data-period="1">+</button>
+    </div>
+  </div>
+
+  <div class="card" id="pitchCard" hidden>
+    <h2><span>Escudo no gramado</span><label style="display:flex;align-items:center;gap:5px;text-transform:none;color:#e5e7eb"><input type="checkbox" id="chkGoals" checked /> Gols</label></h2>
+    <div class="grid3">
+      <button data-pmode="both">Ambos</button>
+      <button data-pmode="home" id="pmHome">Mandante</button>
+      <button data-pmode="away" id="pmAway">Visitante</button>
+    </div>
+    <button class="b-pri" data-cmd="showPitchCrest" style="width:100%;margin-top:7px">Exibir escudo no gramado</button>
+  </div>
+
+  <div class="card" id="cardsWrap" hidden>
+    <h2>Partidas / Lutas</h2>
+    <div class="chips" id="cards"></div>
+  </div>
+
+  <div class="card">
+    <h2>Templates</h2>
+    <div class="tpls" id="tpls"></div>
+  </div>
+
+  <div class="card">
+    <h2><span>Tracking</span><span id="trackStatus">—</span></h2>
+    <div class="grid2" style="margin-bottom:7px">
+      <button class="b-pri" data-cmd="lockFrame">Fixar quadro</button>
+      <button data-cmd="freeze">Congelar / Retomar</button>
+    </div>
+    <div class="grid4">
+      <button data-mode="fixed">Fixo</button>
+      <button data-mode="plane">Área</button>
+      <button data-mode="point">Ponto</button>
+      <button data-mode="auto">Órbita</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>Posição &amp; inclinação</span><button data-cmd="resetTransform" style="min-height:30px;font-size:.74rem;padding:0 10px">Reset</button></h2>
+    <label class="slider"><span>Escala</span><input type="range" id="sSize" min="35" max="160" value="100" /><output id="oSize">100%</output></label>
+    <label class="slider"><span>Inclinação</span><input type="range" id="sTilt" min="-45" max="45" value="0" /><output id="oTilt">0°</output></label>
+    <label class="slider"><span>Posição X</span><input type="range" id="sX" min="-600" max="600" value="0" /><output id="oX">0</output></label>
+    <label class="slider"><span>Posição Y</span><input type="range" id="sY" min="-340" max="340" value="0" /><output id="oY">0</output></label>
+    <label class="slider"><span>Rotação</span><input type="range" id="sYaw" min="-45" max="45" value="0" /><output id="oYaw">0°</output></label>
+  </div>
+
+<script>
+(() => {
+  const parts = location.pathname.split('/').filter(Boolean);
+  const studioId = parts[1] || '';
+  const key = new URLSearchParams(location.search).get('key') || '';
+  const $ = (id) => document.getElementById(id);
+  const errEl = $('err');
+
+  if (!studioId || !key) {
+    errEl.hidden = false;
+    errEl.textContent = 'Link inválido. Escaneie o QR Code novamente dentro do Cast AR.';
+    return;
+  }
+
+  const base = `/api/ar-remote/${encodeURIComponent(studioId)}`;
+  async function send(cmd, args = {}) {
+    try {
+      await fetch(`${base}/cmd?key=${encodeURIComponent(key)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cmd, args }),
+      });
+      if (navigator.vibrate) navigator.vibrate(14);
+    } catch {}
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.cmd) send(b.dataset.cmd);
+    else if (b.dataset.score) { const [k, d] = b.dataset.score.split(',').map(Number); send('score', { side: k, delta: d }); }
+    else if (b.dataset.period) send('period', { delta: Number(b.dataset.period) });
+    else if (b.dataset.mode) send('setMode', { mode: b.dataset.mode });
+    else if (b.dataset.pmode) send('setPitchMode', { mode: b.dataset.pmode });
+    else if (b.dataset.scene !== undefined) send('setScene', { idx: Number(b.dataset.scene) });
+    else if (b.dataset.card !== undefined) send('switchCard', { idx: Number(b.dataset.card) });
+  });
+
+  $('chkGoals').onchange = (e) => send('setPitchGoals', { on: e.target.checked });
+
+  let slTimer = null;
+  for (const [id, outId, keyName, suffix] of [
+    ['sSize', 'oSize', 'size', '%'],
+    ['sTilt', 'oTilt', 'tilt', '°'],
+    ['sX', 'oX', 'x', ''],
+    ['sY', 'oY', 'y', ''],
+    ['sYaw', 'oYaw', 'yaw', '°'],
+  ]) {
+    $(id).oninput = (e) => {
+      const v = Number(e.target.value);
+      $(outId).textContent = v + suffix;
+      clearTimeout(slTimer);
+      slTimer = setTimeout(() => send('setTransform', { [keyName]: v }), 60);
+    };
+  }
+
+  const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  let lastTplSig = '', lastCardSig = '';
+
+  function render(data) {
+    const online = !!data?.online && !!data?.state;
+    const st = data?.state || {};
+    const tallyEl = $('tally');
+    const mon = $('mon');
+    const tKey = !online ? 'off' : st.tally?.onAir ? 'air' : st.tally?.preview ? 'pvw' : 'idle';
+    tallyEl.className = `tally ${tKey}`;
+    tallyEl.querySelector('span').textContent = { air: 'NO AR', pvw: 'PRÉVIA', idle: 'FORA', off: 'OFFLINE' }[tKey];
+    mon.className = `monitor ${tKey === 'air' ? 'air' : tKey === 'pvw' ? 'pvw' : ''}`;
+    $('meta').textContent = online ? `${st.sportLabel || st.sport || ''} ${st.cardLabel ? '· ' + st.cardLabel : ''}` : 'Abra a janela do Cast AR no PC';
+
+    if (data?.frame) {
+      $('frame').src = data.frame;
+      $('frame').hidden = false;
+      $('empty').hidden = true;
+    } else {
+      $('frame').hidden = true;
+      $('empty').hidden = false;
+    }
+
+    if (!online) return;
+    $('btnAir').textContent = st.powered ? 'Ocultar grafismo' : 'Exibir grafismo';
+    $('btnAir').classList.toggle('b-pri', !st.powered);
+    $('btnOv').textContent = st.directPgm ? 'PGM α ON' : 'PGM α OFF';
+    $('btnOv').classList.toggle('b-on', !!st.directPgm);
+    $('trackStatus').textContent = st.status || '—';
+
+    if (Array.isArray(st.teams) && st.teams.length === 2) {
+      $('t0name').textContent = st.teams[0].name; $('t0col').style.background = st.teams[0].color || '#27d9c5'; $('t0score').textContent = st.teams[0].score;
+      $('t1name').textContent = st.teams[1].name; $('t1col').style.background = st.teams[1].color || '#977bff'; $('t1score').textContent = st.teams[1].score;
+      $('pmHome').textContent = st.teams[0].short || st.teams[0].name;
+      $('pmAway').textContent = st.teams[1].short || st.teams[1].name;
+    }
+    $('clock').textContent = fmt(st.clock || 0);
+    $('periodLbl').textContent = `${st.period || 1} / ${st.periods || 1}`;
+    $('btnClock').textContent = st.clockRunning ? '⏸ Pausar' : '▶ Tempo';
+
+    $('pitchCard').hidden = !st.isSoccer;
+    if (st.isSoccer) {
+      $('chkGoals').checked = st.pitchGoals !== false;
+      document.querySelectorAll('[data-pmode]').forEach((b) => b.classList.toggle('b-pri', b.dataset.pmode === (st.pitchMode || 'both')));
+    }
+    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('b-pri', b.dataset.mode === st.mode));
+
+    const tpls = Array.isArray(st.scenes) ? st.scenes : [];
+    const sig = tpls.map((x) => `${x.idx}:${x.label}`).join('|') + '#' + st.scene;
+    if (sig !== lastTplSig) {
+      lastTplSig = sig;
+      $('tpls').innerHTML = tpls.map((s) => `<button class="tpl${s.idx === st.scene ? ' active' : ''}" data-scene="${s.idx}">${s.label}</button>`).join('');
+    }
+
+    const cards = Array.isArray(st.cards) ? st.cards : [];
+    $('cardsWrap').hidden = cards.length < 2;
+    const cSig = cards.map((c) => `${c.idx}:${c.label}`).join('|') + '#' + st.cardIdx;
+    if (cSig !== lastCardSig) {
+      lastCardSig = cSig;
+      $('cards').innerHTML = cards.map((c) => `<button class="chip${c.idx === st.cardIdx ? ' active' : ''}" data-card="${c.idx}">${c.idx + 1} · ${c.label}</button>`).join('');
+    }
+
+    if (st.view && !document.activeElement?.matches?.('input[type=range]')) {
+      for (const [id, outId, k, suf] of [['sSize', 'oSize', 'size', '%'], ['sTilt', 'oTilt', 'tilt', '°'], ['sX', 'oX', 'x', ''], ['sY', 'oY', 'y', ''], ['sYaw', 'oYaw', 'yaw', '°']]) {
+        const v = Math.round(st.view[k] || 0);
+        $(id).value = v; $(outId).textContent = v + suf;
+      }
+    }
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch(`${base}/state?key=${encodeURIComponent(key)}`, { cache: 'no-store' });
+      if (!r.ok) {
+        errEl.hidden = false;
+        errEl.textContent = r.status === 401 ? 'Chave inválida. Escaneie o QR Code novamente.' : `Erro de conexão (${r.status}).`;
+        return;
+      }
+      errEl.hidden = true;
+      render(await r.json());
+    } catch {
+      errEl.hidden = false;
+      errEl.textContent = 'Sem conexão com o CastDeck. Confira o Wi-Fi.';
+    }
+  }
+  poll();
+  setInterval(poll, 260);
+})();
+</script>
+</body>
+</html>

@@ -145,8 +145,8 @@ function planeTick(now,base){
   lastHUD=now;const pc=match?Math.round(match.confidence*100):0;
   $('confidence').style.width=pc+'%';$('confidence').style.background=pc<55?'#ffb66e':'var(--lime)';
   $('planeReadout').textContent=match?
-   pc+'%  ·  '+match.pts.length+'/'+match.total+' pontos  ·  '+ms.toFixed(1)+' ms\n'+(match.zoom*100).toFixed(1)+'% zoom  ·  '+match.angle.toFixed(1)+'°  ·  RMS '+(match.rms*TRACK_SCALE).toFixed(1)+' px':
-   'Sem consenso  ·  '+ms.toFixed(1)+' ms\n'+(pointFade===0?'Arte ocultada':'Última posição válida')
+   pc+'% · '+match.pts.length+'/'+match.total+' pts · '+(match.method||'v3')+' · '+ms.toFixed(1)+' ms · '+(match.zoom*100).toFixed(0)+'% · '+match.angle.toFixed(1)+'° · RMS '+(match.rms*TRACK_SCALE).toFixed(1)+' px':
+   'Sem consenso · '+ms.toFixed(1)+' ms · '+(pointFade===0?'Arte ocultada':'Última posição válida')
  }
  paintGuides()
 }

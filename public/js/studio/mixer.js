@@ -289,7 +289,8 @@ export class AudioMixer {
   // Rotas explícitas (PGM manual, take, PIP, mídia) também entram — antes o `route`
   // existir bloqueava o CC e a legenda parava justamente ao direcionar o áudio.
   _ccApply(s, t = this.ctx.currentTime) {
-    const onProgram = s.route ? !!s.route.program : this.onStage.has(s.stageKey);
+    // Se route.program é boolean, usa a rota explícita; se é null (ex.: só monitor:true configurado), segue o palco!
+    const onProgram = (s.route && typeof s.route.program === 'boolean') ? s.route.program : this.onStage.has(s.stageKey);
     const eligible = s.id !== 'replay:out' && onProgram;
     const on = this.captionOn && eligible && this.ccOf(s.id);
     s.toCaption.gain.setTargetAtTime(on ? 1 : 0, t, 0.05);

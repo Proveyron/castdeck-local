@@ -268,10 +268,10 @@ function paintTemplate(c,kind){
  }
 }
 // Projeção em perspectiva deitada no gramado: escudo(s) 3D com sombra suave, anel de giz e placar opcional.
-function drawPitchCrest(c,t,entry,mini){
+function drawPitchCrest(c,t,entry,mini,v){
  const p=project,mode=p.pitchMode||'both',showGoals=p.pitchGoals!==false;
  const u=clamp(entry/.55,0,1),ease=1-(1-u)**3;
- const tilt=mini?.47:.45,cy=mini?410:438;
+ const tilt=clamp((mini?.47:.45)+((v?.tilt||0)*0.0085),0.2,0.95),cy=mini?410:438;
  const drawOne=(k,cx,sc,tiltX)=>{
   const s=team(k),emb=emblems[k+1];if(!emb)return;
   const col=s.color||accent,sz=250*sc*(.88+.12*ease);
@@ -356,10 +356,63 @@ function cardPlayers(kind){
  const i=Math.floor(s.active/5)*5;
  return s.list.slice(i,i+5)
 }
+// Renderizador declarativo para templates JSON criados por IAs ou operadores (TEMPLATE-SCHEMA.json).
+function resolveToken(val){
+ if(val==='$accent')return accent;
+ if(val==='$team0')return team(0).color||accent;
+ if(val==='$team1')return team(1).color||accent;
+ if(val==='$white')return white;
+ if(val==='$black')return black;
+ return val||accent
+}
+function bindText(str){
+ const p=project,pl=selected()||{};
+ const map={
+  'event':p.event,'subtitle':p.subtitle,'sponsor':p.sponsor,'result':p.result,
+  'clock':clockText(p.clock),'period':p.period,'periods':p.periods,
+  'team0.name':team(0).name,'team0.short':team(0).short,'team0.score':points(0),
+  'team1.name':team(1).name,'team1.short':team(1).short,'team1.score':points(1),
+  'player.name':pl.name||'','player.n':pl.n||'','player.role':pl.role||'','player.country':pl.country||'',
+  'player.stats.0':pl.stats?.[0]||'','player.stats.1':pl.stats?.[1]||'','player.stats.2':pl.stats?.[2]||''
+ };
+ return String(str??'').replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g,(_,k)=>map[k]??'')
+}
+function drawCustomTemplate(c,tpl){
+ if(!tpl||!Array.isArray(tpl.layers))return;
+ for(const ly of tpl.layers){
+  if(!ly||typeof ly!=='object')continue;
+  c.save();
+  if(Number.isFinite(+ly.alpha))c.globalAlpha=clamp(+ly.alpha,0,1);
+  if(ly.tilt){c.translate(ly.x,ly.y);c.transform(1,0,0,Math.max(.2,Math.cos(+ly.tilt*PI/180)),0,0);c.translate(-ly.x,-ly.y)}
+  const f=ly.fill?resolveToken(ly.fill):null,st=ly.stroke?resolveToken(ly.stroke):null;
+  if(ly.type==='rect'){
+   if(f){c.fillStyle=f;c.fillRect(ly.x,ly.y,ly.w||100,ly.h||10)}
+   if(st){c.strokeStyle=st;c.lineWidth=+ly.lineWidth||2;c.strokeRect(ly.x,ly.y,ly.w||100,ly.h||10)}
+  }else if(ly.type==='panel'){
+   panel(c,ly.x,ly.y,ly.w||300,ly.h||90,f||black,Number.isFinite(+ly.cut)?+ly.cut:14);
+   if(st){poly(c,[[ly.x+(ly.cut??14),ly.y],[ly.x+(ly.w||300),ly.y],[ly.x+(ly.w||300),ly.y+(ly.h||90)-(ly.cut??14)],[ly.x+(ly.w||300)-(ly.cut??14),ly.y+(ly.h||90)],[ly.x,ly.y+(ly.h||90)],[ly.x,ly.y+(ly.cut??14)]],null,st,+ly.lineWidth||2)}
+  }else if(ly.type==='text'){
+   const msg=bindText(ly.text),fs=+ly.fontSize||36,face=ly.font==='Inter'?'Inter':'Esporte',al=ly.align||'center',mw=+ly.maxWidth||1000;
+   if(ly.shadow){c.shadowColor='rgba(0,0,0,.75)';c.shadowBlur=12;c.shadowOffsetY=4}
+   text2(c,ly.uppercase===false?msg:cap(msg),ly.x,ly.y,fs,f||white,al,mw,face)
+  }else if(ly.type==='crest'){
+   const emb=emblems[(+ly.side===1?1:0)+1];
+   if(emb){const sz=+ly.size||120;if(ly.shadow){c.shadowColor='rgba(0,0,0,.65)';c.shadowBlur=14;c.shadowOffsetY=5}fit(c,emb.art,ly.x-sz/2,ly.y-sz/2,sz,sz)}
+  }else if(ly.type==='photo'){
+   const a=athlete(ly.side===1?1:ly.side===0?0:project.side);
+   if(a){drawPhoto(c,a,ly.x,ly.y,ly.w||140,ly.h||170)}
+  }
+  c.restore()
+ }
+}
 function cacheFor(kind){
  let plane=makeCanvas(),c=plane.getContext('2d'),list=[];
  if(['gallery','leaders'].includes(kind)){
   players=cardPlayers(kind);list=players.map((a,i)=>cardTexture(i))
+ }else if(String(kind).startsWith('custom:')){
+  const id=String(kind).slice(7);
+  const tpl=(project.customTemplates||[]).find(x=>x&&x.id===id);
+  drawCustomTemplate(c,tpl)
  }else paintTemplate(c,kind);
  return {plane,list}
 }
@@ -375,8 +428,11 @@ function drawScene(c,kind,cache,t,v,entry=2,fade=1,turn=0,mini=false){
  const u=clamp(entry/.48,0,1),ease=1-(1-u)**3;
  c.save();c.scale(c.canvas.width/1280,c.canvas.height/720);c.globalAlpha=fade*clamp(u*2,0,1);
  const yaw=v.yaw*PI/180+turn;
+ const tiltRad=kind==='pitchCrest'?0:((v.tilt||0)*PI/180);
  c.translate(640+v.x,360+v.y+(1-ease)*68);
- const sf=v.size/100*(.88+.12*ease);c.transform(sf*cos(yaw),sin(yaw)*.1*sf,0,sf,0,0);c.translate(-640,-360);
+ const sf=v.size/100*(.88+.12*ease);
+ c.transform(sf*cos(yaw),sin(yaw)*.1*sf,sin(tiltRad)*.22*sf,sf*Math.max(.35,cos(tiltRad)),0,0);
+ c.translate(-640,-360);
  if(!gallery)c.drawImage(cache.plane,0,0);
  const angle=p.angle+(p.motion?sin(t*1.06)*23:0)+(1-ease)*-40,depth=p.depth;
  const mark=(i,x,y,s,extra=0)=>relief(c,i,x,y,s,clamp(angle+extra,-78,78),depth);
@@ -384,7 +440,7 @@ function drawScene(c,kind,cache,t,v,entry=2,fade=1,turn=0,mini=false){
   const size=440*p.logoSize/100;
   c.drawImage(emblems[p.logo].art,640-size/2,360-size/2,size,size)
  }else if(kind==='pitchCrest'){
-  drawPitchCrest(c,t,entry,mini)
+  drawPitchCrest(c,t,entry,mini,v)
  }else if(kind==='logo'){
   c.save();c.translate(640,596);c.scale(1,.12);
   const g=c.createRadialGradient(0,0,0,0,0,287);g.addColorStop(0,'#000000b0');g.addColorStop(1,'#00000000');fill(c,-300,-300,600,600,g);c.restore();

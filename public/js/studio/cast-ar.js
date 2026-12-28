@@ -28,6 +28,7 @@ const SAVE_DEBOUNCE_MS = 280;
 
 const AR_SRC_PGM = 'ar:pgm';
 const AR_SRC_OVERLAY = 'ar:overlay';
+const AR_SRC_VIRTUAL = 'ar:virtual';
 
 const SWATCHES = ['#7c5cff', '#00d4ff', '#16a34a', '#eab308', '#f97316', '#ef4444', '#ec4899', '#f8fafc'];
 
@@ -288,6 +289,9 @@ export function createCastAr({ S, comp, $, $$, esc, toast, icons, modal, saveStu
   const compOutCtx = compOutCanvas.getContext('2d', { alpha: false });
   const overlayCanvas = createElCanvas(W, H);
   const overlayCtx = overlayCanvas.getContext('2d', { alpha: true });
+  const virtualOutCanvas = createElCanvas(W, H);
+  const virtualOutCtx = virtualOutCanvas.getContext('2d', { alpha: false });
+  let extVirtualCanvas = null;
 
   // Camadas intermediárias de entrada, arte e warp.
   const inputCanvas = createElCanvas(W, H);
@@ -976,6 +980,9 @@ export function createCastAr({ S, comp, $, $$, esc, toast, icons, modal, saveStu
           overlayCtx.clearRect(0, 0, W, H);
           overlayCtx.drawImage(lc, 0, 0, W, H);
         }
+        if (extVirtualCanvas && extVirtualCanvas.width > 0 && extVirtualCanvas.height > 0) {
+          virtualOutCtx.drawImage(extVirtualCanvas, 0, 0, W, H);
+        }
         const extAir = !!extBridge.isAir?.();
         if (extAir !== air) {
           air = extAir;
@@ -1091,6 +1098,12 @@ export function createCastAr({ S, comp, $, $$, esc, toast, icons, modal, saveStu
     if (isArId(S?.take)) {
       exitAr({ silent: true });
     }
+    // Remove as fontes Cast AR quando a janela é fechada — só voltam a aparecer ao abrir/ativar novamente.
+    for (const id of [AR_SRC_PGM, AR_SRC_OVERLAY, AR_SRC_VIRTUAL]) {
+      activeOutputs.delete(id);
+      if (S?.sources?.has?.(id)) removeSource?.(id);
+    }
+    userRemovedPgm = false;
     stopLoop();
     syncAllOpenUi();
     if (notifyUser && hadAir) {
@@ -1213,6 +1226,53 @@ export function createCastAr({ S, comp, $, $$, esc, toast, icons, modal, saveStu
     notify();
     if (!silent) toast?.(did ? 'Cast AR fora do ar — PGM voltou para a fonte anterior.' : 'Cast AR já está fora do ar.', did ? 'ok' : undefined);
     return did;
+  }
+
+  function setVirtualSource(active, srcCanvas = null) {
+    if (active && srcCanvas) {
+      if (typeof addArSource !== 'function') return null;
+      extVirtualCanvas = srcCanvas;
+      try { virtualOutCtx.drawImage(srcCanvas, 0, 0, W, H); } catch {}
+      addArSource(AR_SRC_VIRTUAL, virtualOutCanvas, { kind: 'ar', label: 'Estúdio Virtual', transparent: false, auto: false });
+      activeOutputs.add(AR_SRC_VIRTUAL);
+      syncLoop();
+      toast?.('Fonte "Estúdio Virtual" ativada no CastDeck (tela cheia, sem tracking).', 'ok');
+      notify();
+      return AR_SRC_VIRTUAL;
+    }
+    extVirtualCanvas = null;
+    if (S?.take === AR_SRC_VIRTUAL) exitAr({ silent: true });
+    activeOutputs.delete(AR_SRC_VIRTUAL);
+    try { removeSource?.(AR_SRC_VIRTUAL); } catch {}
+    syncLoop();
+    notify();
+    return null;
+  }
+
+  function cutToVirtual({ auto = false } = {}) {
+    if (!isActiveWindow()) { warnNeedWindow(); return false; }
+    if (!activeOutputs.has(AR_SRC_VIRTUAL) && !S?.sources?.has?.(AR_SRC_VIRTUAL)) {
+      toast?.('Ative o Estúdio Virtual primeiro.', 'warn');
+      return false;
+    }
+    if (!isArId(S?.take)) prevTake = S?.take ?? null;
+    if (auto && typeof switcherAuto === 'function') switcherAuto(AR_SRC_VIRTUAL);
+    else if (typeof switcherCut === 'function') switcherCut(AR_SRC_VIRTUAL);
+    toast?.(auto ? 'Transição AUTO para Estúdio Virtual iniciada.' : 'Estúdio Virtual no ar em tela cheia.', 'ok');
+    notify();
+    return true;
+  }
+
+  function previewVirtual() {
+    if (!isActiveWindow()) { warnNeedWindow(); return false; }
+    if (!activeOutputs.has(AR_SRC_VIRTUAL) && !S?.sources?.has?.(AR_SRC_VIRTUAL)) {
+      toast?.('Ative o Estúdio Virtual primeiro.', 'warn');
+      return false;
+    }
+    if (typeof switcherPreview === 'function') switcherPreview(AR_SRC_VIRTUAL);
+    toast?.('Estúdio Virtual enviado para a PRÉVIA.', 'ok');
+    notify();
+    return true;
   }
 
   function cutToAr(mode = 'composite', { auto = false } = {}) {
@@ -2551,6 +2611,9 @@ export function createCastAr({ S, comp, $, $$, esc, toast, icons, modal, saveStu
     removeOutputSource,
     previewAr,
     cutToAr,
+    setVirtualSource,
+    cutToVirtual,
+    previewVirtual,
     exitAr,
     getTally,
     clearAir,

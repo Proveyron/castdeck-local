@@ -95,6 +95,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
   let selectedSlot = { sceneId: null, idx: -1, target: 'pvw' }; // instância selecionada p/ redimensionamento direto na tela
   let previewDirtySceneId = null; // edição pendente na Prévia de uma cena que também está no ar
   let copiedTransform = null; // clipboard de transformação (x,y,w,h,crop)
+  const fullPrevMap = new Map(); // `${sceneId}:${uid}` -> { slot, idx, layout } (imune a syncStage/saveStudio)
   let ctxMenuEl = null;
   let lastStudioStageSig = ''; // detecta mudanças reais feitas no Palco (modo Fontes/Estúdio)
   let activeEditor = null; // sincroniza remoções ao vivo quando o Construtor de layout estiver aberto
@@ -107,6 +108,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
   let thumbObsReady = false;
   const visibleThumbs = new Set();
   let dragSceneFromIdx = -1;
+  let lastSceneSrcSig = '';
   const undoStacks = new Map(); // sceneId -> [{ layout, stage, slots }]
   const thumbViews = new Map(); // sceneId -> { canvas, view, sig } miniaturas ao vivo do dock OBS
   const sceneMutedChannels = new Set(); // canais de áudio mutados especificamente pelo Mute de cena
@@ -171,11 +173,27 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
   function buildDockWizardQueue(scope = wizScope) {
     const queue = [];
     const wantScenes = scope === 'all' || scope === 'scenes';
+    const wantPlaylists = scope === 'all' || scope === 'playlists';
     const wantGcs = scope === 'all' || scope === 'gcs';
     const wantAudio = scope === 'all' || scope === 'audio';
     const wantFaders = scope === 'all' || scope === 'audio' || scope === 'faders';
     if (wantScenes) {
+      queue.push({ id: 'pscene.prev', label: `${t('Cena')} · ← ${t('Anterior')} (${t('Prévia')})`, continuous: false });
+      queue.push({ id: 'pscene.next', label: `${t('Cena')} · → ${t('Próxima')} (${t('Prévia')})`, continuous: false });
+      queue.push({ id: 'pscene.cut.prev', label: `${t('Cena')} · ← ${t('Anterior')} (PGM)`, continuous: false });
+      queue.push({ id: 'pscene.cut.next', label: `${t('Cena')} · → ${t('Próxima')} (PGM)`, continuous: false });
       for (const sc of list()) queue.push({ id: `pscene.cut.${sc.id}`, label: `${t('Cena')} · ${sc.name}`, continuous: false });
+      if (scope === 'scenes') {
+        for (const sc of list()) queue.push({ id: `pscene.preview.${sc.id}`, label: `${t('Prévia')} · ${sc.name}`, continuous: false });
+      }
+    }
+    if (wantPlaylists) {
+      const pls = window.__castdeck?.scenePlaylists?.listPlaylists?.() || [];
+      for (const pl of pls) {
+        queue.push({ id: `playlist.toggle.${pl.id}`, label: `${pl.label} · ${t('Tocar')}/${t('Pausar')}`, continuous: false });
+        queue.push({ id: `playlist.prev.${pl.id}`, label: `${pl.label} · ← ${t('Anterior')}`, continuous: false });
+        queue.push({ id: `playlist.next.${pl.id}`, label: `${pl.label} · → ${t('Próximo')}`, continuous: false });
+      }
     }
     if (wantGcs) {
       for (const bn of (S.banners || [])) queue.push({ id: `gc.${bn.id}`, label: `GC · ${bn.title}`, continuous: false });
@@ -250,6 +268,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         <select class="sw-lb-scope" data-act="lb-scope" aria-label="${t('Escopo do guia rápido')}" title="${t('Filtrar o que o guia rápido vai mapear')}">
           <option value="all" ${wizScope === 'all' ? 'selected' : ''}>${t('Tudo')}</option>
           <option value="scenes" ${wizScope === 'scenes' ? 'selected' : ''}>${t('Só Cenas')}</option>
+          <option value="playlists" ${wizScope === 'playlists' ? 'selected' : ''}>${t('Só Playlists')}</option>
           <option value="gcs" ${wizScope === 'gcs' ? 'selected' : ''}>${t('Só GCs')}</option>
           <option value="audio" ${wizScope === 'audio' ? 'selected' : ''}>${t('Só Áudio')}</option>
           <option value="faders" ${wizScope === 'faders' ? 'selected' : ''}>${t('Só Faders')}</option>
@@ -445,7 +464,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
   }
 
   function studioStageSig() {
-    return JSON.stringify({ st: S.stage || [], l: S.layout || 'grid', so: S.solo || null });
+    return JSON.stringify({ st: S.stage || [], l: S.layout || 'grid', so: S.solo || null, bg: S.brand?.background || null });
   }
 
   function isSceneRef(item) {
@@ -646,7 +665,10 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       sceneSlots: effSlots,
       sceneIds: free ? ids : [],
       sceneKeys: free ? keys : [],
-      sceneBg: scene.bg && scene.bg.type ? { ...scene.bg } : null,
+      // A cena "Palco" é o espelho exato do modo Estúdio: usa sempre o fundo cadastrado no estúdio.
+      sceneBg: scene.isStage
+        ? (S.brand?.background?.type ? { ...S.brand.background } : null)
+        : (scene.bg && scene.bg.type ? { ...scene.bg } : null),
       noShadowIds,
     };
   }
@@ -743,6 +765,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     if (editOnPreviewOfLive) {
       previewDirtySceneId = scene.id;
     } else if (scene.id === S.programSceneId && S.take === null) {
+      if (previewDirtySceneId === scene.id) previewDirtySceneId = null;
       comp.setSceneFree(payload.sceneSlots, payload.sceneIds, { kind: 'cut', ms: 0, keys: payload.sceneKeys });
       comp.setNoShadowIds?.(payload.noShadowIds);
     }
@@ -921,6 +944,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       onChange?.();
       return;
     }
+    const prevSceneObj = findById(S.programSceneId);
     const transKind = kind || (cut ? 'cut' : 'mix');
     const transMs = transKind === 'cut' ? 0 : (transKind === 'manual' ? 0 : (ms ?? S.transMs ?? 500));
     const payload = scenePayload(scene);
@@ -951,6 +975,9 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       }
       syncBanner(scene);
       applySceneMuteState(scene);
+      if (prevSceneObj?.id !== scene?.id) {
+        window.__castdeck?.scenePlaylists?.onSceneTransition?.(prevSceneObj, scene);
+      }
     } finally {
       applying = false;
     }
@@ -1114,6 +1141,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     return true;
   }
   function preview(i) { const sc = list()[i]; if (sc) applyScene(sc, { preview: true }); }
+  function previewById(id) { const sc = findById(id); if (!sc) return false; applyScene(sc, { preview: true }); return true; }
 
   function isItemOffline(item) {
     if (!item || isEmptySlot(item) || isSceneRef(item)) return false;
@@ -1142,18 +1170,23 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     return true;
   }
 
-  function afterSceneEdit(scene, { animate = false } = {}) {
+  function afterSceneEdit(scene, { animate = false, target } = {}) {
     saveStudio();
-    if (scene.id === S.programSceneId && S.take === null) {
+    const editOnPreviewOfLive = target === 'pvw' && S.switcher && S.pvwMode === 'scene' && scene.id === S.programSceneId && S.take === null;
+    if (editOnPreviewOfLive) {
+      // Editando na PRÉVIA a mesma cena que está no PGM: mantém o PGM intacto até cortar para ela.
+      previewDirtySceneId = scene.id;
+    } else if (scene.id === S.programSceneId && S.take === null) {
+      if (previewDirtySceneId === scene.id) previewDirtySceneId = null;
       applyScene(scene, { cut: !animate, ms: 0, keepTake: true, animate });
     }
     // Se esta cena está aninhada dentro da cena no ar ou na prévia, atualiza também
     const sw = getSwitcher?.();
     if (scene.id === S.previewSceneId && S.switcher && S.pvwMode === 'scene') {
-      sw?.refreshScenePreview?.(scenePayload(scene));
+      sw?.refreshScenePreview?.(scenePayload(scene), { animate });
     } else if (S.switcher && S.pvwMode === 'scene') {
       const pvwSc = findById(S.previewSceneId);
-      if (pvwSc) sw?.refreshScenePreview?.(scenePayload(pvwSc));
+      if (pvwSc) sw?.refreshScenePreview?.(scenePayload(pvwSc), { animate });
     }
     // Atualiza também a miniatura ao vivo desta cena no dock OBS
     const tv = thumbViews.get(scene.id);
@@ -1164,7 +1197,15 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
 
   function setSceneBg(scene, bg) {
     if (!scene) return;
-    scene.bg = bg && bg.type ? { type: bg.type, value: bg.value || '' } : null;
+    const next = bg && bg.type ? { type: bg.type, value: bg.value || '' } : null;
+    if (scene.isStage) {
+      scene.bg = null;
+      S.brand.background = next ? { ...next } : { type: 'gradient', value: '' };
+      comp?.setBrand?.(S.brand);
+      comp?._nestedCache?.delete?.(scene.id);
+    } else {
+      scene.bg = next;
+    }
     afterSceneEdit(scene, { animate: true });
   }
 
@@ -1329,6 +1370,9 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       const sw = getSwitcher?.();
       if (S.switcher && sw?.refreshScenePreview) sw.refreshScenePreview(scenePayload(arr[0]));
     }
+    comp?._nestedCache?.delete?.(sc.id);
+    S.sources?.delete?.(`scene:${sc.id}`);
+    getSwitcher?.()?.removeSource?.(`scene:${sc.id}`);
     saveStudio();
     getSwitcher?.()?.refresh?.();
     render();
@@ -1336,41 +1380,59 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
   }
 
   // Duplo clique numa fonte na tela (PRÉVIA ou PROGRAMA) alterna tela cheia (100% da cena), igual ao Palco.
-  // Salva slot + camada anteriores para restaurar exatamente onde estava no próximo duplo clique.
-  function toggleFullscreenItem(scene, idx, view) {
+  // Salva slot + camada anteriores (e layout padrão, se houver) para restaurar exatamente onde estava no próximo duplo clique.
+  function toggleFullscreenItem(scene, idx, view, opts = {}) {
     if (!scene || idx < 0 || !scene.stage?.[idx]) return false;
+    const effTarget = opts?.target === 'pgm' || opts?.target === 'pvw' ? opts.target : (selectedSlot.target || 'pvw');
     ensureUids(scene);
-    if (scene.layout !== 'free') {
+    const wasStandardLayout = scene.layout !== 'free';
+    const prevLayout = scene.layout;
+    if (wasStandardLayout) {
       scene.slots = snapshotSlotsFromView(scene, view || currentViewFor(scene));
       scene.layout = 'free';
     }
     ensureFreeSlots(scene);
     const item = scene.stage[idx];
     const slot = scene.slots[idx];
+    const fpKey = `${scene.id}:${item.uid}`;
     const isFull = slot && slot.x <= 0.005 && slot.y <= 0.005 && slot.w >= 0.99 && slot.h >= 0.99;
 
-    if (isFull && item._fullPrev?.slot) {
-      const prev = item._fullPrev;
+    const savedPrev = fullPrevMap.get(fpKey) || item._fullPrev || null;
+    if (isFull && (savedPrev?.slot || scene.stage.length > 1)) {
+      const prev = savedPrev;
+      fullPrevMap.delete(fpKey);
       delete item._fullPrev;
-      scene.slots[idx] = cloneSlot(prev.slot);
-      const targetIdx = clamp01(prev.idx, 0, scene.stage.length - 1);
-      if (targetIdx !== idx) {
-        const [movedItem] = scene.stage.splice(idx, 1);
-        const [movedSlot] = scene.slots.splice(idx, 1);
-        scene.stage.splice(targetIdx, 0, movedItem);
-        scene.slots.splice(targetIdx, 0, movedSlot);
-        selectedSlot = { sceneId: scene.id, idx: targetIdx };
+      if (prev?.layout && prev.layout !== 'free') {
+        scene.layout = prev.layout;
+        scene.slots = [];
+      } else if (prev?.slot) {
+        scene.slots[idx] = cloneSlot(prev.slot);
       } else {
-        selectedSlot = { sceneId: scene.id, idx };
+        // Fallback seguro caso não exista histórico salvo
+        scene.slots[idx] = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 };
+      }
+      const targetIdx = prev ? Math.max(0, Math.min(scene.stage.length - 1, Math.round(prev.idx))) : idx;
+      if (targetIdx !== idx && scene.stage.length > 1) {
+        const [movedItem] = scene.stage.splice(idx, 1);
+        scene.stage.splice(targetIdx, 0, movedItem);
+        if (scene.layout === 'free' && Array.isArray(scene.slots) && scene.slots.length > idx) {
+          const [movedSlot] = scene.slots.splice(idx, 1);
+          scene.slots.splice(targetIdx, 0, movedSlot);
+        }
+        selectedSlot = { sceneId: scene.id, idx: targetIdx, target: effTarget };
+      } else {
+        selectedSlot = { sceneId: scene.id, idx, target: effTarget };
       }
       onSelectChange?.(selectedSlot);
-      afterSceneEdit(scene, { animate: true });
+      afterSceneEdit(scene, { animate: true, target: effTarget });
       toast(`${itemLabel(item)} voltou ao tamanho anterior`, 'ok');
       return false;
     }
 
-    // Entra em tela cheia: salva slot/índice anterior e eleva ao topo da pilha.
-    item._fullPrev = { slot: cloneSlot(slot), idx };
+    // Entra em tela cheia: salva slot/índice/layout anterior e eleva ao topo da pilha.
+    const rec = { slot: cloneSlot(slot), idx, layout: wasStandardLayout ? prevLayout : 'free' };
+    fullPrevMap.set(fpKey, rec);
+    item._fullPrev = rec;
     scene.slots[idx] = { x: 0, y: 0, w: 1, h: 1 };
     const topIdx = scene.stage.length - 1;
     if (idx !== topIdx) {
@@ -1378,12 +1440,12 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       const [movedSlot] = scene.slots.splice(idx, 1);
       scene.stage.push(movedItem);
       scene.slots.push(movedSlot);
-      selectedSlot = { sceneId: scene.id, idx: topIdx };
+      selectedSlot = { sceneId: scene.id, idx: topIdx, target: effTarget };
     } else {
-      selectedSlot = { sceneId: scene.id, idx };
+      selectedSlot = { sceneId: scene.id, idx, target: effTarget };
     }
     onSelectChange?.(selectedSlot);
-    afterSceneEdit(scene, { animate: true });
+    afterSceneEdit(scene, { animate: true, target: effTarget });
     toast(`${itemLabel(item)} em tela cheia (duplo clique para voltar)`, 'ok');
     return true;
   }
@@ -1912,6 +1974,43 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         ],
       },
       { sep: true },
+      ...(S.sources.get(item.id)?.kind === 'media' && !S.sources.get(item.id)?.audioOnly ? [
+        { label: t('Abrir painel da Playlist…'), run: () => window.__castdeck?.scenePlaylists?.openManager?.(item.id) },
+        {
+          label: t('Playlist de Vídeo'),
+          submenu: [
+            { label: t('Gerenciar playlist…'), run: () => window.__castdeck?.scenePlaylists?.openManager?.(item.id) },
+            {
+              label: t('Adicionar vídeos…'),
+              run: async () => {
+                const spl = window.__castdeck?.scenePlaylists;
+                if (!spl) return;
+                const files = await spl.pickFiles('video/*', true);
+                if (files?.length) spl.addItemsToSource(item.id, files);
+              },
+            },
+            { sep: true },
+            { label: t('Próximo vídeo'), run: () => window.__castdeck?.scenePlaylists?.step?.(item.id, 1) },
+            { label: t('Vídeo anterior'), run: () => window.__castdeck?.scenePlaylists?.step?.(item.id, -1) },
+            { label: t('Recomeçar'), run: () => window.__castdeck?.scenePlaylists?.restart?.(item.id) },
+            { label: t('Pausar / Reproduzir'), run: () => window.__castdeck?.scenePlaylists?.togglePlay?.(item.id) },
+            { sep: true },
+            { label: t('Definir IN aqui'), run: () => { const s = S.sources.get(item.id); if (s?.isPlaylist) window.__castdeck?.scenePlaylists?.markIn?.(item.id); else window.__castdeck?.markMediaIn?.(item.id); } },
+            { label: t('Definir OUT aqui'), run: () => { const s = S.sources.get(item.id); if (s?.isPlaylist) window.__castdeck?.scenePlaylists?.markOut?.(item.id); else window.__castdeck?.markMediaOut?.(item.id); } },
+            { label: t('Limpar IN/OUT'), run: () => { const s = S.sources.get(item.id); if (s?.isPlaylist) window.__castdeck?.scenePlaylists?.clearTrim?.(item.id); else window.__castdeck?.clearMediaTrim?.(item.id); } },
+          ],
+        },
+      ] : []),
+      {
+        label: t('Mover livremente (segure Shift)'),
+        kbd: 'Shift+arraste',
+        disabled: locked,
+        run: () => {
+          setSelectedSlot(sc.id, idx, selectedSlot.target);
+          window.__cdMoveOnce = true;
+          toast?.(t('Modo mover ativo: arraste esta fonte para reposicionar. Atalho: segure Shift ao arrastar (arraste normal troca de lugar).'), 'ok');
+        },
+      },
       {
         label: t('Transformar'),
         submenu: [
@@ -1973,6 +2072,26 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       { sep: true },
       { label: t('GC da cena'), submenu: gcSubmenu },
       { label: t('Adicionar fonte ou cena…'), run: () => addSource(sc) },
+      ...((window.__castdeck?.scenePlaylists?.listPlaylists?.() || []).length ? [{
+        label: t('Abrir painel da Playlist…'),
+        run: () => window.__castdeck?.scenePlaylists?.openManager?.(),
+      }] : []),
+      {
+        label: t('Nova Playlist de Vídeo…'),
+        run: async () => {
+          const spl = window.__castdeck?.scenePlaylists;
+          if (!spl) return;
+          const files = await spl.pickFiles('video/*', true);
+          if (files?.length) {
+            const src = spl.createPlaylistSource({ label: files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '') : t('Playlist'), files, addToSceneId: sc.id });
+            spl.openManager(src.id);
+          } else {
+            const src = spl.createPlaylistSource({ addToSceneId: sc.id });
+            spl.openManager(src.id);
+          }
+        },
+      },
+      { label: t('Importar fila do PLAYOUT como Playlist'), run: () => window.__castdeck?.scenePlaylists?.importFromPlayout?.(sc.id) },
       { label: t('Fundo da cena…'), run: () => openSceneBgPicker(sc) },
       { label: t('Construtor de layout…'), run: () => editComposition(sc) },
       { sep: true },
@@ -2003,6 +2122,26 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     const hasUndo = (undoStacks.get(sc.id) || []).length > 0;
     showCtxMenu(e.clientX, e.clientY, [
       { label: t('Adicionar fonte ou cena…'), run: () => addSource(sc) },
+      ...((window.__castdeck?.scenePlaylists?.listPlaylists?.() || []).length ? [{
+        label: t('Abrir painel da Playlist…'),
+        run: () => window.__castdeck?.scenePlaylists?.openManager?.(),
+      }] : []),
+      {
+        label: t('Nova Playlist de Vídeo…'),
+        run: async () => {
+          const spl = window.__castdeck?.scenePlaylists;
+          if (!spl) return;
+          const files = await spl.pickFiles('video/*', true);
+          if (files?.length) {
+            const src = spl.createPlaylistSource({ label: files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '') : t('Playlist'), files, addToSceneId: sc.id });
+            spl.openManager(src.id);
+          } else {
+            const src = spl.createPlaylistSource({ addToSceneId: sc.id });
+            spl.openManager(src.id);
+          }
+        },
+      },
+      { label: t('Importar fila do PLAYOUT como Playlist'), run: () => window.__castdeck?.scenePlaylists?.importFromPlayout?.(sc.id) },
       { label: t('Fundo da cena…'), run: () => openSceneBgPicker(sc) },
       { label: t('Construtor de layout…'), run: () => editComposition(sc) },
       { sep: true },
@@ -2088,16 +2227,23 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     return newIdx;
   }
 
-  function swapSlotPositions(scene, idxA, idxB) {
+  function swapSlotPositions(scene, idxA, idxB, { target } = {}) {
     if (!scene || idxA === idxB || !scene.stage?.[idxA] || !scene.stage?.[idxB]) return;
     ensureUids(scene);
+    // Em layouts padrão (grid, side, focus, pip...), troca a ordem das fontes mantendo o layout padrão intacto.
     if (scene.layout !== 'free') {
-      scene.slots = snapshotSlotsFromView(scene, currentViewFor(scene));
-      scene.layout = 'free';
+      [scene.stage[idxA], scene.stage[idxB]] = [scene.stage[idxB], scene.stage[idxA]];
+      if (selectedSlot.sceneId === scene.id) {
+        if (selectedSlot.idx === idxA) selectedSlot.idx = idxB;
+        else if (selectedSlot.idx === idxB) selectedSlot.idx = idxA;
+        onSelectChange?.(selectedSlot);
+      }
+      afterSceneEdit(scene, { animate: true, target });
+      return;
     }
     ensureFreeSlots(scene);
     [scene.slots[idxA], scene.slots[idxB]] = [scene.slots[idxB], scene.slots[idxA]];
-    afterSceneEdit(scene, { animate: true });
+    afterSceneEdit(scene, { animate: true, target });
   }
 
   function reorderSource(scene, fromIdx, toIdx) {
@@ -2182,7 +2328,47 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     return stage.slice().reverse().map((x) => row(x, x.i)).join('');
   }
 
+  // Sincroniza todas as cenas criadas como fontes virtuais 'scene:<id>' no estúdio (Backstage / Mesa de Corte).
+  function syncSceneSources() {
+    if (!S?.sources || typeof S.sources.set !== 'function') return;
+    const arr = list();
+    const sig = arr.map((sc) => `${sc.id}:${sc.name || ''}`).join('|');
+    if (sig === lastSceneSrcSig) return;
+    lastSceneSrcSig = sig;
+    const keep = new Set();
+    for (const sc of arr) {
+      if (!sc || !sc.id) continue;
+      const sid = `scene:${sc.id}`;
+      keep.add(sid);
+      const cur = S.sources.get(sid);
+      const label = sc.name ? `Cena · ${sc.name}` : 'Cena';
+      if (cur && cur.kind === 'scene') {
+        cur.label = label;
+        cur.sceneId = sc.id;
+      } else if (!cur) {
+        S.sources.set(sid, {
+          id: sid,
+          kind: 'scene',
+          sceneId: sc.id,
+          ownerId: 'host',
+          label,
+          muted: true,
+          isSceneSource: true,
+          get el() { return comp?.getRenderSource?.(sid)?.el || null; },
+        });
+      }
+    }
+    for (const [id, src] of [...S.sources.entries()]) {
+      if (src?.kind === 'scene' && src?.isSceneSource && !keep.has(id)) {
+        S.sources.delete(id);
+      }
+    }
+    try { renderTiles?.(); } catch {}
+    try { getSwitcher?.()?.refresh?.(); } catch {}
+  }
+
   function render() {
+    syncSceneSources();
     const box = $('#panel-scenes');
     if (!box) return;
     const arr = list();
@@ -2683,33 +2869,33 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     const mx = getMixer?.();
     if (!mx?.sources) return [];
     const rows = [];
-    if (mx.sources.has('host:mic')) rows.push({ id: 'host:mic', name: S.local?.name || 'Host', tag: 'MIC', max: 200 });
+    if (mx.sources.has('host:mic')) rows.push({ id: 'host:mic', name: S.local?.name || 'Host', tag: 'MIC', max: 200, rank: 20 });
     for (const a of S.local?.audioSources || []) {
-      if (mx.sources.has(a.id)) rows.push({ id: a.id, name: a.name, tag: a.tag || 'IN', max: 200 });
+      if (mx.sources.has(a.id)) rows.push({ id: a.id, name: a.name, tag: a.tag || 'IN', max: 200, rank: 55 });
     }
-    if (mx.sources.has('music:ambient')) rows.push({ id: 'music:ambient', name: t('Trilha'), tag: 'BGM', max: 100, ambient: true });
-    if (mx.sources.has('pad:sfx')) rows.push({ id: 'pad:sfx', name: t('Pad / Efeitos'), tag: 'PAD', max: 100, ambient: true });
+    if (mx.sources.has('music:ambient')) rows.push({ id: 'music:ambient', name: t('Trilha'), tag: 'BGM', max: 100, ambient: true, rank: 110 });
+    if (mx.sources.has('pad:sfx')) rows.push({ id: 'pad:sfx', name: t('Pad / Efeitos'), tag: 'PAD', max: 100, ambient: true, rank: 120 });
     for (const s of S.sources.values()) {
       if (s.ingest && s.ownerId === 'host') {
         const tag = s.ingestKind === 'miracast' ? 'MIRA' : s.ingestKind === 'airplay' ? 'AIR' : (s.ingestKind === 'omt' || /^OMT\b/i.test(s.label || '')) ? 'OMT' : (s.ingestKind === 'ndi' || /^NDI\b/i.test(s.label || '')) ? 'NDI' : 'NET';
-        if (mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag, max: 200 });
+        if (mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag, max: 200, rank: 70 });
       }
-      if (s.id === 'uvc:1' && mx.sources.has('uvc:1:audio')) rows.push({ id: 'uvc:1:audio', name: s.label, tag: 'USB', max: 200 });
-      if (s.ownerId !== 'host' && s.kind === 'camera' && mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag: S.guests.get(s.ownerId)?.cohost ? 'COH' : 'CONV', max: 200 });
-      if (s.extraCam && mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag: 'CAM', max: 200 });
-      if (s.kind === 'screen' && mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag: s.isWindow ? 'WIN' : 'TELA', max: 200 });
-      if (s.kind === 'media' && mx.sources.has(s.id)) rows.push({ id: s.id, name: s.label, tag: 'MÍD', max: 200 });
-      if (s.kind === 'browser' && mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag: 'WEB', max: 200 });
+      if (s.id === 'uvc:1' && mx.sources.has('uvc:1:audio')) rows.push({ id: 'uvc:1:audio', name: s.label, tag: 'USB', max: 200, rank: 50 });
+      if (s.ownerId !== 'host' && s.kind === 'camera' && mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag: S.guests.get(s.ownerId)?.cohost ? 'COH' : 'CONV', max: 200, rank: 10 });
+      if (s.extraCam && mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag: 'CAM', max: 200, rank: 45 });
+      if (s.kind === 'screen' && mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag: s.isWindow ? 'WIN' : 'TELA', max: 200, rank: 60 });
+      if (s.kind === 'media' && mx.sources.has(s.id)) rows.push({ id: s.id, name: s.label, tag: s.isPlaylist ? 'PL' : 'MÍD', max: 200, rank: s.isPlaylist ? 30 : 35 });
+      if (s.kind === 'browser' && mx.sources.has(s.id + ':audio')) rows.push({ id: s.id + ':audio', name: s.label, tag: 'WEB', max: 200, rank: 130 });
     }
     for (const id of ['dsk:1', 'dsk:2']) {
-      if (mx.sources.has(id)) rows.push({ id, name: `DSK ${id.slice(4)}`, tag: 'DSK', max: 200 });
+      if (mx.sources.has(id)) rows.push({ id, name: `DSK ${id.slice(4)}`, tag: 'DSK', max: 200, rank: 140 });
     }
     const seen = new Set();
     return rows.filter((r) => {
       if (seen.has(r.id)) return false;
       seen.add(r.id);
       return true;
-    });
+    }).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
   }
 
   function audRouteButtonsHtml(r, mx, s) {
@@ -2794,6 +2980,10 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       }).join('')
       : `<div class="sw-aud-empty">${audActiveOnly && allRows.length ? t('Todos os canais estão mutados.') : t('Nenhuma fonte de áudio ativa.')}</div>`;
 
+    const monVol = mx?.monitorVol ?? 1;
+    const monPct = Math.round(monVol * 100);
+    const monFill = Math.max(0, Math.min(100, (monPct / 150) * 100)).toFixed(1);
+    const monProg = !!mx?.listenProgram;
     const masterHtml = isV
       ? `<div class="sw-aud-vch sw-aud-vmaster ${mMuted ? 'muted' : ''}" data-aud-master>
           <div class="sw-aud-vhead"><span class="sw-aud-pgm">PGM</span></div>
@@ -2813,6 +3003,19 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
             <span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-mute ${mMuted ? 'on' : ''}" data-act="aud-mute" data-aud-id="__master" title="${t('Mutar Master')}">M</button>${bindBadgeHtml('audio.master.mute', { cls: 'sw-bind-micro', compact: true })}</span>
             <span class="sw-aud-rt-wrap"><button type="button" class="sw-aud-rt is-dim ${mDim ? 'on' : ''}" data-act="aud-dim" title="${t('Dim: abaixa o Master (~14 dB)')}">DIM</button>${bindBadgeHtml('audio.dim', { cls: 'sw-bind-micro', compact: true })}</span>
           </div>
+        </div>
+        <div class="sw-aud-vch sw-aud-vmon" data-aud-mon-strip>
+          <div class="sw-aud-vhead"><span class="sw-aud-mon-badge">MON</span></div>
+          <span class="sw-aud-vnm">${t('Retorno')}</span>
+          <div class="sw-aud-vstage">
+            <div class="sw-aud-vfwrap">
+              <input type="range" class="sw-aud-fader is-mon is-vert" min="0" max="150" step="1" value="${monPct}" data-aud-fader="__mon" style="--fpct:${monFill}%" aria-orientation="vertical" title="${t('Volume do retorno/fone (duplo clique: 100%)')}" aria-label="${t('Retorno')}">
+            </div>
+          </div>
+          <span class="sw-aud-pct" data-aud-pct="__mon">${monPct}%</span>
+          <div class="sw-aud-routes">
+            <span class="sw-aud-rt-wrap" style="grid-column:1/-1"><button type="button" class="sw-aud-rt is-pgm ${monProg ? 'on' : ''}" data-act="aud-mon-pgm" aria-pressed="${monProg}" title="${t('Ouvir saída do programa no fone')}">${t('PGM')}</button></span>
+          </div>
         </div>`
       : `<div class="sw-aud-master ${mMuted ? 'muted' : ''}" data-aud-master>
           <div class="sw-aud-top">
@@ -2828,6 +3031,13 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
             <div class="sw-aud-vu"><i data-aud-mr></i></div>
           </div>
           <input type="range" class="sw-aud-fader is-master" min="0" max="150" step="1" value="${mPct}" data-aud-fader="__master" style="--fpct:${mFill}%" title="${t('Volume Master (duplo clique: 100%)')}" aria-label="Master">
+          <div class="sw-aud-mon-row" data-aud-mon-strip>
+            <span class="sw-aud-mon-badge">MON</span>
+            <span class="sw-aud-mon-lbl">${t('Retorno')}</span>
+            <input type="range" class="sw-aud-fader is-mon" min="0" max="150" step="1" value="${monPct}" data-aud-fader="__mon" style="--fpct:${monFill}%" title="${t('Volume do retorno/fone (duplo clique: 100%)')}" aria-label="${t('Retorno')}">
+            <span class="sw-aud-pct" data-aud-pct="__mon">${monPct}%</span>
+            <button type="button" class="sw-aud-rt is-pgm ${monProg ? 'on' : ''}" data-act="aud-mon-pgm" aria-pressed="${monProg}" title="${t('Ouvir saída do programa no fone')}">${t('PGM')}</button>
+          </div>
         </div>`;
 
     const busesHtml = audShowBuses && mx?.getBus
@@ -3118,6 +3328,47 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     quickGcHistory = [{ title, subtitle }, ...quickGcHistory.filter((x) => `${x.title}|${x.subtitle}`.toLowerCase() !== k)].slice(0, 5);
     try { localStorage.setItem(QUICK_GC_HIST_KEY, JSON.stringify(quickGcHistory)); } catch {}
   }
+  function removeQuickGcHistory(idx) {
+    if (idx < 0 || idx >= quickGcHistory.length) return;
+    quickGcHistory.splice(idx, 1);
+    try { localStorage.setItem(QUICK_GC_HIST_KEY, JSON.stringify(quickGcHistory)); } catch {}
+    refreshGfx();
+    toast?.(t('Título rápido removido.'), 'info');
+  }
+  function clearQuickGcHistory() {
+    quickGcHistory = [];
+    try { localStorage.removeItem(QUICK_GC_HIST_KEY); } catch {}
+    refreshGfx();
+    toast?.(t('Título rápido removido.'), 'info');
+  }
+  function removeQuickGcByBanner(bn) {
+    if (!bn) return false;
+    const tLow = String(bn.title || '').trim().toLowerCase();
+    const sLow = String(bn.subtitle || '').trim().toLowerCase();
+    const before = quickGcHistory.length;
+    if (!before || !tLow) return false;
+    quickGcHistory = quickGcHistory.filter((x) => {
+      const xt = String(x?.title || '').trim().toLowerCase();
+      const xs = String(x?.subtitle || '').trim().toLowerCase();
+      if (bn.id === '__quick_gc') return !(xt === tLow && xs === sLow);
+      return !(xt === tLow && (!sLow || xs === sLow));
+    });
+    if (quickGcHistory.length === before) return false;
+    try { localStorage.setItem(QUICK_GC_HIST_KEY, JSON.stringify(quickGcHistory)); } catch {}
+    refreshGfx();
+    return true;
+  }
+  function stepSceneBy(delta = 1, { cut = false } = {}) {
+    const arr = list();
+    if (!arr.length) return false;
+    const curId = cut ? (S.programSceneId || S.previewSceneId) : (S.previewSceneId || S.programSceneId);
+    const curIdx = Math.max(0, arr.findIndex((s) => s.id === curId));
+    const nextIdx = (curIdx + delta + arr.length) % arr.length;
+    const target = arr[nextIdx];
+    if (!target) return false;
+    if (cut) return cutScene(target);
+    return applyScene(target, { preview: true });
+  }
   function fireQuickGc(raw) {
     const txt = String(raw || '').trim();
     if (!txt) return;
@@ -3139,6 +3390,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     else if (comp?.showBanner) comp.showBanner(bn);
     pushQuickGcHistory(title, subtitle);
     saveStudio();
+    gfx?.renderGcBar?.();
     refreshGfx();
     toast?.(`${t('GC no ar')}: ${title}`, 'ok');
   }
@@ -3171,6 +3423,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
             <div class="sw-gc-acts">
               <button type="button" class="sw-gc-btn ${isPinned ? 'active' : ''}" data-act="gc-pin" data-gc-id="${esc(bn.id)}" title="${isPinned ? t('Desvincular da cena') : t('Vincular à cena selecionada')}" aria-label="${isPinned ? t('Desvincular da cena') : t('Vincular à cena selecionada')}">${ICO_PIN}</button>
               <button type="button" class="sw-gc-btn" data-act="gc-edit" data-gc-id="${esc(bn.id)}" title="${t('Editar GC')}" aria-label="${t('Editar GC')}">${ICO_EDIT}</button>
+              <button type="button" class="sw-gc-btn danger" data-act="gc-del" data-gc-id="${esc(bn.id)}" title="${t('Apagar GC')}" aria-label="${t('Apagar GC')}">${ICO_REM_SM}</button>
             </div>
           </div>`;
       }).join('')
@@ -3202,7 +3455,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         <input type="text" class="sw-qgc-inp" id="sw-qgc-inp" placeholder="${t('Título | Subtítulo (Enter sobe)')}" autocomplete="off" maxlength="120" title="${t('Digite Título | Subtítulo e aperte Enter para subir o GC na hora')}">
         <button type="button" class="sw-qgc-go" data-act="qgc-go" title="${t('Subir GC agora')}">▶</button>
       </div>
-      ${quickGcHistory.length ? `<div class="sw-qgc-hist" title="${t('Histórico rápido (últimos 5)')}">${quickGcHistory.map((h, i) => `<button type="button" class="sw-qgc-chip" data-act="qgc-hist" data-qgc-i="${i}" title="${esc(h.title)}${h.subtitle ? ' — ' + esc(h.subtitle) : ''}">${esc(h.title)}</button>`).join('')}</div>` : ''}
+      ${quickGcHistory.length ? `<div class="sw-qgc-hist" title="${t('Histórico rápido (últimos 5)')}">${quickGcHistory.map((h, i) => `<span class="sw-qgc-chip-wrap" data-qgc-i="${i}"><button type="button" class="sw-qgc-chip" data-act="qgc-hist" data-qgc-i="${i}" title="${esc(h.title)}${h.subtitle ? ' — ' + esc(h.subtitle) : ''}">${esc(h.title)}</button><button type="button" class="sw-qgc-chip-x" data-act="qgc-del" data-qgc-i="${i}" title="${t('Remover do histórico')}" aria-label="${t('Remover do histórico')}">×</button></span>`).join('')}</div>` : ''}
       <div class="sw-gc-list">${listHtml}</div>
       <div class="sw-ov-strip">
         ${wgChips}${dskChips}${ccChip}${arChip}
@@ -3290,6 +3543,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         const pctEl = box.querySelector(`[data-aud-pct="${CSS.escape(id)}"]`);
         if (pctEl) pctEl.textContent = `${pct}%`;
         if (id === '__master') mx?.setMaster?.(v);
+        else if (id === '__mon') mx?.setMonitorVolume?.(v);
         else mx?.setVolume?.(id, v);
       });
       box.addEventListener('dblclick', (e) => {
@@ -3403,6 +3657,17 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
           if (it) fireQuickGc(it.subtitle ? `${it.title} | ${it.subtitle}` : it.title);
           return;
         }
+        if (act === 'qgc-del') {
+          e.stopPropagation();
+          removeQuickGcHistory(+b.dataset.qgcI);
+          return;
+        }
+        if (act === 'gc-del') {
+          e.stopPropagation();
+          gfx?.deleteBanner?.(b.dataset.gcId);
+          refreshGfx();
+          return;
+        }
         if (act === 'gc-open') { e.stopPropagation(); gfx?.openGraphicsTab?.(); return; }
         if (act === 'gc-off') { e.stopPropagation(); if (S.activeBanner) toggleBanner(S.activeBanner); refreshGfx(); return; }
         if (act === 'gc-pin') {
@@ -3449,6 +3714,15 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
           e.stopPropagation();
           const mx = getMixer?.();
           if (mx) { mx.setDim?.(!mx.dim); tickDockAudio(box); }
+          return;
+        }
+        if (act === 'aud-mon-pgm') {
+          e.stopPropagation();
+          const mx = getMixer?.();
+          if (mx) {
+            mx.setListenProgram?.(!mx.listenProgram);
+            refreshAudio();
+          }
           return;
         }
         if (act === 'aud-pgm') {
@@ -3667,6 +3941,21 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         showCtxMenu(e.clientX, e.clientY, learnSubmenuItems('overlay.clear'));
         return;
       }
+      const qgcChip = e.target.closest('.sw-qgc-chip-wrap');
+      if (qgcChip) {
+        const qi = +qgcChip.dataset.qgcI;
+        const it = quickGcHistory[qi];
+        if (!it) return;
+        e.preventDefault();
+        e.stopPropagation();
+        showCtxMenu(e.clientX, e.clientY, [
+          { label: t('Subir GC agora'), run: () => fireQuickGc(it.subtitle ? `${it.title} | ${it.subtitle}` : it.title) },
+          { sep: true },
+          { label: t('Apagar título rápido'), danger: true, run: () => removeQuickGcHistory(qi) },
+          ...(quickGcHistory.length > 1 ? [{ label: t('Limpar histórico'), danger: true, run: () => clearQuickGcHistory() }] : []),
+        ]);
+        return;
+      }
       const gcCard = e.target.closest('.sw-gc-card');
       if (gcCard) {
         const bn = (S.banners || []).find((x) => x.id === gcCard.dataset.gcId);
@@ -3809,9 +4098,22 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     const newStage = (S.stage || []).map((id) => {
       const s = S.sources.get(id);
       const prev = oldById.get(id)?.item;
-      return { uid: prev?.uid || genUid(), id, label: s?.label || prev?.label || '', kind: s?.kind || prev?.kind || '' };
+      return {
+        uid: prev?.uid || genUid(),
+        id,
+        label: s?.label || prev?.label || '',
+        kind: s?.kind || prev?.kind || '',
+        ...(prev?.hidden ? { hidden: true } : {}),
+        ...(prev?.locked ? { locked: true } : {}),
+        ...(prev?.shadow === false ? { shadow: false } : {}),
+        ...(prev?._fullPrev ? { _fullPrev: prev._fullPrev } : {}),
+      };
     });
     palco.stage = newStage;
+    comp?._nestedCache?.delete?.(palco.id);
+    if (S.switcher && S.pvwMode === 'scene' && S.previewSceneId === palco.id) {
+      getSwitcher?.()?.refreshScenePreview?.(scenePayload(palco));
+    }
     if (custom) {
       palco.layout = 'free';
       palco.slots = newStage.map((_, i) => cloneSlot(custom.slots?.[i] || newFreeSlot(i)));
@@ -3944,6 +4246,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
 
   function mount() {
     ensure();
+    syncSceneSources();
     render();
     const sw = getSwitcher?.();
     if (S.switcher && sw?.refresh) {
@@ -4024,6 +4327,17 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     autoScene,
     activateById,
     preview,
+    previewById,
+    setPreviewSceneLayout: (layoutId) => {
+      const sc = findById(S.previewSceneId) || selectedScene();
+      if (!sc || !layoutId) return false;
+      pushUndo(sc);
+      sc.layout = layoutId;
+      sc.slots = [];
+      afterSceneEdit(sc, { animate: true, target: 'pvw' });
+      renderLayouts?.();
+      return true;
+    },
     saveNew,
     capture,
     list,
@@ -4088,6 +4402,8 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
     takePreviewScene,
     revertScene,
     refreshGfx,
+    removeQuickGcByBanner,
+    stepSceneBy,
     setSceneBanner,
   };
 }

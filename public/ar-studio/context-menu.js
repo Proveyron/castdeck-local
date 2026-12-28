@@ -443,8 +443,102 @@
     );
   }
 
+  // 2b) Menu de contexto dedicado ao Modo Cenário Virtual 3D
+  function openVirtualStageMenu(e) {
+    const vs = window.CastArVirtualSet;
+    if (!vs) return;
+    const st = vs.getState?.() || {};
+    const ar = getHostAr();
+    const tally = ar?.getTally?.();
+    const actions = window.__castArActions;
+    const setCam = (idx) => {
+      document.querySelector(`[data-cam="${idx}"]`)?.click();
+    };
+    const setTheme = (t) => {
+      document.querySelector(`[data-theme="${t}"]`)?.click();
+    };
+    const isFull = !!st.screenFullscreen;
+    const camItems = [
+      [0, '1 · Geral'],
+      [1, '2 · Aberta'],
+      [2, '3 · Apresentador'],
+      [3, '4 · Telão'],
+    ].map(([i, label]) => ({
+      label,
+      checked: !isFull && st.camIdx === i,
+      action: () => setCam(i),
+    }));
+    camItems.push({
+      label: '5 · Tela cheia (VT)',
+      checked: isFull,
+      action: () => document.getElementById('vs-cam-full')?.click(),
+    });
+
+    const themeItems = [
+      { type: 'header', label: 'Com bancada' },
+      ...[
+        [4, 'Arena VIP'],
+        [5, 'São Paulo'],
+        [6, 'Rio de Janeiro'],
+        [7, 'Loft'],
+      ].map(([t, label]) => ({ label, checked: st.theme === t, action: () => setTheme(t) })),
+      { type: 'sep' },
+      { type: 'header', label: 'Sem bancada' },
+      ...[
+        [8, 'Podcast'],
+        [9, 'Talk Show'],
+        [10, 'Estúdio Clean'],
+        [11, 'Lounge Esportes'],
+      ].map(([t, label]) => ({ label, checked: st.theme === t, action: () => setTheme(t) })),
+    ];
+
+    open(e.clientX, e.clientY, [
+      { type: 'header', label: 'Cenário Virtual 3D' },
+      {
+        label: isFull ? 'Voltar ao estúdio' : 'Telão em tela cheia (VT)',
+        checked: isFull,
+        action: () => {
+          vs.toggleScreenFullscreen?.(!isFull);
+          window.__cdSyncScrFullUi?.();
+        },
+      },
+      { label: 'Câmeras virtuais', submenu: camItems },
+      { label: 'Trocar cenário', submenu: themeItems },
+      {
+        label: 'Abrir painel',
+        submenu: [
+          { label: '1 · Cenário', checked: st.step === 1, action: () => vs.showStep?.(1) },
+          { label: '2 · Câmera e recorte IA', checked: st.step === 2, action: () => vs.showStep?.(2) },
+          { label: '3 · Telão e playlist', checked: st.step === 3, action: () => vs.showStep?.(3) },
+        ],
+      },
+      { type: 'sep' },
+      {
+        label: 'Playlist do telão',
+        submenu: [
+          { label: 'Próximo item', disabled: !st.playlistCount, action: () => vs.nextScreen?.() },
+          { label: 'Item anterior', disabled: !st.playlistCount, action: () => vs.prevScreen?.() },
+          { type: 'sep' },
+          { label: 'Pausar / Reproduzir vídeo', action: () => document.getElementById('vs-vid-play')?.click() },
+          { label: st.screenMuted ? 'Ativar áudio do vídeo' : 'Mutar áudio do vídeo', action: () => document.getElementById('vs-vid-mute')?.click() },
+        ],
+      },
+      { type: 'sep' },
+      { label: 'Enviar para Prévia', kbd: 'P', disabled: !ar, action: () => actions?.pvw?.() },
+      { label: 'Cortar para PGM (Tela cheia)', kbd: '↵', disabled: !ar, action: () => actions?.cut?.() },
+      { label: 'Transição AUTO', kbd: 'T', disabled: !ar, action: () => actions?.auto?.() },
+      { label: 'Sair do ar', kbd: '⌫', danger: true, disabled: !tally?.onAir, action: () => actions?.exit?.() },
+      { type: 'sep' },
+      { label: 'Voltar para AR Esportes', action: () => vs.toggle?.(false) },
+    ], document.getElementById('stage'));
+  }
+
   // 2) Menu de contexto no Monitor / Stage (#stage)
   function openStageMenu(e, stage) {
+    if (window.CastArVirtualSet?.isActive?.()) {
+      openVirtualStageMenu(e);
+      return;
+    }
     const studio = getStudio();
     if (!studio) return;
     const freezeBtn = document.getElementById('freezePose');

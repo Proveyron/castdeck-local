@@ -1,3 +1,5 @@
+
+const __cdAlert = (msg) => (window.__castdeckDialog?.alert ? window.__castdeckDialog.alert(msg) : __cdAlert(msg));
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 // Controlador Broadcast do Console Dedicado de Replay & VAR (estilo EVS LSM-VIA + vMix Replay).
@@ -1129,7 +1131,7 @@ function showIsoReport() {
     'Deriva > 0,2s = dessincronizado; buffer 0 = fonte sem stream; ready < 2 = vídeo ainda carregando.',
   ];
   try { console.info(lines.join('\n')); } catch {}
-  alert(lines.join('\n'));
+  __cdAlert(lines.join('\n'));
 }
 
 function toggleIsoBuffer() {
@@ -1620,7 +1622,7 @@ let enteringReplay = false;
 async function triggerReplay(seconds) {
   const engine = studio?.replayEngine;
   if (!engine) {
-    alert('Motor de Replay não inicializado no estúdio.');
+    __cdAlert('Motor de Replay não inicializado no estúdio.');
     return;
   }
 
@@ -2546,15 +2548,15 @@ async function clearDiskStorage() {
       renderCategoryTabs();
       renderPlaylist();
       loadStorageConfig();
-      alert(data.skipped
+      __cdAlert(data.skipped
         ? `Armazenamento limpo (${data.removed || 0} removido(s)). ${data.skipped} arquivo(s) em gravação/uso foram preservados.`
         : `Armazenamento de replays limpo (${data.removed || 0} clipe(s) excluído(s)).`);
     } else {
-      alert(data?.error || 'Falha ao limpar armazenamento.');
+      __cdAlert(data?.error || 'Falha ao limpar armazenamento.');
     }
   } catch (err) {
     console.warn('Falha ao limpar armazenamento:', err);
-    alert('Falha ao limpar armazenamento: ' + (err?.message || err));
+    __cdAlert('Falha ao limpar armazenamento: ' + (err?.message || err));
   }
 }
 
@@ -2741,7 +2743,7 @@ function bindEvents() {
     const deletable = vis.filter((c) => !c.inProgress);
     const skippedActive = vis.length - deletable.length;
     if (!deletable.length) {
-      alert('Não é possível excluir uma partida que está sendo gravada agora.');
+      __cdAlert('Não é possível excluir uma partida que está sendo gravada agora.');
       return;
     }
     if (!confirm(`ATENÇÃO: excluir permanentemente do disco os ${deletable.length} lance(s) visível(is)?${skippedActive ? ` (${skippedActive} em gravação serão preservados.)` : ''}`)) {
@@ -3356,13 +3358,13 @@ async function createEventBank() {
   try {
     const r = await fetch('/api/replay/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) });
     const d = await r.json();
-    if (!d.ok) { alert(d.error || 'Não foi possível criar a lista.'); return; }
+    if (!d.ok) { __cdAlert(d.error || 'Não foi possível criar a lista.'); return; }
     eventLists = d.lists || eventLists;
     activeListId = d.activeListId || d.list?.id || 'main';
     renderBanks();
     renderPlaylist();
   } catch (err) {
-    alert('Falha ao criar lista: ' + err.message);
+    __cdAlert('Falha ao criar lista: ' + err.message);
   }
 }
 
@@ -3383,7 +3385,7 @@ async function saveEditedMarksToClip() {
     renderPlaylist();
     flashPvwStatus('IN/OUT SALVO NO CLIPE');
   } catch (err) {
-    alert('Erro ao salvar marcas: ' + err.message);
+    __cdAlert('Erro ao salvar marcas: ' + err.message);
   }
 }
 
@@ -4415,7 +4417,7 @@ window.deleteHighlight = async (idx) => {
   renderCategoryTabs();
   renderPlaylist();
   loadStorageConfig();
-  if (lastErr) alert(`Não foi possível excluir do disco: ${lastErr}`);
+  if (lastErr) __cdAlert(`Não foi possível excluir do disco: ${lastErr}`);
   else if (removed) flashPvwStatus(removed === 1 ? 'LANCE EXCLUÍDO DO DISCO' : `${removed} ÂNGULOS EXCLUÍDOS DO DISCO`);
 };
 
@@ -4659,7 +4661,7 @@ async function openMatchTimelineModal(preferredId = '') {
       });
       const d = await r.json();
       if (!r.ok || !d?.ok) {
-        alert(d?.error || 'Falha ao extrair corte.');
+        __cdAlert(d?.error || 'Falha ao extrair corte.');
         return;
       }
       const mapped = mapDiskClip(d.clip);
@@ -4671,7 +4673,7 @@ async function openMatchTimelineModal(preferredId = '') {
       renderMtMarkers(matchId);
       flashPvwStatus(`CORTE SALVO: ${mapped.title}`);
     } catch (e) {
-      alert('Erro ao cortar partida: ' + (e?.message || e));
+      __cdAlert('Erro ao cortar partida: ' + (e?.message || e));
     } finally {
       btn.disabled = false;
     }
@@ -4829,7 +4831,7 @@ function exportHighlights() {
   const visible = getVisibleHighlights().map(({ c }) => c);
   const list = visible.length ? visible : (currentClip ? [currentClip] : []);
   if (!list.length) {
-    alert('Nenhum clipe disponível para exportação.');
+    __cdAlert('Nenhum clipe disponível para exportação.');
     return;
   }
 
@@ -5744,7 +5746,7 @@ async function selectProfileById(id) {
     const data = await res.json();
     if (!res.ok || !data?.ok) {
       renderProfileSelect();
-      if (data?.error) alert(data.error);
+      if (data?.error) __cdAlert(data.error);
       return;
     }
     activeProfileId = data.activeProfileId || id;
@@ -5802,7 +5804,7 @@ function initProfilesModal() {
         }),
       });
       const out = await r.json();
-      if (!r.ok || !out?.ok) return alert(out?.error || 'Falha ao criar perfil.');
+      if (!r.ok || !out?.ok) return __cdAlert(out?.error || 'Falha ao criar perfil.');
       $('#rp-prof-new-name').value = '';
       $('#rp-prof-new-dir').value = '';
       activeProfileId = out.profile.id;
@@ -5814,7 +5816,7 @@ function initProfilesModal() {
       renderProfilesModalList();
       loadStorageConfig();
     } catch (err) {
-      alert('Erro ao criar perfil: ' + err.message);
+      __cdAlert('Erro ao criar perfil: ' + err.message);
     }
   });
 }
@@ -5866,7 +5868,7 @@ function renderProfilesModalList() {
       } else if (act === 'delete') {
         if (!confirm('Remover este perfil da lista? (Os arquivos já gravados na pasta permanecem no disco.)')) return;
         const r = await fetch(`/api/replay/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((x) => x.json()).catch(() => null);
-        if (!r?.ok) return alert(r?.error || 'Não foi possível excluir.');
+        if (!r?.ok) return __cdAlert(r?.error || 'Não foi possível excluir.');
         await loadProfilesAndCategories();
         await loadSavedClips(true);
         renderProfilesModalList();
@@ -5966,7 +5968,7 @@ function initCategoriesModal() {
   });
   $('#rp-cat-add-confirm')?.addEventListener('click', async () => {
     if (categories.length >= 99) {
-      alert('Limite máximo de 99 categorias por perfil atingido.');
+      __cdAlert('Limite máximo de 99 categorias por perfil atingido.');
       return;
     }
     const nameInp = $('#rp-cat-new-name');

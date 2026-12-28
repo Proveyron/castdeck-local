@@ -50,7 +50,8 @@
     .cd-bridge-exit{background:#1b1f2d!important;border-color:#3c4460!important;color:#c7cbd6!important}
     .cd-bridge-exit:not(:disabled){background:#3a1218!important;border-color:#ef3946!important;color:#ffd5d9!important}
     .cd-bridge-bar kbd{font-size:.62rem;padding:0 4px;margin-left:5px;opacity:.75;background:transparent;border-color:currentColor;color:inherit}
-    .cd-tally{display:inline-flex;align-items:center;gap:7px;height:31px;padding:0 11px;border-radius:6px;font-size:.76rem;font-weight:800;letter-spacing:.08em;background:#1b1f2d;border:1px solid #3c4460;color:#959cae;min-width:104px;justify-content:center}
+    .cd-tally{display:inline-flex;align-items:center;gap:6px;height:31px;padding:0 9px;border-radius:6px;font-size:.73rem;font-weight:800;letter-spacing:.06em;background:#1b1f2d;border:1px solid #3c4460;color:#959cae;white-space:nowrap;flex-shrink:0;justify-content:center}
+    @media(max-width:1520px){.cd-bridge-bar button{padding:0 7px;font-size:.74rem}.cd-bridge-bar kbd{display:none}#clean span{display:none}#rtc{padding:0 10px;font-size:.78rem}#project .wide{display:none}}
     .cd-tally i{width:8px;height:8px;border-radius:50%;background:currentColor}
     .cd-tally.air{background:#ef3946;border-color:#ff6b76;color:#fff;animation:cdPulse 1.4s ease-in-out infinite}
     .cd-tally.pvw{background:#0f3a2a;border-color:#17be80;color:#a7f3d0}
@@ -127,6 +128,9 @@
       <button type="button" class="cd-bridge-auto cd-hide-sm" id="cd-btn-auto" title="Transição suave (AUTO) para Cast AR no CastDeck (T)">AUTO<kbd>T</kbd></button>
       <button type="button" class="cd-bridge-exit" id="cd-btn-exit" title="Tirar o Cast AR do ar e voltar o PGM para a fonte anterior (Backspace)" disabled>SAIR<kbd>⌫</kbd></button>
       <button type="button" class="cd-bridge-ov cd-hide-sm" id="cd-btn-ov" title="Sobrepor gráficos transparentes direto no PGM do CastDeck">PGM α</button>
+      <button type="button" class="cd-bridge-pvw" id="cd-btn-qr" title="Abrir QR Code do controle remoto no celular (com retorno da tela)">QR</button>
+      <button type="button" class="cd-bridge-pvw" id="cd-btn-outlink" title="Link da saída de vídeo do Cast AR (rede local e online / OBS / vMix)">Link</button>
+      <button type="button" class="cd-bridge-ov cd-hide-sm" id="cd-btn-vset" title="Alternar Modo Cenário Virtual 3D (Arena VIP, São Paulo, Rio, Loft)">Cenário</button>
     `;
     bar.insertBefore(wrap, anchor || null);
 
@@ -183,9 +187,28 @@
       if (/perdido|pouca textura|sem refer/i.test(st)) toast?.(`Atenção: tracking "${st}". Clique em Fixar quadro antes de cortar.`);
     };
     const actions = {
-      pvw() { if (!need()) return; cdAr.previewAr?.('composite'); syncTally(); },
-      cut() { if (!need()) return; warnIfLost(); window.__castArStudio?.setPowered?.(true); cdAr.cutToAr?.('composite', { auto: false }); syncTally(); },
-      auto() { if (!need()) return; warnIfLost(); window.__castArStudio?.setPowered?.(true); cdAr.cutToAr?.('composite', { auto: true }); syncTally(); },
+      pvw() {
+        if (!need()) return;
+        if (window.CastArVirtualSet?.isActive?.()) cdAr.previewVirtual?.();
+        else cdAr.previewAr?.('composite');
+        syncTally();
+      },
+      cut() {
+        if (!need()) return;
+        if (window.CastArVirtualSet?.isActive?.()) { cdAr.cutToVirtual?.({ auto: false }); syncTally(); return; }
+        warnIfLost();
+        window.__castArStudio?.setPowered?.(true);
+        cdAr.cutToAr?.('composite', { auto: false });
+        syncTally();
+      },
+      auto() {
+        if (!need()) return;
+        if (window.CastArVirtualSet?.isActive?.()) { cdAr.cutToVirtual?.({ auto: true }); syncTally(); return; }
+        warnIfLost();
+        window.__castArStudio?.setPowered?.(true);
+        cdAr.cutToAr?.('composite', { auto: true });
+        syncTally();
+      },
       exit() { if (!need()) return; cdAr.exitAr?.(); syncOvBtn(); syncTally(); },
     };
     window.__castArActions = actions;
@@ -202,10 +225,376 @@
       syncTally();
       toast?.(next ? 'Overlay transparente enviado direto ao PGM.' : 'Overlay direto no PGM desligado.');
     };
+    document.getElementById('cd-btn-qr').onclick = openRemoteQrModal;
+    document.getElementById('cd-btn-outlink').onclick = openOutputLinkModal;
+    document.getElementById('cd-btn-vset').onclick = () => window.CastArVirtualSet?.toggle?.();
     syncOvBtn();
     syncTally();
     setInterval(syncOvBtn, 1000);
     setInterval(syncTally, 250);
+    startBgWorker();
+    startRemoteSync();
+  }
+
+  // ---------- Ticker em Web Worker (imune ao throttle de janela minimizada/oculta no Chromium/Edge) ----------
+  let bgWorker = null;
+  let remoteLastBgPush = 0;
+  function startBgWorker() {
+    if (bgWorker || typeof Worker !== 'function' || typeof Blob !== 'function') return;
+    try {
+      const code = `let t=0;onmessage=e=>{if(e.data==='on'){if(!t)t=setInterval(()=>postMessage(0),33)}else if(e.data==='off'){if(t){clearInterval(t);t=0}}};`;
+      const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+      bgWorker = new Worker(url);
+      bgWorker.onmessage = () => {
+        if (!document.hidden) return;
+        const now = performance.now();
+        try {
+          if (window.CastArVirtualSet?.isActive?.()) window.CastArVirtualSet.renderBackgroundTick?.(now);
+          else window.__castArStudio?.renderBackgroundTick?.(now);
+        } catch {}
+        if (now - remoteLastBgPush >= 250) {
+          remoteLastBgPush = now;
+          try { window.__castArRemoteTick?.(); } catch {}
+        }
+      };
+      const syncVis = () => {
+        try { bgWorker.postMessage(document.hidden ? 'on' : 'off'); } catch {}
+      };
+      document.addEventListener('visibilitychange', syncVis);
+      window.addEventListener('pagehide', () => { try { bgWorker?.terminate(); } catch {} bgWorker = null; });
+      syncVis();
+    } catch {}
+  }
+
+  // ---------- Controle remoto por QR Code & Saída via Link (rede local e online) ----------
+  let remoteInfo = null, remoteSyncTimer = 0, remoteHasViewer = false, outHasViewer = false, alphaHasViewer = false;
+  let frameCv = null, frameCtx = null, hdCv = null, hdCtx = null, alphaCv = null, alphaCtx = null;
+  let outPgmPushing = false, outAlphaPushing = false;
+
+  function resolveStudioId() {
+    hostWin = getHostWin();
+    const sid = hostWin?.__castdeck?.S?.studioId || hostWin?.location?.pathname?.split('/').filter(Boolean).pop();
+    return sid && sid !== 'studio' ? sid : 'local';
+  }
+
+  async function fetchRemoteInfo() {
+    const sid = resolveStudioId();
+    const r = await fetch(`/api/ar-remote-link/${encodeURIComponent(sid)}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    remoteInfo = await r.json();
+    return remoteInfo;
+  }
+
+  async function openRemoteQrModal() {
+    try {
+      const info = await fetchRemoteInfo();
+      const urls = [];
+      for (const entry of (info.lan || [])) {
+        const ip = typeof entry === 'string' ? entry : entry?.address;
+        if (!ip) continue;
+        const label = typeof entry === 'object' && entry?.name ? `${entry.name} (${ip})` : `Wi-Fi local (${ip})`;
+        urls.push({ label, url: `http://${ip}:${info.httpPort}/ar-remote/${encodeURIComponent(info.studioId)}?key=${encodeURIComponent(info.key)}` });
+      }
+      if (info.tunnel?.url) {
+        urls.push({ label: 'Link externo (túnel)', url: `${info.tunnel.url.replace(/\/$/, '')}/ar-remote/${encodeURIComponent(info.studioId)}?key=${encodeURIComponent(info.key)}` });
+      }
+      urls.push({ label: 'Este computador (localhost)', url: `${location.origin}/ar-remote/${encodeURIComponent(info.studioId)}?key=${encodeURIComponent(info.key)}` });
+
+      const { qrSvg } = await import('/js/studio/qr.js');
+      if (typeof dialog !== 'function') return;
+      dialog('Controle remoto · Cast AR (QR Code)', `
+        <div style="display:grid;grid-template-columns:220px 1fr;gap:18px;align-items:center">
+          <div id="cd-qr-box" style="background:#fff;padding:12px;border-radius:12px;width:220px;height:220px;display:flex;align-items:center;justify-content:center"></div>
+          <div style="display:grid;gap:10px;min-width:0">
+            <p style="margin:0;font-size:.88rem;color:#c7cbd6">Aponte a câmera do celular para controlar placar, templates, tracking, inclinação e corte ao vivo com retorno da tela.</p>
+            <label style="display:grid;gap:5px;font-size:.8rem;color:#959cae">Rede / Endereço
+              <select id="cd-qr-net">${urls.map((u, i) => `<option value="${i}">${u.label}</option>`).join('')}</select>
+            </label>
+            <div id="cd-qr-url" class="urlbox" style="font-size:.76rem"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="primary" id="cd-qr-copy">Copiar link</button>
+              <a class="btn" id="cd-qr-open" target="_blank" rel="noopener">Abrir</a>
+              <span id="cd-qr-status" class="chip">${remoteHasViewer ? 'Celular conectado' : 'Aguardando celular'}</span>
+            </div>
+          </div>
+        </div>
+      `);
+      const renderQr = (idx) => {
+        const u = urls[idx]?.url || urls[0].url;
+        const box = document.getElementById('cd-qr-box');
+        if (box) box.innerHTML = qrSvg(u);
+        const svg = box?.querySelector('svg');
+        if (svg) { svg.style.width = '100%'; svg.style.height = '100%'; }
+        const urlEl = document.getElementById('cd-qr-url');
+        if (urlEl) urlEl.textContent = u;
+        const openEl = document.getElementById('cd-qr-open');
+        if (openEl) openEl.href = u;
+      };
+      renderQr(0);
+      document.getElementById('cd-qr-net').onchange = (e) => renderQr(Number(e.target.value));
+      document.getElementById('cd-qr-copy').onclick = async () => {
+        const u = document.getElementById('cd-qr-url')?.textContent || '';
+        try { await navigator.clipboard.writeText(u); document.getElementById('cd-qr-copy').textContent = 'Copiado!'; } catch {}
+      };
+    } catch (e) {
+      toast?.(`Não foi possível gerar o QR Code: ${e.message || e}`);
+    }
+  }
+
+  async function openOutputLinkModal() {
+    try {
+      const info = await fetchRemoteInfo();
+      const bases = [];
+      for (const entry of (info.lan || [])) {
+        const ip = typeof entry === 'string' ? entry : entry?.address;
+        if (!ip) continue;
+        const label = typeof entry === 'object' && entry?.name ? `Rede local · ${entry.name} (${ip})` : `Rede local (${ip})`;
+        bases.push({ label, origin: `http://${ip}:${info.httpPort}` });
+      }
+      if (info.tunnel?.url) {
+        bases.push({ label: 'Online (túnel público)', origin: info.tunnel.url.replace(/\/$/, '') });
+      }
+      bases.push({ label: 'Este computador (localhost)', origin: location.origin });
+
+      const modes = [
+        ['pgm', 'Composto (PGM completo)'],
+        ['alpha', 'Transparente (OBS / vMix)'],
+        ['chroma', 'Chroma Verde (#00b140)'],
+        ['chroma-blue', 'Chroma Azul (#0047bb)'],
+      ];
+      const { qrSvg } = await import('/js/studio/qr.js');
+      if (typeof dialog !== 'function') return;
+      dialog('Saída de sinal · Link (Rede + Online)', `
+        <div style="display:grid;grid-template-columns:200px 1fr;gap:18px;align-items:center">
+          <div id="cd-out-qr" style="background:#fff;padding:10px;border-radius:12px;width:200px;height:200px;display:flex;align-items:center;justify-content:center"></div>
+          <div style="display:grid;gap:10px;min-width:0">
+            <p style="margin:0;font-size:.86rem;color:#c7cbd6">Use em OBS Browser Source, vMix, TVs ou navegadores dentro da rede ou pela internet (com túnel ativo no CastDeck). Duplo clique na página abre tela cheia.</p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <label style="display:grid;gap:4px;font-size:.78rem;color:#959cae">Rede / Alcance
+                <select id="cd-out-net">${bases.map((b, i) => `<option value="${i}">${b.label}</option>`).join('')}</select>
+              </label>
+              <label style="display:grid;gap:4px;font-size:.78rem;color:#959cae">Formato da saída
+                <select id="cd-out-mode">${modes.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+              </label>
+            </div>
+            ${!info.tunnel?.url ? '<p class="small" style="margin:0;color:#fbbf24">Para usar fora da rede (online), ative o túnel/link externo no CastDeck e reabra este modal.</p>' : ''}
+            <div id="cd-out-url" class="urlbox" style="font-size:.75rem"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="primary" id="cd-out-copy">Copiar link</button>
+              <a class="btn" id="cd-out-open" target="_blank" rel="noopener">Abrir</a>
+              <span id="cd-out-status" class="chip">${outHasViewer || alphaHasViewer ? 'Receptor conectado' : 'Aguardando receptor'}</span>
+            </div>
+          </div>
+        </div>
+      `);
+      const renderOut = () => {
+        const bi = Number(document.getElementById('cd-out-net')?.value || 0);
+        const md = document.getElementById('cd-out-mode')?.value || 'pgm';
+        const u = `${bases[bi]?.origin || bases[0].origin}/ar-out/${encodeURIComponent(info.studioId)}?key=${encodeURIComponent(info.key)}&mode=${encodeURIComponent(md)}`;
+        const box = document.getElementById('cd-out-qr');
+        if (box) box.innerHTML = qrSvg(u);
+        const svg = box?.querySelector('svg');
+        if (svg) { svg.style.width = '100%'; svg.style.height = '100%'; }
+        const urlEl = document.getElementById('cd-out-url');
+        if (urlEl) urlEl.textContent = u;
+        const openEl = document.getElementById('cd-out-open');
+        if (openEl) openEl.href = u;
+      };
+      renderOut();
+      document.getElementById('cd-out-net').onchange = renderOut;
+      document.getElementById('cd-out-mode').onchange = renderOut;
+      document.getElementById('cd-out-copy').onclick = async () => {
+        const u = document.getElementById('cd-out-url')?.textContent || '';
+        try { await navigator.clipboard.writeText(u); document.getElementById('cd-out-copy').textContent = 'Copiado!'; } catch {}
+      };
+    } catch (e) {
+      toast?.(`Não foi possível gerar o link de saída: ${e.message || e}`);
+    }
+  }
+
+  function buildRemoteSnapshot() {
+    const st = window.__castArStudio;
+    if (!st) return null;
+    const p = st.project;
+    const cards = (window.__castArCardOps?.list?.() || []).map((c, idx) => ({ idx, label: c.label }));
+    const cur = cards[p?.cardIdx || 0];
+    return {
+      powered: !!st.powered,
+      sport: p?.sport || 'futebol',
+      sportLabel: st.getDef?.()?.label || '',
+      isSoccer: ['futebol', 'futsal', 'fut7', 'areia'].includes(p?.sport),
+      scene: st.which || 0,
+      scenes: st.getScenes?.() || [],
+      mode: st.mode || 'fixed',
+      status: st.status || '',
+      directPgm: !!cdAr?.state?.config?.directPgm,
+      tally: cdAr?.getTally?.() || { onAir: false, preview: false },
+      clock: p?.clock || 0,
+      clockRunning: !!(document.getElementById('runTime')?.getAttribute('aria-label') || '').includes('Pausar'),
+      period: p?.period || 1,
+      periods: p?.periods || 1,
+      pitchGoals: p?.pitchGoals !== false,
+      pitchMode: p?.pitchMode || 'both',
+      cardIdx: p?.cardIdx || 0,
+      cardLabel: cur?.label || '',
+      cards,
+      teams: (p?.sides || []).map((s) => ({ name: s.name, short: s.short, color: s.color, score: s.score })),
+      view: st.getTemplateSettings?.() || { size: 100, x: 0, y: 0, yaw: 0, tilt: 0 },
+    };
+  }
+
+  function execRemoteCmd(msg) {
+    const st = window.__castArStudio;
+    const a = window.__castArActions;
+    const c = msg?.cmd, args = msg?.args || {};
+    if (c === 'pvw') a?.pvw?.();
+    else if (c === 'cut') a?.cut?.();
+    else if (c === 'auto') a?.auto?.();
+    else if (c === 'exit') a?.exit?.();
+    else if (c === 'toggleAir') st?.setPowered?.(!st.powered);
+    else if (c === 'toggleOv') document.getElementById('cd-btn-ov')?.click();
+    else if (c === 'setScene') st?.setScene?.(Number(args.idx));
+    else if (c === 'switchCard') window.__castArCardOps?.switchTo?.(Number(args.idx));
+    else if (c === 'setMode') st?.setMode?.(String(args.mode || 'fixed'), true);
+    else if (c === 'lockFrame') document.getElementById('allPlane')?.click();
+    else if (c === 'freeze') { const b = document.getElementById('freezePose'); if (b && !b.disabled) b.click(); }
+    else if (c === 'toggleClock') document.getElementById('runTime')?.click();
+    else if (c === 'resetClock') document.getElementById('rewind')?.click();
+    else if (c === 'score') {
+      const btn = document.querySelector(`[data-field="score${args.side}"][data-delta="${args.delta > 0 ? 1 : -1}"]`);
+      btn?.click();
+    } else if (c === 'period') {
+      const btn = document.querySelector(`[data-field="period"][data-delta="${args.delta > 0 ? 1 : -1}"]`);
+      btn?.click();
+    } else if (c === 'setPitchGoals') {
+      const chk = document.getElementById('pitchGoals');
+      if (chk) { chk.checked = !!args.on; chk.dispatchEvent(new Event('change')); }
+    } else if (c === 'setPitchMode') {
+      document.querySelector(`[data-pmode="${args.mode}"]`)?.click();
+    } else if (c === 'showPitchCrest') {
+      document.getElementById('showPitchCrest')?.click();
+    } else if (c === 'setTransform') {
+      st?.setTransform?.(args);
+    } else if (c === 'resetTransform') {
+      st?.resetTemplateSettings?.();
+    }
+  }
+
+  function encodeFastBinary(canvas, mime, quality) {
+    // Em Chromium/Edge, canvas.toBlob() pode sofrer atraso de ~1s na fila do compositor/aba em segundo plano.
+    // toDataURL() em canvas com willReadFrequently:true codifica em ~20ms (40x+ mais rápido) e envia binário puro.
+    try {
+      const dataUrl = canvas.toDataURL(mime, quality);
+      const comma = dataUrl.indexOf(',');
+      if (comma < 0) return null;
+      const bin = atob(dataUrl.slice(comma + 1));
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  // Loop de push binário HD independente (sem JSON/base64 no wire, zero bloqueio com estado/comandos).
+  async function pushBinaryOutput(mode) {
+    const isAlpha = mode === 'alpha';
+    if (isAlpha ? outAlphaPushing : outPgmPushing) return;
+    if (!remoteInfo) return;
+    const st = window.__castArStudio;
+    if (!st) return;
+    const src = isAlpha ? st.layer : st.out;
+    if (!src) return;
+    if (isAlpha) outAlphaPushing = true;
+    else outPgmPushing = true;
+    try {
+      while (isAlpha ? alphaHasViewer : outHasViewer) {
+        const curSt = window.__castArStudio;
+        const curSrc = isAlpha ? curSt?.layer : curSt?.out;
+        if (!remoteInfo || !curSrc) break;
+        const t0 = performance.now();
+        let bytes = null;
+        if (isAlpha) {
+          if (!alphaCv) { alphaCv = document.createElement('canvas'); alphaCv.width = 1280; alphaCv.height = 720; alphaCtx = alphaCv.getContext('2d', { alpha: true, willReadFrequently: true }); }
+          alphaCtx.clearRect(0, 0, 1280, 720);
+          alphaCtx.drawImage(curSrc, 0, 0, 1280, 720);
+          bytes = encodeFastBinary(alphaCv, 'image/webp', 0.85);
+        } else {
+          if (!hdCv) { hdCv = document.createElement('canvas'); hdCv.width = 1280; hdCv.height = 720; hdCtx = hdCv.getContext('2d', { alpha: false, willReadFrequently: true }); }
+          hdCtx.drawImage(curSrc, 0, 0, 1280, 720);
+          bytes = encodeFastBinary(hdCv, 'image/jpeg', 0.88);
+        }
+        if (!bytes || !bytes.length) break;
+        const r = await fetch(`/api/ar-out/${encodeURIComponent(remoteInfo.studioId)}/push?key=${encodeURIComponent(remoteInfo.key)}&mode=${mode}`, {
+          method: 'POST',
+          headers: { 'Content-Type': isAlpha ? 'image/webp' : 'image/jpeg' },
+          body: bytes,
+        });
+        if (r.ok) {
+          const d = await r.json();
+          if (isAlpha) alphaHasViewer = !!d.hasViewer;
+          else outHasViewer = !!d.hasViewer;
+        } else {
+          break;
+        }
+        // Pacing suave: em aba visível limita a ~60 FPS; em segundo plano não usa setTimeout
+        // para não cair no throttle de 1 FPS do navegador.
+        const dt = performance.now() - t0;
+        const waitMs = Math.max(0, 16 - dt);
+        if (!document.hidden && waitMs > 2) await new Promise((res) => setTimeout(res, waitMs));
+      }
+    } catch {} finally {
+      if (isAlpha) outAlphaPushing = false;
+      else outPgmPushing = false;
+    }
+  }
+
+  function startRemoteSync() {
+    if (remoteSyncTimer) return;
+    fetchRemoteInfo().catch(() => {});
+    const tick = async () => {
+      try {
+        if (!remoteInfo) await fetchRemoteInfo();
+        const st = window.__castArStudio;
+        if (!remoteInfo || !st) return;
+        let frame = '';
+        if (remoteHasViewer && st.out) {
+          if (!frameCv) { frameCv = document.createElement('canvas'); frameCv.width = 640; frameCv.height = 360; frameCtx = frameCv.getContext('2d', { alpha: false }); }
+          frameCtx.drawImage(st.out, 0, 0, 640, 360);
+          frame = frameCv.toDataURL('image/jpeg', 0.78);
+        }
+        const r = await fetch(`/api/ar-remote/${encodeURIComponent(remoteInfo.studioId)}/push?key=${encodeURIComponent(remoteInfo.key)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state: buildRemoteSnapshot(), frame }),
+        });
+        if (r.ok) {
+          const d = await r.json();
+          remoteHasViewer = !!d.hasViewer;
+          outHasViewer = !!d.hasOutViewer;
+          alphaHasViewer = !!d.hasAlphaViewer;
+          if (outHasViewer) pushBinaryOutput('pgm');
+          if (alphaHasViewer) pushBinaryOutput('alpha');
+          const badge = document.getElementById('cd-qr-status');
+          if (badge) badge.textContent = remoteHasViewer ? 'Celular conectado' : 'Aguardando celular';
+          const obadge = document.getElementById('cd-out-status');
+          if (obadge) obadge.textContent = (outHasViewer || alphaHasViewer) ? 'Receptor conectado (HD)' : 'Aguardando receptor';
+          if (Array.isArray(d.cmds)) for (const cmd of d.cmds) execRemoteCmd(cmd);
+        }
+      } catch {}
+      const fast = remoteHasViewer;
+      remoteSyncTimer = setTimeout(wrappedTick, fast ? 200 : 700);
+    };
+    let remoteInFlight = false;
+    const origTick = tick;
+    const wrappedTick = async (fromWorker = false) => {
+      if (remoteInFlight) return;
+      remoteInFlight = true;
+      if (fromWorker && remoteSyncTimer) { clearTimeout(remoteSyncTimer); remoteSyncTimer = 0; }
+      try { await origTick(); } finally { remoteInFlight = false; }
+    };
+    window.__castArRemoteTick = () => wrappedTick(true);
+    wrappedTick();
   }
 
   // Atalhos do operador (mesma lógica do CastDeck: T = AUTO). Espaço e 1–0 continuam no estúdio original.
@@ -462,6 +851,61 @@
     });
   }
 
+  // Seletor visual inicial: ao abrir o Cast AR, nada pesado é carregado até o usuário escolher o modo.
+  try {
+    const _savedMode = localStorage.getItem('castar.startMode') || '';
+    if (!_savedMode) window.__cdModePending = true;
+  } catch { window.__cdModePending = true; }
+
+  function showModePickerOnce() {
+    if (document.getElementById('cd-mode-picker')) return;
+    let pref = '';
+    try { pref = localStorage.getItem('castar.startMode') || ''; } catch {}
+    if (pref === 'virtual') { window.__cdModePending = false; window.CastArVirtualSet?.toggle?.(true); return; }
+    if (pref === 'sports') { window.__cdModePending = false; return; }
+    window.__cdModePending = true;
+
+    const ov = document.createElement('div');
+    ov.id = 'cd-mode-picker';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(6,8,15,.84);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:24px';
+    ov.innerHTML = `
+      <div style="width:min(760px,96vw);background:#121521;border:1px solid #2f354a;border-radius:18px;padding:28px;box-shadow:0 28px 80px rgba(0,0,0,.65);display:grid;gap:20px">
+        <div style="text-align:center">
+          <h2 style="margin:0;font-size:1.5rem;color:#fff;justify-content:center">Escolha o modo do Cast <em style="color:#b8a3ff;font-style:normal">AR</em></h2>
+          <p style="margin:6px 0 0;color:#959cae;font-size:.92rem">Você pode alternar entre os dois modos a qualquer momento pelo topo da janela.</p>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <button type="button" id="cd-pick-sports" style="height:auto;padding:20px;display:grid;gap:10px;text-align:left;border-radius:14px;border:1px solid rgba(0,209,255,.4);background:linear-gradient(155deg,#131b2c,#0d111d)">
+            <img src="/ar-studio/arena.png" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:9px">
+            <b style="font-size:1.05rem;color:#fff">AR · Esportes</b>
+            <span style="font-size:.82rem;color:#9fb0c8;line-height:1.4;white-space:normal">Placar, escudo em perspectiva no gramado, 31 modalidades, multi-lutas e tracking planar.</span>
+          </button>
+          <button type="button" id="cd-pick-virtual" style="height:auto;padding:20px;display:grid;gap:10px;text-align:left;border-radius:14px;border:1px solid rgba(124,92,255,.5);background:linear-gradient(155deg,#1b1730,#0e0d18)">
+            <img src="/ar-studio/virtual/sport-set.png" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:9px">
+            <b style="font-size:1.05rem;color:#fff">Cenário Virtual 3D</b>
+            <span style="font-size:.82rem;color:#b8b2d4;line-height:1.4;white-space:normal">4 estúdios prontos, recorte IA Longpipe sem tela verde, telão em tela cheia e fonte dedicada no PGM.</span>
+          </button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;font-size:.82rem;color:#959cae">
+          <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" id="cd-pick-rem" style="width:16px;height:16px;accent-color:#7c5cff">Lembrar minha escolha</label>
+          <span style="color:#6b7494">Dica: use o botão <b style="color:#c7cbd6">Cenário / AR Esportes</b> no topo para trocar.</span>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+    const done = (mode) => {
+      if (ov.querySelector('#cd-pick-rem')?.checked) {
+        try { localStorage.setItem('castar.startMode', mode); } catch {}
+      }
+      ov.remove();
+      window.__cdModePending = false;
+      if (mode === 'virtual') window.CastArVirtualSet?.toggle?.(true);
+      else window.__castArStartSports?.();
+    };
+    ov.querySelector('#cd-pick-sports').onclick = () => done('sports');
+    ov.querySelector('#cd-pick-virtual').onclick = () => done('virtual');
+  }
+
   window.__castArStudioReady = function () {
     injectHeaderControls();
     injectCastDeckSource();
@@ -469,6 +913,7 @@
     attachToHost();
     injectDockSource();
     bindShortcuts();
+    showModePickerOnce();
   };
   // Se o evento Ready já rodou ou falhar algum decode externo, injeta mesmo assim ao carregar o DOM.
   if (document.readyState === 'loading') {
