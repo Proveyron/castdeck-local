@@ -46846,5 +46846,41 @@
     "Ningún controlador ASIO x64 instalado en este Windows.",
     "Aucun pilote ASIO x64 installé sur ce Windows.",
     "Kein x64-ASIO-Treiber unter Windows installiert."
+  ],
+  "Escolher fonte ASIO…": [
+    "Choose ASIO source…",
+    "Elegir fuente ASIO…",
+    "Choisir une source ASIO…",
+    "ASIO-Quelle wählen…"
+  ],
+  "Interface, mesa ou driver virtual por ASIO (x64).": [
+    "Interface, console or virtual driver via ASIO (x64).",
+    "Interfaz, mesa o controlador virtual por ASIO (x64).",
+    "Interface, console ou pilote virtuel via ASIO (x64).",
+    "Interface, Pult oder virtueller Treiber über ASIO (x64)."
+  ],
+  "Retorno / Fone (monitor)": [
+    "Monitor / Headphones (monitor)",
+    "Retorno / Auriculares (monitor)",
+    "Retour / Casque (monitor)",
+    "Monitoring / Kopfhörer (Monitor)"
+  ],
+  "Saída ASIO selecionada para o retorno/fone (a saída padrão do sistema fica muda enquanto ela estiver ativa).": [
+    "ASIO output selected for monitor/headphones (the system default output is muted while it is active).",
+    "Salida ASIO seleccionada para el retorno/auriculares (la salida predeterminada del sistema queda silenciada mientras está activa).",
+    "Sortie ASIO sélectionnée pour le retour/casque (la sortie par défaut du système est coupée tant qu’elle est active).",
+    "ASIO-Ausgang für Monitoring/Kopfhörer ausgewählt (die Standardausgabe des Systems ist stumm, solange er aktiv ist)."
+  ],
+  "Barramento inválido.": [
+    "Invalid bus.",
+    "Bus no válido.",
+    "Bus non valide.",
+    "Ungültiger Bus."
+  ],
+  "Escolha um driver ASIO e canais válidos.": [
+    "Choose an ASIO driver and valid channels.",
+    "Elija un controlador ASIO y canales válidos.",
+    "Choisissez un pilote ASIO et des canaux valides.",
+    "Wählen Sie einen ASIO-Treiber und gültige Kanäle."
   ]
 }

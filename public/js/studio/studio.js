@@ -1090,6 +1090,11 @@ async function buildStudio() {
     capturePcAudio: () => capturePcAudio(),
     removeAudioSource: (id) => removeAudioSource(id),
     onAddAsio: () => asio?.openSourceDialog?.(),
+    getAsioInputs: () => asio?.inputOptions?.() || [],
+    getAsioOutputs: () => asio?.outputOptions?.() || [],
+    getAsioOutputFor: (source) => asio?.outputValueFor?.(source) || '',
+    onAsioOutputChange: (source, value) => asio?.setOutputFor?.(source, value),
+    onAsioInputAdd: (value) => asio?.addInputFromValue?.(value),
     getMediaAudioAuto: () => S.brand.mediaAudioAuto !== false,
     setMediaAudioAuto: (on) => {
       S.brand.mediaAudioAuto = !!on;
@@ -1098,6 +1103,15 @@ async function buildStudio() {
       syncTakeProgramRoutes();
     },
   });
+  // Atualiza os seletores de dispositivo (Mixer, Intercom e popout da mesa) quando as opções
+  // ASIO ou as saídas mudam (sonda do driver, faixas aplicadas, saída criada/removida).
+  const onAsioOptionsChanged = () => {
+    try {
+      if (tabOpen('audio')) renderAudioPanel();
+      if (tabOpen('intercom')) renderIntercomPanel();
+      window._audioPopout?.renderAudio?.();
+    } catch { }
+  };
   // ASIO: entradas viram fontes do mixer e Programa/buses saem pelo driver ASIO.
   asio = createAsio({
     api,
@@ -1113,6 +1127,7 @@ async function buildStudio() {
     removeInput: (id) => removeAudioSource(id),
     onOpenAudioPanel: () => openSideTab('audio'),
     openAsioPanel: () => openSideTab('asio'),
+    onOptionsChanged: onAsioOptionsChanged,
   });
   asio.init().catch((e) => console.warn('[asio]', e));
   await mixer.resume();
@@ -1320,6 +1335,18 @@ async function buildStudio() {
     addAudioInput,
     capturePcAudio,
     removeAudioSource,
+    // ASIO nos seletores de dispositivo (Mixer/Intercom/popout da mesa)
+    getAsioInputs: () => asio?.inputOptions?.() || [],
+    getAsioOutputs: () => asio?.outputOptions?.() || [],
+    getAsioOutputFor: (source) => asio?.outputValueFor?.(source) || '',
+    onAsioOutputChange: (source, value) => asio?.setOutputFor?.(source, value),
+    onAsioInputAdd: (value) => asio?.addInputFromValue?.(value),
+    openAsioSourceDialog: () => {
+      try {
+        window.focus();
+      } catch { }
+      return asio?.openSourceDialog?.();
+    },
     renderTab: (tab) => renderTabContent(tab),
     renderTabContent: (tab) => renderTabContent(tab),
     popouts: new Map(),
@@ -12573,16 +12600,26 @@ function renderIntercomPanel() {
       };
     }
     if (icOutDev && canPickOutput) {
-      icOutDev.innerHTML = '<option value="">Saída padrão do sistema</option>' + speakers.map((d) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Saída')}</option>`).join('');
-      const saved = loadPrefs().speakerId || '';
+      const asioOut = asio?.outputOptions?.() || [];
+      const asioGroup = asioOut.length ? `<optgroup label="ASIO">${asioOut.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</optgroup>` : '';
+      icOutDev.innerHTML = '<option value="">Saída padrão do sistema</option>' + speakers.map((d) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Saída')}</option>`).join('') + asioGroup;
+      const saved = asio?.outputValueFor?.('monitor') || loadPrefs().speakerId || '';
       if ([...icOutDev.options].some((o) => o.value === saved)) icOutDev.value = saved;
       icOutDev.onchange = async () => {
+        const v = icOutDev.value || '';
         try {
-          await mixer.setSpeaker(icOutDev.value);
-          savePrefs({ speakerId: icOutDev.value });
+          if (v.startsWith('asio:')) {
+            savePrefs({ speakerId: '' });
+            await mixer.setSpeaker('').catch(() => { });
+            await asio?.setOutputFor?.('monitor', v);
+          } else {
+            if (asio?.outputValueFor?.('monitor')) await asio?.setOutputFor?.('monitor', '');
+            await mixer.setSpeaker(v);
+            savePrefs({ speakerId: v });
+          }
           toast('Saída do intercom trocada.', 'ok');
         } catch (e) {
-          icOutDev.value = loadPrefs().speakerId || '';
+          icOutDev.value = asio?.outputValueFor?.('monitor') || loadPrefs().speakerId || '';
           toast('Não foi possível trocar a saída: ' + (e.message || e.name), 'err');
         }
       };
@@ -14854,19 +14891,30 @@ async function openAudioInputDialog() {
   } catch {}
   const opts = '<option value="__default__">Entrada padrão do sistema</option>' +
     (mics || []).map((d) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Entrada de áudio')}</option>`).join('');
+  const canAsio = S.system.platform === 'win32' || S.system.hw?.soc?.platform === 'win32';
   const choice = await modal(
     `<h3>Entrada de áudio</h3>
      <p class="sub">Escolha a placa, mesa, microfone ou cabo virtual que entra no mixer.</p>
      <label class="field"><span>Entrada</span><select class="input" id="ai-dev">${opts}</select></label>
      <p class="hint">Depois ela aparece como um canal próprio no Mixer, com fader, mute, solo e PGM.</p>
+     ${canAsio ? `<div class="st-more">
+       <div class="st-more-txt"><strong>Driver ASIO</strong><span class="hint">Interface, mesa ou driver virtual por ASIO (x64).</span></div>
+       <button type="button" class="btn sm" id="ai-asio">Escolher fonte ASIO…</button>
+     </div>` : ''}
      <div class="modal-actions"><button class="btn" data-close>Cancelar</button><button class="btn primary" id="ai-add">Adicionar entrada</button></div>`,
     {
       onMount(m, close) {
         m.querySelector('#ai-add').onclick = () => close(m.querySelector('#ai-dev').value || '__default__');
+        const asioBtn = m.querySelector('#ai-asio');
+        if (asioBtn) asioBtn.onclick = () => close('__asio__');
       },
     }
   );
   if (!choice) return;
+  if (choice === '__asio__') {
+    await asio?.openSourceDialog?.();
+    return;
+  }
   await addAudioInput(choice === '__default__' ? '' : choice);
 }
 

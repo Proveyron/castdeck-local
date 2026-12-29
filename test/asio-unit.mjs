@@ -75,6 +75,18 @@ ok('"Fonte ASIO" abre o seletor de driver/canais (openSourceDialog)', /async fun
 ok('seletor de Fonte ASIO permite abrir as configurações ASIO', /id="as-open-settings"/.test(asioUi) && /openAsioPanel: \(\) => openSideTab\('asio'\)/.test(studio));
 ok('Mixer oferece botão + ASIO para adicionar fonte', /id="ax-add-asio"/.test(read('public/js/studio/audio-ui.js')) && /onAddAsio: \(\) => asio\?\.openSourceDialog\?\.\(\)/.test(studio));
 ok('paleta de comandos tem "Adicionar Fonte ASIO"', /act:asio-source/.test(studio) && /Adicionar Fonte ASIO/.test(studio));
+// Outros locais do app com entrada/saída de áudio que também oferecem ASIO
+const audioUiSrc = read('public/js/studio/audio-ui.js');
+const mixerSrc = read('public/js/studio/mixer.js');
+const popoutSrc = read('public/js/audio-popout.js');
+ok('Mixer: seletor "Adicionar fonte" lista entradas ASIO', /asioOptGroup\(getAsioInputs\)/.test(audioUiSrc) && /onAsioInputAdd/.test(audioUiSrc) && /getAsioInputs: \(\) => asio\?\.inputOptions/.test(studio));
+ok('Mixer: Master, buses A–G e Retorno têm opções ASIO', /asioOptGroup\(getAsioOutputs\)/.test(audioUiSrc) && /getAsioOutputFor\?\.\(b\)/.test(audioUiSrc) && /getAsioOutputFor\?\.\('program'\)/.test(audioUiSrc) && /getAsioOutputFor\?\.\('monitor'\)/.test(audioUiSrc));
+ok('mixer.js tem soma do retorno (monitorMix) e mute da saída padrão', /this\.monitorMix = /.test(mixerSrc) && /this\.monitorOut = /.test(mixerSrc) && /setMonitorOutputEnabled\(/.test(mixerSrc));
+ok('ASIO tem fonte "monitor" (Retorno / Fone) nas saídas', /\['monitor', 'Retorno \/ Fone \(monitor\)'\]/.test(asioUi) && /source === 'monitor'/.test(asioUi) && /setOutputFor/.test(asioUi));
+ok('Intercom recebe opções ASIO na saída de áudio', /asio\?\.outputOptions\?\.\(\) \|\| \[\]/.test(studio) && /asio\?\.setOutputFor\?\.\('monitor'/.test(studio));
+ok('popout da mesa recebe os seletores ASIO e o botão + ASIO', /onAddAsio: \(\) => studio\.openAsioSourceDialog/.test(popoutSrc) && /getAsioOutputs: \(\) => studio\.getAsioOutputs/.test(popoutSrc) && /getAsioInputs: \(\) => studio\.getAsioInputs/.test(popoutSrc));
+ok('estúdio expõe helpers ASIO para o popout', /openAsioSourceDialog: \(\) =>/.test(studio) && /getAsioOutputs: \(\) => asio\?\.outputOptions/.test(studio) && /onAsioOutputChange: \(source, value\) => asio\?\.setOutputFor/.test(studio));
+ok('diálogo "Entrada de áudio" oferece "Escolher fonte ASIO…"', /id="ai-asio"/.test(studio) && /Escolher fonte ASIO…/.test(studio) && /choice === '__asio__'/.test(studio));
 ok('servidor expõe GET/PUT /asio/config e POST /asio/control-panel', /api\.get\('\/asio\/config', asioLocalOnly/.test(index) && /api\.put\('\/asio\/config', asioLocalOnly/.test(index) && /api\.post\('\/asio\/control-panel', asioLocalOnly/.test(index));
 ok('bridge tem comando panel e control_panel()', /fn run_panel/.test(read('native/asio-bridge/src/main.rs')) && /fn control_panel/.test(read('native/asio-bridge/src/asio_ffi.rs')) && /fn pump_until_no_panels/.test(read('native/asio-bridge/src/win.rs')));
 ok('engine aceita faixas/none e taxa 0', /parse_channel_list/.test(read('native/asio-bridge/src/engine.rs')) && /"none"/.test(read('native/asio-bridge/src/engine.rs')) && /open-panel/.test(read('native/asio-bridge/src/engine.rs')));

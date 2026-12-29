@@ -23,6 +23,7 @@ const SOURCES = [
   ['E', 'Bus E'],
   ['F', 'Bus F'],
   ['G', 'Bus G'],
+  ['monitor', 'Retorno / Fone (monitor)'],
 ];
 const SOURCE_LABEL = Object.fromEntries(SOURCES);
 const CHANNEL_LABEL = { 1: 'Canal', 2: 'Canais' };
@@ -119,6 +120,7 @@ export function createAsio({
   removeInput,
   onOpenAudioPanel,
   openAsioPanel,
+  onOptionsChanged,
 } = {}) {
   const panelEl = () => {
     try {
@@ -133,6 +135,7 @@ export function createAsio({
   const configs = new Map(); // CLSID -> config do dispositivo (faixas/taxa/bloco), vinda do servidor
   let applyTimer = null;
   let applySeq = 0;
+  let probePromise = null;
   let seq = 0;
   let workletsPromise = null;
   let initialized = false;
@@ -229,8 +232,104 @@ export function createAsio({
 
   function outputSourceNode(source) {
     if (source === 'program') return mixer?.limiter || mixer?.programBus || null;
+    if (source === 'monitor') return mixer?.monitorMix || null;
     const bus = mixer?.buses?.get?.(source);
     return bus ? bus.gate || bus.gain : null;
+  }
+
+  // ---------------------------------------------------------------------
+  // Seletores de dispositivo do Mixer/Intercom: valores "asio:<CLSID>:<canais>"
+  // ---------------------------------------------------------------------
+  function asioOptionValue(driver, channels) {
+    return `asio:${normKey(driver)}:${channels.join(',')}`;
+  }
+
+  function parseAsioOptionValue(value) {
+    const m = /^asio:(\{[0-9A-F-]{36}\}):([\d,]+)$/i.exec(String(value || ''));
+    if (!m) return null;
+    const channels = m[2]
+      .split(',')
+      .filter((x) => x !== '')
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n >= 0);
+    return channels.length ? { driver: normKey(m[1]), channels } : null;
+  }
+
+  /** Avisa a UI (Mixer/Intercom/popout) que as opções de ASIO ou as saídas mudaram. */
+  function notifyOptionsChanged() {
+    try {
+      onOptionsChanged?.();
+    } catch {}
+  }
+
+  /** Se existe uma saída ASIO para "monitor" (Retorno/Fone), muta a saída física padrão. */
+  function syncMonitorHardware() {
+    const hasAsioMonitor = [...outputs.values()].some((s) => s.source === 'monitor');
+    try {
+      mixer?.setMonitorOutputEnabled?.(!hasAsioMonitor);
+    } catch {}
+  }
+
+  /** Opções de entrada/saída ASIO conhecidas (drivers já sondados, dentro da faixa habilitada). */
+  function knownDriverOptions(kind) {
+    const list = [];
+    for (const [key, entry] of infos.entries()) {
+      const info = entry?.data;
+      if (!info?.ok) continue;
+      const cfg = effectiveConfig(info, key);
+      const opts = pairOptions(info, kind, cfg);
+      if (!opts.length) continue;
+      const drvLabel = info.driverName || info.keyName || 'ASIO';
+      for (const o of opts) {
+        const channels = o.value.split(',').map(Number);
+        list.push({ value: asioOptionValue(key, channels), label: `ASIO · ${drvLabel} · ${o.label}`, driver: key, channels, driverLabel: drvLabel });
+      }
+    }
+    return list;
+  }
+
+  /** Saídas ASIO disponíveis para os seletores de dispositivo (Programa, buses A–G, monitor). */
+  function outputOptions() {
+    return knownDriverOptions('out');
+  }
+
+  /** Entradas ASIO disponíveis para o seletor "Adicionar fonte" do Mixer. */
+  function inputOptions() {
+    return knownDriverOptions('in');
+  }
+
+  /** Valor atual (asio:<clsid>:<canais>) de uma saída ASIO para o barramento/fonte, ou ''. */
+  function outputValueFor(source) {
+    const s = [...outputs.values()].find((x) => x.source === source);
+    return s ? asioOptionValue(s.driver, s.channels) : '';
+  }
+
+  /** Cria/substitui/remove a saída ASIO de um barramento/fonte a partir do valor do seletor. */
+  async function setOutputFor(source, value) {
+    if (!SOURCE_LABEL[source]) throw new Error('Barramento inválido.');
+    const existing = [...outputs.values()].find((x) => x.source === source);
+    const parsed = parseAsioOptionValue(value);
+    if (!parsed) {
+      if (existing) {
+        removeOutput(existing.id);
+        notifyOptionsChanged();
+      }
+      return true;
+    }
+    if (existing && existing.driver === parsed.driver && existing.channels.join(',') === parsed.channels.join(',')) return true;
+    if (existing) removeOutput(existing.id);
+    await addOutput({ driver: parsed.driver, source, channels: parsed.channels });
+    notifyOptionsChanged();
+    return true;
+  }
+
+  /** Adiciona uma fonte ASIO a partir do valor "asio:<clsid>:<canais>" escolhido no Mixer. */
+  async function addInputFromValue(value) {
+    const parsed = parseAsioOptionValue(value);
+    if (!parsed) throw new Error('Escolha um driver ASIO e canais válidos.');
+    const s = await addInput({ driver: parsed.driver, channels: parsed.channels });
+    notifyOptionsChanged();
+    return s;
   }
 
   function disposePlaybackChain(s) {
@@ -304,6 +403,7 @@ export function createAsio({
     }
     if (ui.driverKey) probeSelected();
     schedulePaint();
+    notifyOptionsChanged();
   }
 
   async function probeSelected({ force = false } = {}) {
@@ -311,19 +411,28 @@ export function createAsio({
     if (!key) return;
     const cached = infos.get(key);
     const ttl = cached?.data?.ok ? INFOS_TTL_OK : INFOS_TTL_ERR;
-    if (!force && ui.probingKey === key) return;
+    if (!force && probePromise && probePromise.key === key) return probePromise.promise;
     if (!force && cached && Date.now() - cached.at < ttl) return;
     ui.probingKey = key;
+    const run = (async () => {
+      try {
+        const data = await api(`/asio/driver?driver=${encodeURIComponent(key)}${force ? '&refresh=1' : ''}`);
+        if (data?.clsid && data.config) configs.set(normKey(data.clsid), data.config);
+        infos.set(key, { at: Date.now(), data });
+      } catch (e) {
+        infos.set(key, { at: Date.now(), data: { ok: false, clsid: key, error: e?.message || 'Falha ao sondar o driver ASIO.' } });
+      } finally {
+        if (ui.probingKey === key) ui.probingKey = '';
+      }
+    })();
+    probePromise = { key, promise: run };
     try {
-      const data = await api(`/asio/driver?driver=${encodeURIComponent(key)}${force ? '&refresh=1' : ''}`);
-      if (data?.clsid && data.config) configs.set(normKey(data.clsid), data.config);
-      infos.set(key, { at: Date.now(), data });
-    } catch (e) {
-      infos.set(key, { at: Date.now(), data: { ok: false, clsid: key, error: e?.message || 'Falha ao sondar o driver ASIO.' } });
+      await run;
     } finally {
-      if (ui.probingKey === key) ui.probingKey = '';
+      if (probePromise && probePromise.promise === run) probePromise = null;
     }
     schedulePaint();
+    notifyOptionsChanged();
   }
 
   async function refreshStatus({ force = false } = {}) {
@@ -695,6 +804,7 @@ export function createAsio({
     openPlaybackSocket(s);
     persist();
     render();
+    notifyOptionsChanged();
     return s;
   }
 
@@ -723,6 +833,7 @@ export function createAsio({
     outputs.delete(id);
     persist();
     render();
+    notifyOptionsChanged();
   }
 
   async function testToneFor({ driver, channels, seconds = 2.5, hz = 440 } = {}) {
@@ -735,6 +846,8 @@ export function createAsio({
   // Persistência
   // ---------------------------------------------------------------------
   function persist() {
+    // Mantém a saída física do retorno coerente com a existência (ou não) de uma saída ASIO "monitor".
+    syncMonitorHardware();
     try {
       const data = {
         v: 1,
@@ -756,6 +869,7 @@ export function createAsio({
   }
 
   async function restore() {
+    syncMonitorHardware();
     const saved = loadSaved();
     if (!saved) return;
     let errs = 0;
@@ -896,6 +1010,8 @@ export function createAsio({
         if (pruned) toast?.(`ASIO: ${pruned} conexão(ões) removida(s) por ficarem fora da faixa habilitada.`, 'warn');
         render();
         paintApplyState();
+        syncMonitorHardware();
+        notifyOptionsChanged();
       } catch (e) {
         if (mySeq !== applySeq) return;
         ui.applyState = 'error';
@@ -1443,11 +1559,21 @@ export function createAsio({
     } catch (e) {
       console.warn('[asio] worklets indisponíveis:', e?.message || e);
     }
+    // Sonda o driver padrão (último escolhido ou primeiro utilizável) para os seletores de
+    // dispositivo do Mixer/Intercom já oferecerem as opções ASIO.
+    try {
+      await refreshDrivers();
+      if (ui.driverKey) await probeSelected();
+    } catch (e) {
+      console.warn('[asio] drivers:', e?.message || e);
+    }
     try {
       await restore();
     } catch (e) {
       console.warn('[asio] restore:', e?.message || e);
     }
+    syncMonitorHardware();
+    notifyOptionsChanged();
   }
 
   function openAudioPanel() {
@@ -1606,10 +1732,18 @@ export function createAsio({
     tick,
     openSourceDialog,
     addInput,
+    addInputFromValue,
     removeInput: removeInputById,
     releaseInput,
     addOutput,
     removeOutput,
+    setOutputFor,
+    outputValueFor,
+    outputOptions,
+    inputOptions,
+    asioOptionValue,
+    parseAsioOptionValue,
+    syncMonitorHardware,
     testToneFor,
     refreshDrivers,
     refreshStatus,

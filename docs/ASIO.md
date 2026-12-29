@@ -25,6 +25,30 @@ Detalhes técnicos e protocolo: [`native/asio-bridge/README.md`](../native/asio-
 4. O app instalado já inclui `castdeck-asio.exe`. No modo desenvolvedor, compile:
    `cargo build --release --manifest-path native/asio-bridge/Cargo.toml` (ambiente MSVC).
 
+## Onde o ASIO aparece no app
+
+Além da aba **ASIO**, os drivers ASIO x64 sondados aparecem em todos os pontos do estúdio onde se
+escolhe uma entrada ou saída de áudio. As opções ASIO ficam agrupadas em **ASIO** nos seletores
+(valor `asio:<CLSID>:<canais>`) e são limitadas à faixa habilitada em Configurações do dispositivo:
+
+| Local | O que faz |
+|---|---|
+| **＋ Fontes → Áudio → Fonte ASIO** | Diálogo com o driver, status, canais de entrada e **Adicionar fonte** (tag `ASIO` no mixer). |
+| **＋ Fontes → Áudio → Entrada de áudio** | O diálogo ganhou o botão **Escolher fonte ASIO…**, que abre o seletor de Fonte ASIO. |
+| **Painel → Áudio → Mixer → Adicionar fonte** | O seletor de entradas lista as entradas ASIO (grupo *ASIO*) e o botão **+ ASIO** abre o seletor completo; **+ Entrada** com uma opção ASIO cria a fonte direto. |
+| **Mixer → Master → Saída** | Lista os pares de saída ASIO; escolher um envia o **Programa (Master)** para esses canais. |
+| **Mixer → Buses A–G → saída do bus** | Lista os pares de saída ASIO; escolher um envia o **bus** para esses canais. |
+| **Mixer → Retorno / Fone → Saída de áudio** | Lista os pares de saída ASIO; escolher um envia o **retorno/fone (monitor)** para o ASIO e deixa a saída padrão do sistema muda (sem som em dobro). |
+| **Painel → Áudio → Intercom → Saída de áudio** | Mesma saída de retorno/fone: aceita um par ASIO (e volta à saída padrão ao trocar). |
+| **Janela destacada da mesa** (`/audio-popout.html`) | Recebe os mesmos seletores ASIO, o botão **+ ASIO** e o seletor de Fonte ASIO (aberto na janela do estúdio). |
+| **Aba ASIO → Saídas (CastDeck → ASIO)** | Além de Programa e buses A–G, a fonte **Retorno / Fone (monitor)** também pode ser enviada para um par ASIO por ali; tudo fica sincronizado com os seletores do Mixer. |
+
+Locais com áudio que **não** usam o motor ASIO do estúdio (continuam com o dispositivo padrão/WebRTC):
+microfone do host em **Ajustes → Dispositivos** e no **Intercom** (usado na chamada WebRTC, com
+cancelamento de eco), "Áudio desta câmera" das câmeras extras, e as janelas/páginas separadas
+(Projetor, console de Replay, página do Receptor CastLink e página do Intercom). Para levar qualquer
+um desses sinais a um driver ASIO, use as entradas/saídas ASIO do mixer (Programa, buses ou monitor).
+
 ## Usando no estúdio
 
 Para adicionar uma entrada ASIO como fonte rapidamente, use **＋ Fontes → Áudio → Fonte ASIO** (ou o
@@ -56,9 +80,10 @@ Abra **Painel → Áudio → ASIO** para o painel completo.
    **+ Adicionar entrada**. Ela entra no mixer como um canal `ASIO` (e aparece em **Áudio → Mixer**,
    com fader, mute, PGM, envio para buses etc.). Remover pelo painel ou pelo “×” do mixer desliga o
    WebSocket e libera o canal.
-3. **Saídas (CastDeck → ASIO)**: escolha o barramento (**Programa (Master)** ou **Bus A–G**), o par
-   de canais dentro da faixa de saída e clique em **+ Adicionar saída**. Cada barramento pode ir para
-   um par diferente; dois destinos não podem usar os mesmos canais.
+3. **Saídas (CastDeck → ASIO)**: escolha o barramento (**Programa (Master)**, **Bus A–G** ou
+   **Retorno / Fone (monitor)**), o par de canais dentro da faixa de saída e clique em **+ Adicionar
+   saída**. Cada barramento pode ir para um par diferente; dois destinos não podem usar os mesmos
+   canais. As mesmas saídas aparecem nos seletores de dispositivo do Mixer e do Intercom.
 4. **Tom 440 Hz**: envia um tom curto nos canais daquela saída para conferir o sinal no destino
    (medidor do driver, equipamento conectado ou aplicativo receptor).
 5. As conexões são **salvas no navegador** (por estúdio) e restauradas ao abrir o estúdio.

@@ -317,6 +317,93 @@ try {
       await ev(`document.querySelector('.modal-back [data-close]')?.click()`);
       await esperar(250);
     }
+
+    // ---- Outros locais do app com entrada/saída de áudio (também com ASIO) ----
+    // (o painel do Mixer já está aberto nesta altura: aba Áudio → Mixer)
+    await ev(`document.querySelector('.grp[data-group="audio"]')?.click(); document.querySelector('.tab[data-tab="audio"]')?.click();`);
+    const optIn = await waitFor(`!!document.querySelector('#ax-add-dev option[value^="asio:"]')`, 8000);
+    ok('Mixer → Adicionar fonte: seletor lista entradas ASIO', optIn, await ev(`[...(document.querySelector('#ax-add-dev')?.options || [])].map((o) => o.textContent).join(' | ')`));
+    if (optIn) {
+      await ev(`(() => { const s = document.querySelector('#ax-add-dev'); s.value = [...s.options].find((o) => o.value.startsWith('asio:')).value; })()`);
+      const labelIn = await ev(`document.querySelector('#ax-add-dev')?.selectedOptions?.[0]?.textContent || ''`);
+      await ev(`document.querySelector('#ax-add-input')?.click()`);
+      const criadaIn = await waitFor(`window.__castdeck.asio.inputs.size >= 1`, 8000);
+      const detIn = await ev(`JSON.stringify([...window.__castdeck.asio.inputs.values()].map((s) => ({ ch: s.channels, tag: s.tag, name: s.name, status: s.status })))`);
+      ok('"+ Entrada" com opção ASIO cria a fonte no mixer', criadaIn && /"tag":"ASIO"/.test(detIn || ''), `${labelIn} :: ${detIn}`);
+      await waitFor(`[...window.__castdeck.asio.inputs.values()][0]?.status === 'live'`, 9000);
+      await ev(`(() => { const id = [...window.__castdeck.asio.inputs.keys()][0]; if (id) window.__castdeck.asio.removeInput(id); })()`);
+      await waitFor(`window.__castdeck.asio.inputs.size === 0`, 4000);
+      await esperar(400);
+    }
+
+    const selectAsioOption = async (sel) => {
+      await waitFor(`!!document.querySelector('${sel} option[value^="asio:"]')`, 8000);
+      await ev(`(() => { const s = document.querySelector('${sel}'); if (!s) return; s.value = [...s.options].find((o) => o.value.startsWith('asio:')).value; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    };
+    const selectEmpty = async (sel) => {
+      await ev(`(() => { const s = document.querySelector('${sel}'); if (!s) return; s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    };
+    // Bus A
+    await selectAsioOption('[data-bus-dev="A"]');
+    const busA = await waitFor(`(() => { const o = [...window.__castdeck.asio.outputs.values()].find((x) => x.source === 'A'); return !!o && o.status === 'live' && o.frames > 0; })()`, 9000);
+    ok('Mixer → seletor do bus A envia o bus para o ASIO', busA, await ev(`JSON.stringify([...window.__castdeck.asio.outputs.values()].map((s) => ({ src: s.source, st: s.status, f: s.frames })))`));
+    const busAVal = await waitFor(`(document.querySelector('[data-bus-dev="A"]')?.value || '').startsWith('asio:')`, 6000);
+    ok('seletor do bus A permanece com a saída ASIO selecionada', busAVal);
+    await selectEmpty('[data-bus-dev="A"]');
+    ok('voltar para "Sem saída" remove a saída ASIO do bus A', await waitFor(`![...window.__castdeck.asio.outputs.values()].some((x) => x.source === 'A')`, 5000));
+
+    // Master (Programa)
+    await selectAsioOption('#ax-master-dev');
+    const progOut = await waitFor(`(() => { const o = [...window.__castdeck.asio.outputs.values()].find((x) => x.source === 'program'); return !!o && o.status === 'live'; })()`, 9000);
+    ok('Mixer → seletor de saída do Master envia o Programa para o ASIO', progOut);
+    await selectEmpty('#ax-master-dev');
+    ok('remover a saída ASIO do Master', await waitFor(`![...window.__castdeck.asio.outputs.values()].some((x) => x.source === 'program')`, 6000));
+
+    // Retorno / Fone (monitor)
+    await selectAsioOption('#spk');
+    const monOut = await waitFor(`(() => { const o = [...window.__castdeck.asio.outputs.values()].find((x) => x.source === 'monitor'); return !!o && o.status === 'live'; })()`, 9000);
+    ok('Mixer → "Saída de áudio" do Retorno envia o monitor para o ASIO', monOut);
+    const monGain = await waitFor(`(() => { const g = window.__castdeck.mixer.monitorOut?.gain?.value ?? 1; return g < 0.05; })()`, 5000);
+    ok('saída padrão do retorno fica muda quando o ASIO assume o monitor', monGain, await ev(`String(window.__castdeck.mixer.monitorOut?.gain?.value)`));
+    await selectEmpty('#spk');
+    const monBack = await waitFor(`(() => { const o = [...window.__castdeck.asio.outputs.values()].some((x) => x.source === 'monitor'); const g = window.__castdeck.mixer.monitorOut?.gain?.value ?? 0; return !o && g > 0.9; })()`, 6000);
+    ok('voltar a saída padrão reativa o retorno e remove a saída ASIO "monitor"', monBack);
+    await esperar(300);
+
+    // Intercom → Saída de áudio
+    await ev(`document.querySelector('.grp[data-group="audio"]')?.click(); document.querySelector('.tab[data-tab="intercom"]')?.click();`);
+    const icOpt = await waitFor(`!!document.querySelector('#ic-out-dev option[value^="asio:"]')`, 8000);
+    ok('Intercom → seletor de saída de áudio lista opções ASIO', icOpt);
+    if (icOpt) {
+      await selectAsioOption('#ic-out-dev');
+      const icOut = await waitFor(`[...window.__castdeck.asio.outputs.values()].some((x) => x.source === 'monitor')`, 8000);
+      ok('Intercom → selecionar ASIO envia o retorno para o ASIO', icOut);
+      // O painel do Intercom é redesenhado quando a saída ASIO é criada: espera o seletor refletir
+      // o valor e os handlers serem religados antes de voltar para a saída padrão.
+      await waitFor(`(document.querySelector('#ic-out-dev')?.value || '').startsWith('asio:')`, 6000);
+      await esperar(350);
+      await selectEmpty('#ic-out-dev');
+      ok('Intercom → voltar à saída padrão remove a saída ASIO', await waitFor(`![...window.__castdeck.asio.outputs.values()].some((x) => x.source === 'monitor')`, 6000));
+      await esperar(300);
+    }
+
+    // ASIO → Saídas: fonte "Retorno / Fone (monitor)" disponível
+    await ev(`document.querySelector('.tab[data-tab="asio"]')?.click();`);
+    await waitFor(`!!document.querySelector('#asio-out-source')`, 6000);
+    ok('Aba ASIO → Saídas oferece a fonte "Retorno / Fone (monitor)"', await ev(`!!document.querySelector('#asio-out-source option[value="monitor"]')`));
+
+    // Fontes → Entrada de áudio → "Escolher fonte ASIO…"
+    await ev(`document.querySelector('#add-cam-tile')?.click()`);
+    await waitFor(`!!document.querySelector('.addcam-opt[data-pick="audio-in"]')`, 6000);
+    await ev(`document.querySelector('.addcam-opt[data-pick="audio-in"]')?.click()`);
+    const temAi = await waitFor(`!!document.querySelector('#ai-dev') && !!document.querySelector('#ai-asio')`, 6000);
+    ok('Fontes → Entrada de áudio oferece "Escolher fonte ASIO…"', temAi);
+    if (temAi) {
+      await ev(`document.querySelector('#ai-asio')?.click()`);
+      ok('"Escolher fonte ASIO…" abre o seletor de Fonte ASIO', await waitFor(`!!document.querySelector('#as-driver')`, 6000));
+      await ev(`document.querySelector('.modal-back [data-close]')?.click()`);
+      await esperar(300);
+    }
   }
 
   const errosReais = erros.filter((e) => !/favicon|net::ERR_|Failed to load resource/i.test(String(e)));
