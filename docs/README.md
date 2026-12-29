@@ -4,6 +4,7 @@
 |---|---|
 | `DOCUMENTACAO.md` | Documentação funcional do CastDeck. |
 | `INTERCOM.md` | Guia EGM do intercom: operação, PTT, IFB, mini painel, mobile e diagnóstico. |
+| `ASIO-DANTE.md` | ASIO nativo com foco no Dante Virtual Soundcard: painel, roteamento no Dante Controller, API e problemas. |
 | `../intercom-rooms/EGM.md` | Plano EGM do app público de salas de intercom sem login (publicado). |
 | `PLANO-MELHORIAS.md` | Plano geral de melhorias. |
 | `artigo-imprensa.md` | Texto de divulgação. |

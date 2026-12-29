@@ -13,6 +13,7 @@ import { AudioMixer } from './mixer.js';
 import { createAudioPanel } from './audio-ui.js';
 import { createMusic } from './music.js';
 import { createNdiOutput } from './ndi.js';
+import { createAsio } from './asio.js';
 import { createBrowserSources } from './browser-source.js';
 import { createAutoFrame } from './auto-frame.js';
 import { VideoFx, FX_BACKGROUNDS } from './vfx.js';
@@ -217,6 +218,7 @@ let ifb; // canal IFB nativo do app de câmera (host → /ifb)
 let whatsappCalls; // fonte separada de chamadas do WhatsApp Web
 let music; // trilha sonora ambiente (aba Trilha), independente do Playout
 let ndiOut; // saída NDI do programa (aba NDI)
+let asio; // Dante Virtual Soundcard / drivers ASIO (aba Dante / ASIO)
 let ndiEnabled = false; // liga/desliga o subsistema NDI (economiza recursos)
 let ndiState = 'off';
 let ndiDetail = '';
@@ -303,7 +305,7 @@ const TAB_GROUPS = [
   },
   { id: 'director', label: 'Diretor', icon: 'auto', hint: 'Diretor automático: corta ou destaca quem fala e abaixa a música quando alguém fala', tabs: [['director', 'Diretor automático', 'auto', 'Corte automático e áudio inteligente']] },
   { id: 'scenes', label: 'Cenas', icon: 'multiview', hint: 'Cenas estilo OBS: monte composições de fontes e corte entre elas no PGM', tabs: [['scenes', 'Cenas', 'multiview', 'Cenas e composições: programa, prévia, corte e dissolve']] },
-  { id: 'audio', label: 'Áudio', icon: 'mixer', hint: 'Mixer, trilha sonora, Pad de efeitos e intercom', tabs: [['audio', 'Mixer', 'mixer', 'Volume de cada fonte'], ['music', 'Trilha & Pad', 'music', 'Trilha sonora reordenável e Pad de efeitos sonoros (samples)'], ['intercom', 'Intercom', 'mic', 'Intercom do diretor com câmeras e repórteres']] },
+  { id: 'audio', label: 'Áudio', icon: 'mixer', hint: 'Mixer, Dante/ASIO, trilha sonora, Pad de efeitos e intercom', tabs: [['audio', 'Mixer', 'mixer', 'Volume de cada fonte'], ['asio', 'Dante / ASIO', 'signal', 'Dante Virtual Soundcard e outros drivers ASIO: entradas e saídas de áudio'], ['music', 'Trilha & Pad', 'music', 'Trilha sonora reordenável e Pad de efeitos sonoros (samples)'], ['intercom', 'Intercom', 'mic', 'Intercom do diretor com câmeras e repórteres']] },
   { id: 'captions', label: 'Legendas', icon: 'cc', hint: 'Legenda ao vivo da fala: na tela (PGM) e por link, com tradução opcional', tabs: [['captions', 'Legenda ao vivo', 'cc', 'Legenda ao vivo: na tela e por link']] },
   { id: 'outputs', label: 'Sinais', icon: 'signal', hint: 'Sinais para OBS/vMix, saída NDI e gravação Multi-Rec', tabs: [['outputs', 'OBS/vMix', 'signal', 'Sinais separados para OBS e vMix: programa horizontal, vertical e cada pessoa'], ['receiver', 'Receptor', 'signal', 'CastLink Receiver: multiview multi-sinal, HDMI/SDI limpo e IFB isolado'], ...(IS_MOBILE ? [] : [['ndi', 'NDI', 'signal', 'Saída NDI do programa']]), ['multirec', 'Multi-Rec', 'record', 'Multi-Rec: grave cada câmera, convidado ou fonte em arquivo separado (ISO)']] },
   {
@@ -873,6 +875,7 @@ async function buildStudio() {
       <div class="panel" id="panel-chat"></div>
       <div class="panel" id="panel-social"></div>
       <div class="panel" id="panel-audio"></div>
+      <div class="panel" id="panel-asio"></div>
       <div class="panel" id="panel-music"></div>
       <div class="panel" id="panel-intercom"></div>
       <div class="panel" id="panel-captions"></div>
@@ -1094,6 +1097,21 @@ async function buildStudio() {
       syncTakeProgramRoutes();
     },
   });
+  // ASIO / Dante Virtual Soundcard: entradas viram fontes do mixer e Programa/buses saem pelo DVS.
+  asio = createAsio({
+    api,
+    mixer,
+    S,
+    $,
+    esc,
+    icons,
+    toast,
+    studioId,
+    registerInput: ({ id, name, tag, node, release }) => registerAuxAudioNode(id, name, tag, node, release),
+    removeInput: (id) => removeAudioSource(id),
+    onOpenAudioPanel: () => openSideTab('audio'),
+  });
+  asio.init().catch((e) => console.warn('[asio]', e));
   await mixer.resume();
   music = createMusic({ studioId, mixer, getStudioName: () => S.studio?.name || '' });
   comp.getPadOverlays = () => music?.getActiveVideoOverlays?.() || [];
@@ -1261,6 +1279,7 @@ async function buildStudio() {
     // fonte única dos rótulos de aba (popout.html usa para o título da janela destacada)
     tabLabels: Object.fromEntries(TAB_GROUPS.flatMap((g) => g.tabs.map(([id, label]) => [id, label]))),
     get ndi() { return ndiOut; },
+    get asio() { return asio; },
     get sports() { return sports; },
     applySpeakerMode: (safe) => applySpeakerMode(safe),
     setCallQuality: (profile) => setCallQuality(profile),
@@ -2955,6 +2974,7 @@ async function buildStudio() {
         { id: 'act:pc-audio', cat: 'audio', grupo: 'Áudio', title: 'Capturar Áudio do PC', hint: 'Loopback da saída do computador', kw: 'audio pc loopback captura som sistema computador', run: () => capturePcAudio() },
       ]),
       { id: 'act:audio-in', cat: 'audio', grupo: 'Áudio', title: 'Adicionar Entrada de Áudio', hint: 'Microfone, mesa ou interface externa', kw: 'entrada audio microfone placa som mesa interface cabo virtual', run: () => openAudioInputDialog() },
+      { id: 'act:asio', cat: 'audio', grupo: 'Áudio', title: 'Abrir Dante / ASIO (Dante Virtual Soundcard)', hint: 'Entradas e saídas ASIO de baixa latência', kw: 'asio dante dvs virtual soundcard audio interface entrada saida canal', run: () => openSideTab('asio') },
       { id: 'act:remote-cam', cat: 'fontes', grupo: 'Fontes', title: 'Celular como câmera (QR Code)', hint: 'LAN ou internet via navegador', kw: 'celular camera qr code rede lan smartphone', run: () => showRemoteCam() },
       { id: 'act:castlink', cat: 'fontes', grupo: 'Fontes', title: 'CastLink CastDeck (app câmera)', hint: 'WebRTC com IFB e câmera UVC', kw: 'castlink app camera webrtc uvc ifb apk celular', run: () => showRemoteCam({ mochi: true }) },
       { id: 'act:ingest', cat: 'fontes', grupo: 'Fontes', title: 'Entrada RTMP / SRT (Drone / Encoder)', hint: 'Receber stream direto no estúdio', kw: 'ingest rtmp srt drone encoder obs stream entrada', run: () => ingest?.openPanel?.() },
@@ -5978,6 +5998,7 @@ function uiTick() {
   meters?.tick();
   scenes?.render();
   if (tabOpen('audio')) audioPanel?.tick();
+  if (tabOpen('asio')) asio?.tick?.();
 }
 
 // desenha o quadro processado pelos efeitos (cover + foco/zoom do enquadramento automático)
@@ -6992,6 +7013,25 @@ function registerAuxAudioSource(id, name, tag, stream) {
   return item;
 }
 
+// Fonte auxiliar a partir de um nó WebAudio (entradas ASIO/Dante). O `release` desliga
+// o WebSocket e o worklet quando a fonte é removida pelo mixer ou pelo painel.
+function registerAuxAudioNode(id, name, tag, node, release = null) {
+  const list = (S.local.audioSources || []).filter((a) => a.id !== id);
+  setAuxAudioSources([...list, { id, name, tag, node: null, release }]);
+  const src = mixer.addNode(id, node, { ownerId: 'host', stageKey: id, monitor: false });
+  if (!src) {
+    setAuxAudioSources((S.local.audioSources || []).filter((a) => a.id !== id));
+    try { release?.(); } catch { }
+    return false;
+  }
+  src.ccRoute = true;
+  src.auxTag = tag;
+  if (typeof mixer.setCc === 'function') mixer.setCc(id, true, { save: false });
+  mixer.setRoute(id, { program: true, monitor: false });
+  renderAudioPanel();
+  return true;
+}
+
 async function addAudioInput(deviceId = '') {
   try {
     const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
@@ -7048,6 +7088,7 @@ function removeAudioSource(id) {
   const item = (S.local.audioSources || []).find((a) => a.id === id);
   setAuxAudioSources((S.local.audioSources || []).filter((a) => a.id !== id));
   if (item?.stream) item.stream.getTracks().forEach((t) => t.stop());
+  try { item?.release?.(); } catch { }
   if (id === 'host:pc:audio') S.local.pcAudio = null;
   mixer.remove(id);
   renderAudioPanel();
@@ -9864,7 +9905,7 @@ function tabOpen(t) {
   return S.tab === t || !!floatWins?.has(t);
 }
 function renderTabContent(tab) {
-  ({ replay: renderReplayPanel, journal: () => journal.render(), sports: () => sports.render(), ar: () => castArPanel?.render(), widgets: () => widgets.render(), raffle: () => raffle.render($('#panel-raffle')), messages: () => messages.render(), whatsapp: () => whatsapp?.renderPanel(), brand: renderBrandPanel, pip: renderPipPanel, banners: renderBannersPanel, chat: renderChatPanel, social: () => social.render($('#panel-social')), media: renderMediaPanel, playout: renderPlayoutPanel, audio: renderAudioPanel, music: renderMusicPanel, captions: () => captions?.render(), models: () => captions?.renderModels($('#panel-models')), director: () => (autoVoice?.mountPanel(), autoVoice?.paint(), remote?.mountPanel()), scenes: () => productionScenes?.render(), output: renderOutputPanel, display: renderDisplayPanel, devices: renderDevicesPanel, plugins: () => plugins?.render(), outputs: () => outputs.open(), receiver: () => receivers?.open(), ndi: renderNdiPanel, multirec: () => multiRec?.render?.(), intercom: renderIntercomPanel })[tab]?.();
+  ({ replay: renderReplayPanel, journal: () => journal.render(), sports: () => sports.render(), ar: () => castArPanel?.render(), widgets: () => widgets.render(), raffle: () => raffle.render($('#panel-raffle')), messages: () => messages.render(), whatsapp: () => whatsapp?.renderPanel(), brand: renderBrandPanel, pip: renderPipPanel, banners: renderBannersPanel, chat: renderChatPanel, social: () => social.render($('#panel-social')), media: renderMediaPanel, playout: renderPlayoutPanel, audio: renderAudioPanel, music: renderMusicPanel, captions: () => captions?.render(), models: () => captions?.renderModels($('#panel-models')), director: () => (autoVoice?.mountPanel(), autoVoice?.paint(), remote?.mountPanel()), scenes: () => productionScenes?.render(), output: renderOutputPanel, display: renderDisplayPanel, devices: renderDevicesPanel, plugins: () => plugins?.render(), outputs: () => outputs.open(), receiver: () => receivers?.open(), ndi: renderNdiPanel, asio: () => asio?.render(), multirec: () => multiRec?.render?.(), intercom: renderIntercomPanel })[tab]?.();
 }
 
 // marca nas abas da lateral quais estão destacadas e cuida do botão ⧉
