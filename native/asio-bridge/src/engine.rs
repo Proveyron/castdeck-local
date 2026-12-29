@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 //
-// Modo "engine" do castdeck-asio: mantém UMA sessão ASIO full-duplex (o Dante
-// Virtual Soundcard só aceita um host por vez) e conversa com o servidor Node
-// por frames binários em stdin/stdout:
+// Modo "engine" do castdeck-asio: mantém UMA sessão ASIO full-duplex por driver
+// (muitos drivers, como o Dante Virtual Soundcard, só aceitam um host por vez)
+// e conversa com o servidor Node por frames binários em stdin/stdout:
 //
 //   frame = [u8 tipo][u32le tamanho][payload]
 //   tipo 1 = JSON (eventos/comandos)   tipo 2 = PCM f32le 48 kHz entrelaçado
 //
 // Captura: callbacks do driver -> conversão p/ f32 -> reamostragem p/ 48 kHz se
-// o relógio do DVS estiver em 44,1/96 kHz -> fila limitada -> thread escritora -> stdout.
+// o relógio do driver estiver em 44,1/96 kHz -> fila limitada -> thread escritora -> stdout.
 // Reprodução: Node envia PCM 48 kHz sob demanda ("pull") -> anel -> callback
 // preenche os buffers de saída dos canais abertos (silencio quando falta dado).
 use crate::asio_ffi::*;

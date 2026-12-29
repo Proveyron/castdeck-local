@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 //
 // Conversão entre os tipos de amostra nativos do ASIO e o barramento f32 do bridge.
-// O Dante Virtual Soundcard costuma expor ASIOSTInt32LSB (24 bits úteis em 32) ou
-// ASIOSTInt24LSB; os dois caminhos, e os demais formatos PCM comuns, são tratados aqui.
+// Muitos drivers (ex.: Dante Virtual Soundcard) expõem ASIOSTInt32LSB (24 bits úteis
+// em 32) ou ASIOSTInt24LSB; esses e os demais formatos PCM comuns são tratados aqui.
 #![allow(dead_code)]
 
 use crate::asio_ffi::*;
@@ -347,7 +347,7 @@ mod tests {
                 assert!((a - b).abs() < 1e-3, "tipo {}: {} != {}", t, a, b);
             }
         }
-        // Int32 LSB (formato comum do DVS): sinal e escala exatos
+        // Int32 LSB (formato comum em interfaces profissionais): sinal e escala exatos
         let mut buf = vec![0u8; 4 * 3];
         unsafe { write_channel(buf.as_mut_ptr(), ASIOST_INT32_LSB, 3, &[1.0, -1.0, 0.5]) };
         let mut back = Vec::new();

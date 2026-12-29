@@ -46684,5 +46684,71 @@
     "Abriendo el panel de configuración del controlador ASIO…",
     "Ouverture du panneau de configuration du pilote ASIO…",
     "Konfigurationsfenster des ASIO-Treibers wird geöffnet…"
+  ],
+  "Entradas (ASIO → CastDeck)": [
+    "Inputs (ASIO → CastDeck)",
+    "Entradas (ASIO → CastDeck)",
+    "Entrées (ASIO → CastDeck)",
+    "Eingänge (ASIO → CastDeck)"
+  ],
+  "Saídas (CastDeck → ASIO)": [
+    "Outputs (CastDeck → ASIO)",
+    "Salidas (CastDeck → ASIO)",
+    "Sorties (CastDeck → ASIO)",
+    "Ausgänge (CastDeck → ASIO)"
+  ],
+  "Dica: entradas, saídas e faixas de canais": [
+    "Tip: inputs, outputs and channel ranges",
+    "Consejo: entradas, salidas y rangos de canales",
+    "Astuce : entrées, sorties et plages de canaux",
+    "Tipp: Ein- und Ausgänge sowie Kanalbereiche"
+  ],
+  "Confira se o dispositivo está conectado e ligado.": [
+    "Check that the device is connected and powered on.",
+    "Compruebe que el dispositivo esté conectado y encendido.",
+    "Vérifiez que l’appareil est connecté et allumé.",
+    "Prüfen Sie, ob das Gerät angeschlossen und eingeschaltet ist."
+  ],
+  "Feche outros programas que possam estar usando o driver (DAWs, players, OBS…): muitos drivers ASIO aceitam um único aplicativo por vez.": [
+    "Close other programs that may be using the driver (DAWs, players, OBS…): many ASIO drivers accept only one application at a time.",
+    "Cierre otros programas que puedan estar usando el controlador (DAWs, reproductores, OBS…): muchos controladores ASIO aceptan una sola aplicación a la vez.",
+    "Fermez les autres programmes susceptibles d’utiliser le pilote (DAW, lecteurs, OBS…) : de nombreux pilotes ASIO n’acceptent qu’une seule application à la fois.",
+    "Schließen Sie andere Programme, die den Treiber verwenden könnten (DAWs, Player, OBS…): Viele ASIO-Treiber akzeptieren nur eine Anwendung gleichzeitig."
+  ],
+  "Nenhum driver ASIO registrado no Windows. Instale o driver ASIO x64 do seu dispositivo e clique em ↻.": [
+    "No ASIO driver registered on Windows. Install the x64 ASIO driver for your device and click ↻.",
+    "Ningún controlador ASIO registrado en Windows. Instale el controlador ASIO x64 de su dispositivo y haga clic en ↻.",
+    "Aucun pilote ASIO enregistré sous Windows. Installez le pilote ASIO x64 de votre appareil et cliquez sur ↻.",
+    "Kein ASIO-Treiber unter Windows registriert. Installieren Sie den x64-ASIO-Treiber Ihres Geräts und klicken Sie auf ↻."
+  ],
+  "Nenhuma saída ASIO ativa. Envie o Programa ou um bus A–G para um par de canais do driver.": [
+    "No active ASIO output. Send the Program or a bus A–G to a channel pair of the driver.",
+    "Ninguna salida ASIO activa. Envíe el Programa o un bus A–G a un par de canales del controlador.",
+    "Aucune sortie ASIO active. Envoyez le Programme ou un bus A–G vers une paire de canaux du pilote.",
+    "Kein aktiver ASIO-Ausgang. Senden Sie das Programm oder einen Bus A–G an ein Kanalpaar des Treibers."
+  ],
+  "Sem “Solicitar taxa de amostragem”, o CastDeck usa o relógio atual do driver e converte para 48 kHz se preciso; sem “Solicitar tamanho de bloco”, usa o buffer preferido do driver.": [
+    "Without “Request sample rate”, CastDeck uses the driver’s current clock and converts to 48 kHz if needed; without “Request block size”, it uses the driver’s preferred buffer.",
+    "Sin “Solicitar frecuencia de muestreo”, CastDeck usa el reloj actual del controlador y convierte a 48 kHz si es necesario; sin “Solicitar tamaño de bloque”, usa el búfer preferido del controlador.",
+    "Sans « Demander la fréquence d’échantillonnage », CastDeck utilise l’horloge actuelle du pilote et convertit en 48 kHz si nécessaire ; sans « Demander la taille de bloc », il utilise le tampon préféré du pilote.",
+    "Ohne „Abtastrate anfordern“ nutzt CastDeck den aktuellen Takt des Treibers und konvertiert bei Bedarf auf 48 kHz; ohne „Blockgröße anfordern“ wird der bevorzugte Puffer des Treibers verwendet."
+  ],
+  "Envia um tom de 440 Hz por 2 s nestes canais (confira no destino)": [
+    "Sends a 440 Hz tone for 2 s on these channels (check at the destination)",
+    "Envía un tono de 440 Hz durante 2 s en estos canales (compruébelo en el destino)",
+    "Envoie une tonalité de 440 Hz pendant 2 s sur ces canaux (à vérifier à destination)",
+    "Sendet 2 s lang einen 440-Hz-Ton auf diesen Kanälen (am Ziel prüfen)"
+  ],
+  "Abrir ASIO (configurações do dispositivo)": [
+    "Open ASIO (device settings)",
+    "Abrir ASIO (configuración del dispositivo)",
+    "Ouvrir ASIO (paramètres du périphérique)",
+    "ASIO öffnen (Geräteeinstellungen)"
+  ],
+  "Drivers ASIO: entradas e saídas de áudio": [
+    "ASIO drivers: audio inputs and outputs",
+    "Controladores ASIO: entradas y salidas de audio",
+    "Pilotes ASIO : entrées et sorties audio",
+    "ASIO-Treiber: Audio-Ein- und -Ausgänge"
   ]
 }

@@ -1,8 +1,8 @@
 // E2E do ASIO contra um servidor já rodando (precisa de um driver ASIO utilizável):
 //   PORT=3123 node server/index.js
 //   BASE=http://127.0.0.1:3123 node test/asio-e2e.mjs
-// Usa o Dante Virtual Soundcard se a sonda dele funcionar; senão tenta o driver em
-// CASTDECK_ASIO_TEST_DRIVER (padrão: "Realtek ASIO"). Sem driver, termina com SKIP.
+//   BASE=http://127.0.0.1:3123 CASTDECK_ASIO_TEST_DRIVER="X-USB ASIO Driver" node test/asio-e2e.mjs
+// Sem CASTDECK_ASIO_TEST_DRIVER, tenta "Realtek ASIO". Sem driver, termina com SKIP.
 import WebSocket from 'ws';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:3100';
@@ -25,11 +25,10 @@ check('status ASIO disponível', st.available === true, st.bridge || '');
 const list = await api('/api/asio/drivers');
 check('lista de drivers ASIO', Array.isArray(list.drivers) && list.drivers.length > 0, `${list.drivers?.length || 0} drivers`);
 
-// Escolhe um driver vivo: DVS se a sonda funcionar; senão CASTDECK_ASIO_TEST_DRIVER/Realtek.
+// Escolhe um driver vivo: CASTDECK_ASIO_TEST_DRIVER (padrão: "Realtek ASIO").
 let key = '';
 let info = null;
-const danteKey = list.dante?.driver?.clsid || '';
-const candidates = [danteKey, process.env.CASTDECK_ASIO_TEST_DRIVER || 'Realtek ASIO'].filter(Boolean);
+const candidates = [process.env.CASTDECK_ASIO_TEST_DRIVER, 'Realtek ASIO'].filter(Boolean);
 for (const cand of candidates) {
   const probe = await api(`/api/asio/driver?driver=${encodeURIComponent(cand)}`);
   if (probe.ok && probe.channels?.inputs > 0 && probe.channels?.outputs > 0) {
@@ -40,7 +39,7 @@ for (const cand of candidates) {
   console.log(`     driver indisponível: ${cand} — ${String(probe.error || '').slice(0, 110)}`);
 }
 if (!key) {
-  console.log('SKIP nenhum driver ASIO abriu com entrada e saída (DVS sem licença/fechado/em uso?).');
+  console.log('SKIP nenhum driver ASIO abriu com entrada e saída (defina CASTDECK_ASIO_TEST_DRIVER).');
   process.exit(0);
 }
 console.log(`     driver do teste: ${info.driverName} (${info.channels.inputs} in / ${info.channels.outputs} out)`);

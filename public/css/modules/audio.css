@@ -1024,8 +1024,28 @@
 .asio-panel .asio-range-field { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--text-2, #aab2c5); }
 .asio-panel .asio-range-field .input { width: 100%; }
 .asio-panel .asio-range-title { font-size: 12px; color: var(--text-2, #aab2c5); margin-top: 2px; }
-.asio-panel .asio-opt-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 2px; }
-.asio-panel .asio-num { width: 86px; flex: 0 0 86px; text-align: right; }
+.asio-panel .asio-opt-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px 14px;
+  margin-top: 2px;
+}
+.asio-panel .asio-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.asio-panel .asio-opt .asio-check { flex: 1 1 auto; min-width: 0; white-space: normal; line-height: 1.3; gap: 6px; }
+/* Campo numérico (taxa/bloco): largo o bastante para 6 dígitos (ex.: 384000) sem cortar;
+   sem os spin buttons do navegador, que roubavam espaço e causavam o "4…". */
+.asio-panel .asio-num {
+  width: 92px;
+  min-width: 92px;
+  flex: 0 0 92px;
+  padding: 0 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.asio-panel .asio-num::-webkit-inner-spin-button,
+.asio-panel .asio-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .asio-panel .asio-device-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 2px; }
 .asio-panel .asio-apply-state { min-height: 1em; }
 .asio-panel .asio-device .asio-card { margin: 0; }

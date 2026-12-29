@@ -218,7 +218,7 @@ let ifb; // canal IFB nativo do app de câmera (host → /ifb)
 let whatsappCalls; // fonte separada de chamadas do WhatsApp Web
 let music; // trilha sonora ambiente (aba Trilha), independente do Playout
 let ndiOut; // saída NDI do programa (aba NDI)
-let asio; // Dante Virtual Soundcard / drivers ASIO (aba Dante / ASIO)
+let asio; // drivers ASIO nativos (aba ASIO)
 let ndiEnabled = false; // liga/desliga o subsistema NDI (economiza recursos)
 let ndiState = 'off';
 let ndiDetail = '';
@@ -305,7 +305,7 @@ const TAB_GROUPS = [
   },
   { id: 'director', label: 'Diretor', icon: 'auto', hint: 'Diretor automático: corta ou destaca quem fala e abaixa a música quando alguém fala', tabs: [['director', 'Diretor automático', 'auto', 'Corte automático e áudio inteligente']] },
   { id: 'scenes', label: 'Cenas', icon: 'multiview', hint: 'Cenas estilo OBS: monte composições de fontes e corte entre elas no PGM', tabs: [['scenes', 'Cenas', 'multiview', 'Cenas e composições: programa, prévia, corte e dissolve']] },
-  { id: 'audio', label: 'Áudio', icon: 'mixer', hint: 'Mixer, Dante/ASIO, trilha sonora, Pad de efeitos e intercom', tabs: [['audio', 'Mixer', 'mixer', 'Volume de cada fonte'], ['asio', 'Dante / ASIO', 'signal', 'Dante Virtual Soundcard e outros drivers ASIO: entradas e saídas de áudio'], ['music', 'Trilha & Pad', 'music', 'Trilha sonora reordenável e Pad de efeitos sonoros (samples)'], ['intercom', 'Intercom', 'mic', 'Intercom do diretor com câmeras e repórteres']] },
+  { id: 'audio', label: 'Áudio', icon: 'mixer', hint: 'Mixer, ASIO, trilha sonora, Pad de efeitos e intercom', tabs: [['audio', 'Mixer', 'mixer', 'Volume de cada fonte'], ['asio', 'ASIO', 'signal', 'Drivers ASIO: entradas e saídas de áudio'], ['music', 'Trilha & Pad', 'music', 'Trilha sonora reordenável e Pad de efeitos sonoros (samples)'], ['intercom', 'Intercom', 'mic', 'Intercom do diretor com câmeras e repórteres']] },
   { id: 'captions', label: 'Legendas', icon: 'cc', hint: 'Legenda ao vivo da fala: na tela (PGM) e por link, com tradução opcional', tabs: [['captions', 'Legenda ao vivo', 'cc', 'Legenda ao vivo: na tela e por link']] },
   { id: 'outputs', label: 'Sinais', icon: 'signal', hint: 'Sinais para OBS/vMix, saída NDI e gravação Multi-Rec', tabs: [['outputs', 'OBS/vMix', 'signal', 'Sinais separados para OBS e vMix: programa horizontal, vertical e cada pessoa'], ['receiver', 'Receptor', 'signal', 'CastLink Receiver: multiview multi-sinal, HDMI/SDI limpo e IFB isolado'], ...(IS_MOBILE ? [] : [['ndi', 'NDI', 'signal', 'Saída NDI do programa']]), ['multirec', 'Multi-Rec', 'record', 'Multi-Rec: grave cada câmera, convidado ou fonte em arquivo separado (ISO)']] },
   {
@@ -1097,7 +1097,7 @@ async function buildStudio() {
       syncTakeProgramRoutes();
     },
   });
-  // ASIO / Dante Virtual Soundcard: entradas viram fontes do mixer e Programa/buses saem pelo DVS.
+  // ASIO: entradas viram fontes do mixer e Programa/buses saem pelo driver ASIO.
   asio = createAsio({
     api,
     mixer,
@@ -2974,7 +2974,7 @@ async function buildStudio() {
         { id: 'act:pc-audio', cat: 'audio', grupo: 'Áudio', title: 'Capturar Áudio do PC', hint: 'Loopback da saída do computador', kw: 'audio pc loopback captura som sistema computador', run: () => capturePcAudio() },
       ]),
       { id: 'act:audio-in', cat: 'audio', grupo: 'Áudio', title: 'Adicionar Entrada de Áudio', hint: 'Microfone, mesa ou interface externa', kw: 'entrada audio microfone placa som mesa interface cabo virtual', run: () => openAudioInputDialog() },
-      { id: 'act:asio', cat: 'audio', grupo: 'Áudio', title: 'Abrir Dante / ASIO (Dante Virtual Soundcard)', hint: 'Entradas e saídas ASIO de baixa latência', kw: 'asio dante dvs virtual soundcard audio interface entrada saida canal', run: () => openSideTab('asio') },
+      { id: 'act:asio', cat: 'audio', grupo: 'Áudio', title: 'Abrir ASIO (configurações do dispositivo)', hint: 'Drivers ASIO: entradas e saídas de áudio', kw: 'asio driver audio interface entrada saida canal dante dvs rme focusrite behringer', run: () => openSideTab('asio') },
       { id: 'act:remote-cam', cat: 'fontes', grupo: 'Fontes', title: 'Celular como câmera (QR Code)', hint: 'LAN ou internet via navegador', kw: 'celular camera qr code rede lan smartphone', run: () => showRemoteCam() },
       { id: 'act:castlink', cat: 'fontes', grupo: 'Fontes', title: 'CastLink CastDeck (app câmera)', hint: 'WebRTC com IFB e câmera UVC', kw: 'castlink app camera webrtc uvc ifb apk celular', run: () => showRemoteCam({ mochi: true }) },
       { id: 'act:ingest', cat: 'fontes', grupo: 'Fontes', title: 'Entrada RTMP / SRT (Drone / Encoder)', hint: 'Receber stream direto no estúdio', kw: 'ingest rtmp srt drone encoder obs stream entrada', run: () => ingest?.openPanel?.() },
@@ -7013,7 +7013,7 @@ function registerAuxAudioSource(id, name, tag, stream) {
   return item;
 }
 
-// Fonte auxiliar a partir de um nó WebAudio (entradas ASIO/Dante). O `release` desliga
+// Fonte auxiliar a partir de um nó WebAudio (entradas ASIO). O `release` desliga
 // o WebSocket e o worklet quando a fonte é removida pelo mixer ou pelo painel.
 function registerAuxAudioNode(id, name, tag, node, release = null) {
   const list = (S.local.audioSources || []).filter((a) => a.id !== id);

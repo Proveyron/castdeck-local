@@ -1,4 +1,4 @@
-// E2E da aba Dante / ASIO no Edge real: painel, seleção de driver, entrada no mixer,
+// E2E da aba ASIO no Edge real: painel, seleção de driver, entrada no mixer,
 // saída do Programa, tom de teste e remoção — com worklets e WebSockets de verdade.
 // Uso: node test/asio-ui-e2e.mjs   (precisa de Edge ou Chrome; sem driver ASIO utilizável, SKIP parcial)
 import { spawn } from 'node:child_process';
@@ -14,7 +14,6 @@ const BASE = `http://127.0.0.1:${PORTA}`;
 const DADOS = path.join(os.tmpdir(), 'cd-asio-ui-' + crypto.randomBytes(4).toString('hex'));
 const PERFIL = path.join(os.tmpdir(), 'cd-asio-ui-edge-' + crypto.randomBytes(3).toString('hex'));
 const REALTEK = '{A80362FF-CE76-4DD9-874A-704C57BF0D6A}';
-const DANTE = '{B5DEF3F2-B191-4F8D-9A67-A77402A6D3D8}';
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 let falhas = 0;
 const ok = (n, c, i = '') => {
@@ -125,22 +124,25 @@ try {
   if (!abriu) throw new Error('estúdio não abriu');
   ok('manager ASIO exposto no estúdio', await waitFor('!!window.__castdeck?.asio', 6000));
 
-  // Abre a aba Dante / ASIO pelo menu lateral (grupo Áudio)
+  // Abre a aba ASIO pelo menu lateral (grupo Áudio)
   await ev(`document.querySelector('.grp[data-group="audio"]')?.click(); document.querySelector('.tab[data-tab="asio"]')?.click();`);
   const pintou = await waitFor(`!!document.querySelector('#panel-asio.asio-panel, #panel-asio .asio-panel')`, 8000);
-  ok('painel Dante / ASIO renderiza', pintou);
+  ok('painel ASIO renderiza', pintou);
   if (!pintou) throw new Error('painel ASIO não renderizou');
-  ok('cartão do Dante Virtual Soundcard presente', await waitFor(`/Dante Virtual Soundcard/.test(document.querySelector('#panel-asio')?.textContent || '')`, 8000));
+  ok('aba identificada como ASIO (sem nome de driver no título)', (await ev(`document.querySelector('#panel-asio h4')?.textContent || ''`)).trim() === 'ASIO');
 
   const driversOk = await waitFor(`!!window.__castdeck.asio.state.drivers`, 8000);
   ok('lista de drivers ASIO carregada', driversOk && (await ev(`window.__castdeck.asio.state.drivers.drivers?.length || 0`)) > 0);
-  const D = await ev(`JSON.stringify({ available: window.__castdeck.asio.state.drivers?.available, n: window.__castdeck.asio.state.drivers?.drivers?.length || 0, dante: window.__castdeck.asio.state.drivers?.dante?.driver?.keyName || null, error: window.__castdeck.asio.state.drivers?.error || '' })`);
+  const D = await ev(`JSON.stringify({ available: window.__castdeck.asio.state.drivers?.available, n: window.__castdeck.asio.state.drivers?.drivers?.length || 0, error: window.__castdeck.asio.state.drivers?.error || '' })`);
   console.log('     drivers:', D);
+  const listaOrd = await ev(`(() => { const ks = (window.__castdeck.asio.state.drivers?.drivers || []).map((d) => String(d.keyName || '').toLowerCase()); return ks.every((n, i) => i === 0 || ks[i - 1] <= n); })()`);
+  ok('lista de drivers em ordem alfabética (nenhum driver privilegiado)', listaOrd === true);
 
-  // Espera a sonda do driver selecionado (Dante) terminar e o cartão sair do estado "sondando"
-  const cartaoOk = await waitFor(`/Pronto|Indisponível|Não encontrado|Detectado|Unavailable|Not found|Ready/.test(document.querySelector('#panel-asio .asio-card')?.innerText || '')`, 10000);
-  const danteCard = await ev(`document.querySelector('#panel-asio .asio-card')?.innerText || ''`);
-  ok('cartão DVS mostra estado ou erro explicado', cartaoOk && /Dante Virtual Soundcard/.test(danteCard), danteCard.slice(0, 160));
+  // Espera a sonda do driver selecionado terminar e o cartão de status sair do estado "sondando"
+  const cartaoOk = await waitFor(`/Pronto|Indisponível|Sem canais|Unavailable|Ready|No channels/.test(document.querySelector('#panel-asio .asio-card')?.innerText || '')`, 10000);
+  const statusCard = await ev(`document.querySelector('#panel-asio .asio-card')?.innerText || ''`);
+  const selDrv = await ev(`document.querySelector('#asio-driver')?.selectedOptions?.[0]?.textContent || ''`);
+  ok('cartão de status mostra estado/erro do driver selecionado', cartaoOk && statusCard.length > 8, `${selDrv} :: ${statusCard.slice(0, 140)}`);
 
   // ---- Tela de configuração do dispositivo (estilo "Audio device settings" do REAPER) ----
   const deviceOk = await waitFor(
@@ -159,14 +161,13 @@ try {
   const labelsDrv = await ev(`(() => { const s = document.querySelector('#asio-driver'); const o = s?.selectedOptions?.[0]?.textContent || ''; return JSON.stringify({ selected: o, first: s?.options?.[0]?.textContent || '' }); })()`);
   console.log('     picker:', labelsDrv);
 
-  // Escolhe um driver que consiga abrir para o teste ao vivo (DVS se ok; senão Realtek ASIO)
+  // Escolhe um driver que consiga abrir para o teste ao vivo (env CASTDECK_ASIO_TEST_DRIVER ou Realtek ASIO)
   const driverTeste = await ev(`(async () => {
-    const a = window.__castdeck.asio;
-    const infos = ['${DANTE}', '${REALTEK}'];
-    for (const k of infos) {
+    const candidatos = ${JSON.stringify([process.env.CASTDECK_ASIO_TEST_DRIVER || '', REALTEK].filter(Boolean))};
+    for (const k of candidatos) {
       try {
         const r = await fetch('/api/asio/driver?driver=' + encodeURIComponent(k)).then((x) => x.json());
-        if (r.ok && r.channels?.inputs > 0 && r.channels?.outputs > 0) return k;
+        if (r.ok && r.channels?.inputs > 0 && r.channels?.outputs > 0) return r.clsid;
       } catch {}
     }
     return '';

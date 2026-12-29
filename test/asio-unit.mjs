@@ -1,4 +1,4 @@
-// Testes do ASIO nativo (foco: Dante Virtual Soundcard): estático + unidade + bridge real.
+// Testes do ASIO nativo (qualquer driver ASIO x64): estático + unidade + bridge real.
 // Rode com `npm run test:asio`. Em máquinas sem driver ASIO utilizável, o teste ao vivo é SKIP.
 // Com um servidor rodando (BASE=http://127.0.0.1:3123), valida também as rotas e os WebSockets.
 import fs from 'node:fs';
@@ -45,7 +45,7 @@ const pkg = JSON.parse(read('package.json'));
 
 ok('estúdio importa createAsio', /import \{ createAsio \} from '\.\/asio\.js'/.test(studio));
 ok('estúdio instancia createAsio', /asio = createAsio\(\{/.test(studio) && /registerInput: \(\{ id, name, tag, node, release \}\) => registerAuxAudioNode\(/.test(studio));
-ok('aba Dante / ASIO no grupo Áudio', /\['asio', 'Dante \/ ASIO', 'signal'/.test(studio));
+ok('aba ASIO no grupo Áudio', /\['asio', 'ASIO', 'signal'/.test(studio));
 ok('painel #panel-asio existe', /id="panel-asio"/.test(studio) && /asio: \(\) => asio\?\.render\(\)/.test(studio));
 ok('tick do painel ASIO no render loop', /if \(tabOpen\('asio'\)\) asio\?\.tick\?\.\(\);/.test(studio));
 ok('fonte ASIO remove liberando o WebSocket', /function registerAuxAudioNode/.test(studio) && /item\?\.release\?\.\(\)/.test(studio));
@@ -60,7 +60,7 @@ ok('build compila/copia o bridge ASIO', /function buildAsioBridge/.test(build) &
 ok('instalador inclui castdeck-asio.exe', /castdeck-asio\.exe/.test(iss));
 ok('script test:asio no package.json', pkg.scripts?.['test:asio'] === 'node test/asio-unit.mjs' && /test\/asio-unit\.mjs/.test(pkg.scripts?.['test:unit'] || ''));
 ok('bridge não linka SDK da Steinberg (Cargo sem dependências)', !/\[dependencies\]/.test(read('native/asio-bridge/Cargo.toml')) && !fs.existsSync('native/asio-bridge/asio'));
-ok('servidor descreve erro do DVS em PT-BR', /function describeAsioError/.test(asioServer) && /Dante Virtual Soundcard não respondeu ao ASIO/.test(asioServer));
+ok('servidor descreve erro de driver ocupado em PT-BR', /function describeAsioError/.test(asioServer) && /único aplicativo por vez/.test(asioServer));
 // Tela de configuração do dispositivo no estilo REAPER
 const asioUi = read('public/js/studio/asio.js');
 ok('UI tem tela "Configurações do dispositivo de áudio"', /Configurações do dispositivo de áudio/.test(asioUi) && /id="asio-device"/.test(asioUi));
@@ -84,9 +84,9 @@ ok('normalizeChannelList rejeita canal fora do limite e vazio', !!normalizeChann
 ok('normalizeChannelList aceita array', JSON.stringify(normalizeChannelList([3, 4]).channels) === '[3,4]');
 ok('normalizeClsid normaliza para maiúsculas com chaves', normalizeClsid('a80362ff-ce76-4dd9-874a-704c57bf0d6a') === '{A80362FF-CE76-4DD9-874A-704C57BF0D6A}');
 ok('normalizeClsid rejeita lixo', normalizeClsid('dante') === '' && normalizeClsid('{123}') === '');
-ok('describeAsioError traduz "Error connecting to Dante Virtual Soundcard Manager"', /Abra o Dante Virtual Soundcard/.test(describeAsioError('Error connecting to Dante Virtual Soundcard Manager', { dante: true })));
-ok('describeAsioError traduz driver ocupado (DVS)', /único aplicativo por vez/.test(describeAsioError('Device in use by another application', { dante: true })));
-ok('describeAsioError mantém erro genérico', describeAsioError('Sem dispositivo', { dante: false }) === 'Sem dispositivo');
+ok('describeAsioError traduz driver ocupado (qualquer driver)', /único aplicativo por vez/.test(describeAsioError('Device in use by another application')));
+ok('describeAsioError mantém a mensagem do driver', describeAsioError('Sem dispositivo') === 'Sem dispositivo');
+ok('describeAsioError usa fallback quando vazio', /Falha desconhecida no ASIO/.test(describeAsioError('')));
 ok('bridgeBinName é castdeck-asio.exe no Windows', bridgeBinName('win32') === 'castdeck-asio.exe');
 
 // ---------------------------------------------------------------------------
@@ -136,14 +136,14 @@ ok('bridgeBinName é castdeck-asio.exe no Windows', bridgeBinName('win32') === '
 {
   const got = [];
   const parser = new AsioFrameParser((kind, payload) => got.push({ kind, payload: Buffer.from(payload) }));
-  const json = Buffer.from(JSON.stringify({ type: 'ready', driverName: 'Dante Virtual Soundcard' }));
+  const json = Buffer.from(JSON.stringify({ type: 'ready', driverName: 'Realtek ASIO' }));
   const pcm = new Float32Array([0.25, -0.5, 0.75, -1]);
   const pcmBuf = Buffer.from(pcm.buffer);
   const wire = Buffer.concat([encodeAsioFrame(ASIO_FRAME_JSON, json), encodeAsioFrame(ASIO_FRAME_PCM, pcmBuf)]);
   // alimenta byte a byte em alguns pontos e em blocos quebrados
   for (let i = 0; i < wire.length; i += 3) parser.push(wire.subarray(i, i + 3));
   ok('parser remonta 2 frames com quebras', got.length === 2 && got[0].kind === ASIO_FRAME_JSON && got[1].kind === ASIO_FRAME_PCM);
-  ok('payload JSON íntegro', JSON.parse(got[0].payload.toString()).driverName === 'Dante Virtual Soundcard');
+  ok('payload JSON íntegro', JSON.parse(got[0].payload.toString()).driverName === 'Realtek ASIO');
   const back = pcmFromPayload(got[1].payload);
   ok('payload PCM f32le íntegro', back.length === 4 && back[0] === 0.25 && back[1] === -0.5 && back[2] === 0.75 && back[3] === -1);
   let seen = 0;
@@ -190,27 +190,27 @@ if (isWin && fs.existsSync(bridgeRel)) {
   let lj = {};
   try { lj = JSON.parse((ls.stdout || '').trim().split(/\r?\n/).pop()); } catch { }
   ok('bridge lista drivers ASIO registrados', ls.status === 0 && Array.isArray(lj.drivers), ls.stderr || ls.stdout);
-  const dante = (lj.drivers || []).find((d) => d.isDante);
-  if (dante) {
-    ok('Dante Virtual Soundcard x64 detectado no registro', dante.arch === 'x64' && dante.dllExists === true, JSON.stringify(dante));
-    const inf = spawnSync(bridgeRel, ['info', dante.clsid, '--json'], { encoding: 'utf8', timeout: 10000 });
+  // Todos os drivers por igual: lista em ordem alfabética (sem prioridade para nenhum driver).
+  const nomes = (lj.drivers || []).map((d) => String(d.keyName || '').toLowerCase());
+  const ordenado = nomes.every((n, i) => i === 0 || nomes[i - 1] <= n);
+  ok('lista de drivers em ordem alfabética (sem driver privilegiado)', lj.drivers?.length > 0 && ordenado, nomes.slice(0, 4).join(' | '));
+  const alvo = (lj.drivers || []).find((d) => d.dllExists && d.arch === 'x64') || null;
+  if (alvo) {
+    const inf = spawnSync(bridgeRel, ['info', alvo.clsid, '--json'], { encoding: 'utf8', timeout: 10000 });
     let ij = {};
     try { ij = JSON.parse((inf.stdout || '').trim().split(/\r?\n/).pop()); } catch { }
-    ok('sonda do Dante devolve JSON com ok booleano', typeof ij.ok === 'boolean' && ij.clsid === dante.clsid, inf.stdout || inf.stderr);
-    if (ij.ok) {
-      ok('Dante respondeu com canais e taxa', ij.channels?.inputs > 0 && ij.channels?.outputs > 0 && ij.sampleRate > 0, JSON.stringify(ij.channels));
-    } else {
-      ok('erro do Dante é explicado (DVS desligado/sem licença/em uso)', /Dante Virtual Soundcard|Manager|in use|busy/i.test(ij.error || ''), ij.error);
-    }
+    ok('sonda de driver devolve JSON com ok booleano', typeof ij.ok === 'boolean' && ij.clsid === alvo.clsid, inf.stdout || inf.stderr);
+    if (ij.ok) ok('driver sondado respondeu com canais e taxa', ij.channels?.inputs >= 0 && ij.channels?.outputs >= 0 && ij.sampleRate > 0, JSON.stringify(ij.channels));
+    else ok('erro do driver é preservado/mensagem presente', typeof ij.error === 'string' && ij.error.length > 0, ij.error);
   } else {
-    console.log('SKIP Dante Virtual Soundcard não registrado nesta máquina');
+    console.log('SKIP nenhum driver ASIO x64 instalado nesta máquina');
   }
 } else {
   console.log('SKIP bridge real ausente (compile native/asio-bridge)');
 }
 
 // ---------------------------------------------------------------------------
-// 6) AsioService ao vivo com um driver ASIO utilizável (Dante se disponível, senão outro)
+// 6) AsioService ao vivo com um driver ASIO utilizável (env CASTDECK_ASIO_TEST_DRIVER ou Realtek ASIO)
 // ---------------------------------------------------------------------------
 class FakeWs extends EventEmitter {
   constructor(name) {
@@ -242,16 +242,10 @@ async function liveTest() {
   svc.idleMs = 60000;
   const list = svc.listDrivers();
   ok('serviço lista drivers ASIO', list.available && (list.drivers || []).length > 0, list.error);
-  const danteKey = list.dante?.driver?.clsid || '';
-  let danteInfo = danteKey ? await svc.probeDriver(danteKey) : null;
-  if (danteInfo) {
-    if (!danteInfo.ok) ok('sonda do Dante via serviço explica o erro em PT-BR', /Dante Virtual Soundcard/.test(danteInfo.error || ''), danteInfo.error);
-    else ok('sonda do Dante via serviço ok', danteInfo.channels?.inputs > 0 && danteInfo.channels?.outputs > 0);
-  }
-  await sleep(350); // deixa o probe (init/exit) terminar de soltar o driver
+  ok('status do serviço não privilegia nenhum driver', svc.status().dante === undefined && typeof svc.defaultDriverKey() === 'string');
 
-  // Escolhe um driver para o teste ao vivo: DVS se estiver operacional; senão env/Realtek.
-  const candidates = [process.env.CASTDECK_ASIO_TEST_DRIVER, danteInfo?.ok ? danteKey : '', 'Realtek ASIO'].filter(Boolean);
+  // Escolhe um driver para o teste ao vivo: env CASTDECK_ASIO_TEST_DRIVER ou Realtek ASIO.
+  const candidates = [process.env.CASTDECK_ASIO_TEST_DRIVER, 'Realtek ASIO'].filter(Boolean);
   let liveKey = '';
   let liveInfo = null;
   for (const cand of candidates) {
@@ -263,7 +257,7 @@ async function liveTest() {
     }
   }
   if (!liveKey) {
-    console.log('SKIP teste ao vivo: nenhum driver ASIO abriu com entrada e saída (DVS sem licença/em uso?)');
+    console.log('SKIP teste ao vivo: nenhum driver ASIO abriu com entrada e saída (defina CASTDECK_ASIO_TEST_DRIVER)');
     await svc.stopAll();
     return;
   }
@@ -360,8 +354,8 @@ if (BASE) {
     ok('GET /api/asio/status', st.available === true && typeof st.hostName === 'string', JSON.stringify(st).slice(0, 120));
     const dr = await fetch(`${BASE}/api/asio/drivers`).then((r) => r.json());
     ok('GET /api/asio/drivers', dr.available === true && Array.isArray(dr.drivers) && dr.drivers.length > 0, dr.error);
-    const info = await fetch(`${BASE}/api/asio/driver?driver=dante`).then((r) => r.json());
-    ok('GET /api/asio/driver?driver=dante', typeof info.ok === 'boolean' && !!info.clsid, JSON.stringify(info).slice(0, 140));
+    const info = await fetch(`${BASE}/api/asio/driver`).then((r) => r.json());
+    ok('GET /api/asio/driver (driver padrão = primeiro da lista)', typeof info.ok === 'boolean' && !!info.clsid && !!info.config, JSON.stringify(info).slice(0, 140));
     const { default: WebSocket } = await import('ws');
     const wsBase = BASE.replace(/^http/, 'ws');
     const wsErr = await new Promise((resolve) => {

@@ -8,7 +8,7 @@
 
 use crate::asio_ffi::*;
 use crate::json::{jstr, jnum};
-use crate::registry::{driver_dll_path, is_dante_name, pe_arch, RegisteredDriver};
+use crate::registry::{driver_dll_path, pe_arch, RegisteredDriver};
 
 pub const PROBE_RATES: [f64; 6] = [44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0];
 
@@ -105,12 +105,11 @@ impl DriverProbe {
             None => "null".to_string(),
         };
         format!(
-            "{{\"ok\":{},\"clsid\":{},\"keyName\":{},\"description\":{},\"isDante\":{},\"dll\":{},\"dllExists\":{},\"arch\":{},\"driverName\":{},\"version\":{},\"versionHex\":{},\"channels\":{{\"inputs\":{},\"outputs\":{}}},\"sampleRate\":{},\"canSampleRates\":{{{}}},\"bufferSize\":{},\"latency\":{},\"clockSources\":[{}],\"channelsInfo\":{{\"inputs\":{},\"outputs\":{}}},\"error\":{}}}",
+            "{{\"ok\":{},\"clsid\":{},\"keyName\":{},\"description\":{},\"dll\":{},\"dllExists\":{},\"arch\":{},\"driverName\":{},\"version\":{},\"versionHex\":{},\"channels\":{{\"inputs\":{},\"outputs\":{}}},\"sampleRate\":{},\"canSampleRates\":{{{}}},\"bufferSize\":{},\"latency\":{},\"clockSources\":[{}],\"channelsInfo\":{{\"inputs\":{},\"outputs\":{}}},\"error\":{}}}",
             if self.ok { "true" } else { "false" },
             jstr(&reg.clsid),
             jstr(&reg.key_name),
             jstr(&reg.description),
-            if is_dante_name(&reg.key_name) || is_dante_name(&reg.description) { "true" } else { "false" },
             jstr(dll),
             if exists { "true" } else { "false" },
             jstr(arch),
@@ -132,7 +131,7 @@ impl DriverProbe {
 }
 
 /// Abre o driver, inicializa e coleta tudo. Em seguida já chama exit() — o driver
-/// fica livre de novo (importante para o Dante Virtual Soundcard, que só aceita um host).
+/// fica livre de novo (importante para drivers de host exclusivo, como o Dante Virtual Soundcard).
 pub fn probe_driver(reg: &RegisteredDriver) -> DriverProbe {
     let mut p = DriverProbe {
         ok: false,
@@ -222,11 +221,10 @@ pub fn registry_entry_json(reg: &RegisteredDriver) -> String {
     let arch = if dll.is_empty() { "missing" } else { pe_arch(&dll) };
     let exists = !dll.is_empty() && arch != "missing";
     format!(
-        "{{\"clsid\":{},\"keyName\":{},\"description\":{},\"isDante\":{},\"dll\":{},\"dllExists\":{},\"arch\":{},\"loadable\":{}}}",
+        "{{\"clsid\":{},\"keyName\":{},\"description\":{},\"dll\":{},\"dllExists\":{},\"arch\":{},\"loadable\":{}}}",
         jstr(&reg.clsid),
         jstr(&reg.key_name),
         jstr(&reg.description),
-        if is_dante_name(&reg.key_name) || is_dante_name(&reg.description) { "true" } else { "false" },
         jstr(&dll),
         if exists { "true" } else { "false" },
         jstr(arch),

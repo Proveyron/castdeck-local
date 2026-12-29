@@ -1,11 +1,12 @@
 # castdeck-asio-bridge
 
-Bridge **ASIO** em **Rust** do CastDeck Local, com foco no **Dante Virtual Soundcard (DVS)** da Audinate.
+Bridge **ASIO** em **Rust** do CastDeck Local para qualquer driver ASIO x64 instalado no Windows
+(interfaces USB/FireWire/Thunderbolt, mesas digitais, drivers virtuais — Dante Virtual Soundcard,
+Voicemeeter, Waves SoundGrid etc., todos tratados da mesma forma).
 
 O servidor e a UI não carregam nenhuma DLL de driver: o `castdeck-asio.exe` (Windows x64) carrega o
 driver ASIO por COM a partir do registro do Windows (`HKLM\SOFTWARE\ASIO`), mantém **uma sessão
-full-duplex** (o DVS só aceita um aplicativo por vez) e conversa com o Node por frames binários em
-`stdin`/`stdout`.
+full-duplex** por driver e conversa com o Node por frames binários em `stdin`/`stdout`.
 
 > **Sem SDK proprietário:** o SDK da Steinberg **não** é incluído, copiado ou linkado. As declarações
 > de ABI (`src/asio_ffi.rs`) foram escritas à mão a partir da especificação pública da interface IASIO
@@ -17,15 +18,15 @@ full-duplex** (o DVS só aceita um aplicativo por vez) e conversa com o Node por
 $exe = "native/asio-bridge/target/release/castdeck-asio.exe"
 
 & $exe version                 # {"name":"castdeck-asio","version":"0.1.0","protocol":1,"arch":"x64",...}
-& $exe list --json             # todos os drivers ASIO de 64 bits registrados (Dante primeiro)
-& $exe info dante --json       # sonda o DVS: canais, tipos de amostra, taxas, buffer, latência, relógios
+& $exe list --json             # todos os drivers ASIO de 64 bits registrados (ordem alfabética)
+& $exe info "Realtek ASIO" --json   # sonda um driver: canais, tipos de amostra, taxas, buffer, latência, relógios
 & $exe info "{A80362FF-CE76-4DD9-874A-704C57BF0D6A}" --json   # por CLSID
-& $exe panel dante             # abre o "ASIO Configuration…" do driver (controlPanel + bomba de mensagens)
+& $exe panel "Realtek ASIO"    # abre o "ASIO Configuration…" do driver (controlPanel + bomba de mensagens)
 & $exe engine --clsid "<CLSID>" [--rate 48000|0] [--buffer N] [--inputs all|0-3|0,1|none] [--outputs all|0-3|none]
 ```
 
 - `info` faz `init` → consultas → `stop/dispose/Release` e **não** inicia streaming; é assim que o
-  painel descobre canais e o estado do DVS sem interromper quem já está usando o driver.
+  painel descobre canais e o estado do driver sem interromper quem já está usando o driver.
 - `panel` cria uma janela oculta (vira o `HWND` do `init`), chama `controlPanel()` e processa
   mensagens até a janela do painel ser fechada (modal, modeless na mesma thread ou em outra thread
   do próprio driver). É o botão **ASIO Configuration…** do estúdio quando o motor está parado.
@@ -35,8 +36,9 @@ $exe = "native/asio-bridge/target/release/castdeck-asio.exe"
   reamostra para 48 kHz se preciso); `--buffer` pede o bloco (inválido p/ o driver → usa o preferido).
   Comandos JSON no `stdin`:
   - `{"cmd":"out-start"}` / `{"cmd":"out-stop"}` — liga/desliga a demanda de PCM de saída (`pull`);
-  - `{"cmd":"open-panel"}` — abre `controlPanel()` no próprio processo que segura o driver (o DVS é
-    exclusivo; o áudio continua pela thread de callback enquanto a thread principal bombeia mensagens);
+  - `{"cmd":"open-panel"}` — abre `controlPanel()` no próprio processo que segura o driver (drivers
+    de host exclusivo não aceitam um segundo processo; o áudio continua pela thread de callback
+    enquanto a thread principal bombeia mensagens);
   - `{"cmd":"stop"}` — encerra com `ASIOStop` + `disposeBuffers` + `Release`;
   - `{"cmd":"ping"}` → `{"type":"pong"}`.
   - Fechar o `stdin` (servidor morreu) também encerra o motor e solta o driver.
@@ -52,8 +54,8 @@ $exe = "native/asio-bridge/target/release/castdeck-asio.exe"
 ```
 
 - **stdout (bridge → Node)**: `ready`, `stats` (a cada 500 ms), `pull` (pedido de quadros de saída),
-  `notice` (`reset-request`, `sample-rate-changed`, `latencies-changed`), `error`, `stopped`, `pong`
-  e frames PCM de **captura** (todos os canais de entrada abertos, 48 kHz).
+  `notice` (`reset-request`, `sample-rate-changed`, `latencies-changed`, `panel-closed`), `error`,
+  `stopped`, `pong` e frames PCM de **captura** (todos os canais de entrada abertos, 48 kHz).
 - **stdin (Node → bridge)**: comandos JSON e frames PCM de **reprodução** (todos os canais de saída
   abertos, 48 kHz), enviados **sob demanda** conforme os `pull`.
 
@@ -74,26 +76,29 @@ Sem dados, o canal toca silêncio (`playbackUnderrunFrames` nas estatísticas).
 
 ### Robustez
 
-- `kAsioResetRequest` (ex.: mudança de canais/taxa no painel do DVS) → `notice` + saída com código
-  **3**; o servidor reinicia o motor automaticamente e revalida as sessões.
+- `kAsioResetRequest` (ex.: mudança de canais/taxa no painel do driver, ou na interface do
+  fabricante) → `notice` + saída com código **3**; o servidor reinicia o motor automaticamente e
+  revalida as sessões.
 - `sampleRateDidChange` com taxa diferente da aberta → mesmo fluxo de reinício.
 - `kAsioOverload` e `kAsioResyncRequest` são contados e aparecem em `stats`.
 - `outputReady()` só é chamado se o driver disser que suporta (`ASE_OK`).
 
-## Dante Virtual Soundcard: o que o bridge espera
+## O que o bridge espera de um driver
 
-- **Driver x64**: `Dante Virtual Soundcard (x64)` → `dvs_asio_x64.dll`. O `Dante Virtual Soundcard`
-  de 32 bits (em `WOW6432Node`) não pode ser carregado por um processo de 64 bits.
-- **Um host por vez**: se outro app (DAW, player, OBS) segurar o DVS, o `init()` falha e a mensagem do
-  driver é repassada ao usuário (traduzida em `describeAsioError`).
-- **Licença/manager**: se o DVS não estiver em execução, sem licença ativa ou sem interface de rede
-  selecionada, o driver responde `Error connecting to Dante Virtual Soundcard Manager`; o painel
-  mostra as instruções (abrir o DVS, conferir licença e adaptador de rede, clock em 48 kHz).
-- **Canais e buffer**: vêm da configuração do DVS (2 a 64 canais; buffer/latência definidos no app).
-  O `engine` abre todos os canais informados por `getChannels()` e usa o buffer preferido do driver
-  (ou `--buffer` quando suportado).
-- **Roteamento**: o DVS aparece no Dante Controller como o nome do PC. As colunas **Rx** do PC (Dante
-  → PC) são as entradas capturadas; as colunas **Tx** do PC (PC → Dante) são as saídas reproduzidas.
+- **Driver x64**: apenas entradas de 64 bits de `HKLM\SOFTWARE\ASIO` são listadas; um driver de
+  32 bits (em `WOW6432Node`) não pode ser carregado por um processo de 64 bits.
+- **Um host por vez (típico)**: muitos drivers (ex.: Dante Virtual Soundcard, interfaces de um modo
+  geral) aceitam um único aplicativo por vez; se outro app (DAW, player, OBS) segurar o driver, o
+  `init()` falha e a mensagem do próprio driver é repassada ao usuário.
+- **Inicialização**: o driver pode recusar `init()` por dispositivo desconectado, app/serviço do
+  fabricante fechado, licença/ativação pendente ou driver em uso. O texto retornado por
+  `getErrorMessage()` é o que aparece no painel.
+- **Canais, buffer e relógio**: vêm da configuração do driver (painel próprio via `controlPanel()`
+  ou app do fabricante). O `engine` abre os canais pedidos (ou todos, até 64), usa o buffer
+  preferido do driver (ou `--buffer` quando suportado) e usa o relógio atual (ou `--rate` quando
+  suportado), reamostrando para 48 kHz se necessário.
+- **Nomes**: a lista de drivers vem direto do registro, em ordem alfabética; nenhum driver tem
+  prioridade ou tratamento especial.
 
 ## Build (Windows)
 
@@ -112,8 +117,9 @@ O `target/` é ignorado pelo git. O `build/build-exe.mjs` compila/copia o `castd
 Teste rápido:
 
 ```powershell
-& $exe info dante --json
-$env:CASTDECK_ASIO_TEST_DRIVER = "Realtek ASIO"   # opcional: outro driver para o teste ao vivo
+& $exe list --json
+& $exe info "Realtek ASIO" --json
+$env:CASTDECK_ASIO_TEST_DRIVER = "Realtek ASIO"   # opcional: driver para o teste ao vivo
 node test/asio-unit.mjs
 ```
 

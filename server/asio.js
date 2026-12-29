@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 //
-// ASIO nativo (foco: Dante Virtual Soundcard). O bridge Rust `castdeck-asio`
-// mantém UMA sessão ASIO full-duplex por driver (o DVS só aceita um host por vez);
+// ASIO nativo (qualquer driver ASIO x64 instalado no Windows). O bridge Rust
+// `castdeck-asio` mantém UMA sessão ASIO full-duplex por driver (muitos drivers,
+// como o Dante Virtual Soundcard, só aceitam um host por vez);
 // este módulo conversa com ele por frames binários e expõe:
 //   - WebSocket /asio/capture  : PCM f32le 48 kHz dos canais de entrada escolhidos
 //   - WebSocket /asio/playback : recebe PCM f32le 48 kHz e entrega aos canais de saída
@@ -94,17 +95,12 @@ export function normalizeClsid(value) {
   return `{${core}}`;
 }
 
-/** Traduz erros crus do driver (especialmente do DVS) em orientação útil. */
-export function describeAsioError(message, { dante = false } = {}) {
+/** Traduz erros crus do driver ASIO em orientação útil (mensagens de "em uso" etc.). */
+export function describeAsioError(message) {
   const raw = String(message || '').trim();
   const low = raw.toLowerCase();
-  if (dante) {
-    if (/manager/i.test(low) || /connecting to dante/i.test(low) || /invalid data/i.test(low)) {
-      return `O Dante Virtual Soundcard não respondeu ao ASIO. Abra o Dante Virtual Soundcard, confira licença/ativação e a interface de rede — o DVS precisa estar em execução e com clock. Detalhe do driver: ${raw}`;
-    }
-    if (/in use|busy|already|exclusive|being used|in use by/i.test(low)) {
-      return `O Dante Virtual Soundcard já está sendo usado por outro programa (o DVS aceita um único aplicativo por vez). Feche o outro app de áudio e tente novamente. Detalhe do driver: ${raw}`;
-    }
+  if (/in use|busy|already|exclusive|being used/i.test(low)) {
+    return `O driver ASIO já está sendo usado por outro programa (muitos drivers aceitam um único aplicativo por vez). Feche o outro app de áudio e tente novamente. Detalhe do driver: ${raw}`;
   }
   return raw || 'Falha desconhecida no ASIO.';
 }
@@ -598,7 +594,6 @@ export class AsioService extends EventEmitter {
     this.idleMs = IDLE_STOP_MS;
     this.listCache = { at: 0, data: null, error: '' };
     this.infoCache = new Map(); // CLSID -> { at, data }
-    this.danteKeys = new Set();
     this.restartTimers = new Map();
     this.closed = false;
   }
@@ -686,7 +681,7 @@ export class AsioService extends EventEmitter {
   /** Abre o painel de configuração do próprio driver ("ASIO Configuration…"). */
   async openControlPanel(driver) {
     if (!this.available()) throw new Error('ASIO disponível apenas no Windows com o bridge castdeck-asio.exe.');
-    const key = await this.resolveKey(driver || 'dante');
+    const key = await this.resolveKey(driver || this.defaultDriverKey());
     if (!key) throw new Error('Driver ASIO não encontrado.');
     let engine = this.engines.get(key);
     if (engine && engine.state === 'starting') {
@@ -696,7 +691,7 @@ export class AsioService extends EventEmitter {
       engine = this.engines.get(key);
     }
     if (engine && engine.state === 'ready') {
-      // Com o motor rodando, o painel abre no próprio processo que segura o driver (DVS é exclusivo).
+      // Com o motor rodando, o painel abre no próprio processo que segura o driver (drivers com host exclusivo).
       engine.sendJson({ cmd: 'open-panel' });
       return { ok: true, via: 'engine', driver: key };
     }
@@ -737,14 +732,6 @@ export class AsioService extends EventEmitter {
     return [...this.playbackSessions.values()].filter((s) => s.key === key);
   }
 
-  _isDante(key) {
-    return this.danteKeys.has(key);
-  }
-
-  _rememberDante(key, data) {
-    if (data?.isDante) this.danteKeys.add(key);
-  }
-
   // ---------- descoberta / sonda ----------
 
   listDrivers({ refresh = false } = {}) {
@@ -754,7 +741,7 @@ export class AsioService extends EventEmitter {
         available: false,
         bridge: this.bridgePath ? path.basename(this.bridgePath) : '',
         drivers: [],
-        dante: { found: false, driver: null, deviceName: this.hostName },
+        hostName: this.hostName,
         error: process.platform !== 'win32' ? 'ASIO disponível apenas no Windows.' : 'Bridge ASIO (castdeck-asio.exe) não encontrado. Compile native/asio-bridge.',
       };
     }
@@ -767,18 +754,13 @@ export class AsioService extends EventEmitter {
       const out = String(r.stdout || '').trim().split(/\r?\n/).pop() || '';
       const parsed = JSON.parse(out);
       const drivers = Array.isArray(parsed.drivers) ? parsed.drivers : [];
-      for (const d of drivers) {
-        if (d.isDante) this.danteKeys.add(normalizeClsid(d.clsid));
-      }
-      const danteList = drivers.filter((d) => d.isDante);
-      const danteDriver = danteList.find((d) => d.loadable) || danteList[0] || null;
       data = {
         platform: parsed.platform || process.platform,
         available: true,
         bridge: path.basename(this.bridgePath),
         version: this._bridgeVersion(),
         drivers,
-        dante: { found: !!danteDriver, driver: danteDriver, deviceName: this.hostName },
+        hostName: this.hostName,
         error: '',
       };
     } catch (e) {
@@ -787,7 +769,7 @@ export class AsioService extends EventEmitter {
         available: true,
         bridge: path.basename(this.bridgePath),
         drivers: [],
-        dante: { found: false, driver: null, deviceName: this.hostName },
+        hostName: this.hostName,
         error: `Falha ao listar drivers ASIO: ${e.message}`,
       };
     }
@@ -797,15 +779,12 @@ export class AsioService extends EventEmitter {
 
   _infoFromEngine(engine) {
     const info = engine.info;
-    const dante = this._isDante(engine.clsid) || /dante/i.test(info.keyName || '') || /dante/i.test(info.driverName || '');
-    if (dante) this.danteKeys.add(engine.clsid);
     return {
       ok: true,
       running: true,
       clsid: engine.clsid,
       keyName: info.keyName,
       description: info.keyName,
-      isDante: dante,
       driverName: info.driverName,
       version: info.driverVersion,
       channels: info.totalChannels,
@@ -833,7 +812,7 @@ export class AsioService extends EventEmitter {
       } catch (e) {
         // cai para a sonda direta abaixo (o motor será removido ao fechar)
         if (engine.proc) {
-          return { ok: false, clsid: key, isDante: this._isDante(key), error: describeAsioError(e.message, { dante: this._isDante(key) }) };
+          return { ok: false, clsid: key, error: describeAsioError(e.message) };
         }
       }
     }
@@ -855,11 +834,10 @@ export class AsioService extends EventEmitter {
           data.error = `${data.error || 'Driver não é x64.'} (DLL ${data.arch})`;
           data.ok = false;
         }
-        if (!data.ok) data.error = describeAsioError(data.error, { dante: !!data.isDante });
-        this._rememberDante(key, data);
+        if (!data.ok) data.error = describeAsioError(data.error);
       }
     } catch (e) {
-      data = { ok: false, clsid: key, isDante: this._isDante(key), error: `Falha ao sondar o driver ASIO: ${e.message}` };
+      data = { ok: false, clsid: key, error: `Falha ao sondar o driver ASIO: ${e.message}` };
     }
     this.infoCache.set(key, { at: now, data });
     return data;
@@ -903,12 +881,9 @@ export class AsioService extends EventEmitter {
         droppedFrames: s.droppedFrames,
       })),
     };
-    const list = this.listCache.data;
-    let dante = list?.dante || null;
-    // Dante fixo: se a lista ainda não foi carregada, tenta uma vez (barato: só registro).
-    if (!list) {
+    if (!this.listCache.data) {
       try {
-        dante = this.listDrivers().dante;
+        this.listDrivers();
       } catch {}
     }
     return {
@@ -918,7 +893,6 @@ export class AsioService extends EventEmitter {
       bridgePath: this.bridgePath || '',
       hostName: this.hostName,
       bufferSize: this.bufferSize,
-      dante,
       engines,
       sessions,
       captureSessions: sessions.capture.length,
@@ -926,9 +900,10 @@ export class AsioService extends EventEmitter {
     };
   }
 
-  danteDriverKey() {
-    const list = this.listDrivers();
-    const d = list.dante?.driver;
+  /** Primeiro driver ASIO utilizável da lista (ordem alfabética), para quando nenhum foi escolhido. */
+  defaultDriverKey() {
+    const drivers = this.listDrivers().drivers || [];
+    const d = drivers.find((x) => x.loadable) || drivers[0];
     return d ? normalizeClsid(d.clsid) : '';
   }
 
@@ -1111,7 +1086,7 @@ export class AsioService extends EventEmitter {
   }
 
   _failSessions(key, message) {
-    const text = describeAsioError(message, { dante: this._isDante(key) });
+    const text = describeAsioError(message);
     for (const s of this._sessionsOf(key)) {
       this._sendSessionJson(s, { type: 'error', message: text });
       const ws = s.ws;
@@ -1198,8 +1173,7 @@ export class AsioService extends EventEmitter {
       return fail(process.platform !== 'win32' ? 'ASIO disponível apenas no Windows.' : 'Bridge ASIO (castdeck-asio.exe) não encontrado. Compile native/asio-bridge ou reinstale o app.');
     }
     const key = await this.resolveKey(query.driver);
-    if (!key) return fail('Driver ASIO não encontrado. Atualize a lista de drivers no painel Dante / ASIO.');
-    const dante = this._isDante(key);
+    if (!key) return fail('Driver ASIO não encontrado. Atualize a lista de drivers no painel ASIO.');
     const parsed = normalizeChannelList(query.channels, MAX_CHANNELS);
     if (parsed.error) return fail(parsed.error);
     if (parsed.channels.length > 8) return fail('Uma entrada ASIO pode ter no máximo 8 canais.');
@@ -1207,7 +1181,7 @@ export class AsioService extends EventEmitter {
     try {
       info = await this.ensureEngine(key);
     } catch (e) {
-      return fail(describeAsioError(e.message, { dante }));
+      return fail(describeAsioError(e.message));
     }
     if (ws.readyState !== 1) {
       this._scheduleIdle(key);
@@ -1341,8 +1315,7 @@ export class AsioService extends EventEmitter {
       return fail(process.platform !== 'win32' ? 'ASIO disponível apenas no Windows.' : 'Bridge ASIO (castdeck-asio.exe) não encontrado. Compile native/asio-bridge ou reinstale o app.');
     }
     const key = await this.resolveKey(query.driver);
-    if (!key) return fail('Driver ASIO não encontrado. Atualize a lista de drivers no painel Dante / ASIO.');
-    const dante = this._isDante(key);
+    if (!key) return fail('Driver ASIO não encontrado. Atualize a lista de drivers no painel ASIO.');
     const parsed = normalizeChannelList(query.channels, MAX_CHANNELS);
     if (parsed.error) return fail(parsed.error);
     if (parsed.channels.length > 8) return fail('Uma saída ASIO pode ter no máximo 8 canais.');
@@ -1350,7 +1323,7 @@ export class AsioService extends EventEmitter {
     try {
       info = await this.ensureEngine(key);
     } catch (e) {
-      return fail(describeAsioError(e.message, { dante }));
+      return fail(describeAsioError(e.message));
     }
     if (ws.readyState !== 1) {
       this._scheduleIdle(key);
@@ -1430,16 +1403,15 @@ export class AsioService extends EventEmitter {
 
   async testTone({ driver = '', channels, hz = 440, seconds = 3, level = 0.2 } = {}) {
     if (!this.available()) throw new Error('ASIO disponível apenas no Windows com o bridge castdeck-asio.exe.');
-    const key = await this.resolveKey(driver || 'dante');
+    const key = await this.resolveKey(driver || this.defaultDriverKey());
     if (!key) throw new Error('Driver ASIO não encontrado.');
     const parsed = normalizeChannelList(channels, MAX_CHANNELS);
     if (parsed.error) throw new Error(parsed.error);
-    const dante = this._isDante(key);
     let info;
     try {
       info = await this.ensureEngine(key);
     } catch (e) {
-      throw new Error(describeAsioError(e.message, { dante }));
+      throw new Error(describeAsioError(e.message));
     }
     const outPos = this._outPosMap(info);
     const bad = parsed.channels.filter((c) => !outPos.has(c));

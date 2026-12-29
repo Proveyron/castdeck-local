@@ -46,9 +46,9 @@ function buildOmtBridge(vdir) {
   console.log(`  castdeck-omt: ${(fs.statSync(src).size / 1024).toFixed(0)} KB`);
 }
 
-// ASIO (foco: Dante Virtual Soundcard): bridge Rust que carrega o driver ASIO por COM,
-// sem linkar o SDK da Steinberg. O binário entra no pacote e ao lado do CastDeck.exe;
-// sem ele o painel Dante / ASIO mostra "Indisponível".
+// ASIO nativo: bridge Rust que carrega qualquer driver ASIO x64 por COM, sem linkar o
+// SDK da Steinberg. O binário entra no pacote e ao lado do CastDeck.exe; sem ele o
+// painel ASIO mostra "Indisponível".
 function buildAsioBridge(vdir) {
   if (process.platform !== 'win32') return;
   const manifest = path.resolve('native', 'asio-bridge', 'Cargo.toml');

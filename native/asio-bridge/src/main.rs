@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 //
-// castdeck-asio: bridge ASIO nativo do CastDeck Local, com foco no
-// Dante Virtual Soundcard (DVS). O servidor Node conversa por stdin/stdout
+// castdeck-asio: bridge ASIO nativo do CastDeck Local para qualquer driver
+// ASIO x64 instalado no Windows. O servidor Node conversa por stdin/stdout
 // com frames binários (JSON + PCM f32le 48 kHz). Nenhum SDK proprietário é
 // linkado: o driver ASIO é carregado por COM a partir do registro do Windows.
 //
@@ -50,8 +50,7 @@ fn print_list(as_json: bool) {
     for d in &drivers {
         let dll = registry::driver_dll_path(&d.clsid).unwrap_or_default();
         let arch = if dll.is_empty() { "missing" } else { registry::pe_arch(&dll) };
-        let tag = if registry::is_dante_name(&d.key_name) { " [Dante]" } else { "" };
-        println!("{}{}\n  CLSID: {}\n  DLL:   {} ({})", d.key_name, tag, d.clsid, if dll.is_empty() { "?" } else { &dll }, arch);
+        println!("{}\n  CLSID: {}\n  DLL:   {} ({})", d.key_name, d.clsid, if dll.is_empty() { "?" } else { &dll }, arch);
     }
 }
 

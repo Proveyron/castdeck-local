@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 //
-// ASIO / Dante Virtual Soundcard no estúdio:
-//  - Entradas: canais ASIO (ex.: DVS Receive 1–2) viram fontes de áudio do mixer
+// ASIO no estúdio (qualquer driver ASIO x64 instalado no Windows):
+//  - Entradas: canais ASIO viram fontes de áudio do mixer
 //    (WebSocket local /asio/capture → AudioWorklet asio-capture-worklet.js).
-//  - Saídas: Programa ou buses A–G vão para pares de canais ASIO (ex.: DVS Transmit 1–2)
+//  - Saídas: Programa ou buses A–G vão para pares de canais ASIO
 //    (AudioWorklet asio-playback-worklet.js → WebSocket local /asio/playback).
-//  - Painel "Dante / ASIO": status do DVS, seleção de canais, tom de teste e guia de
-//    roteamento no Dante Controller. O bridge nativo é o castdeck-asio (Rust, Windows).
+//  - Painel "ASIO": tela de configuração do dispositivo no estilo do REAPER
+//    ("Audio device settings"), seleção de canais, tom de teste e status do driver.
+//    O bridge nativo é o castdeck-asio (Rust, Windows).
 //
-// O bridge mantém UMA sessão ASIO por driver (o DVS só aceita um host por vez) e
-// reamostra 44,1/96 kHz para 48 kHz; aqui tudo trafega em f32le 48 kHz.
+// O bridge mantém UMA sessão ASIO por driver (muitos drivers, como o Dante Virtual
+// Soundcard, só aceitam um host por vez) e reamostra 44,1/96 kHz para 48 kHz; aqui
+// tudo trafega em f32le 48 kHz.
 
 const SOURCES = [
   ['program', 'Programa (Master)'],
@@ -260,7 +262,7 @@ export function createAsio({
       infos.set(key, { at: Date.now(), data });
       return data;
     } catch (e) {
-      const data = { ok: false, clsid: key, isDante: ui.drivers?.dante?.driver?.clsid === key, error: e?.message || 'Falha ao sondar o driver ASIO.' };
+      const data = { ok: false, clsid: key, error: e?.message || 'Falha ao sondar o driver ASIO.' };
       infos.set(key, { at: Date.now(), data });
       return data;
     }
@@ -271,8 +273,12 @@ export function createAsio({
     if (!d?.drivers?.length) return '';
     const cur = normKey(ui.driverKey);
     if (cur && d.drivers.some((x) => normKey(x.clsid) === cur)) return cur;
-    const dante = normKey(d.dante?.driver?.clsid || '');
-    if (dante) return dante;
+    // Lembra o último driver escolhido; senão usa o primeiro utilizável (ordem alfabética).
+    let saved = '';
+    try {
+      saved = normKey(localStorage.getItem('castdeck.asio.driver') || '');
+    } catch {}
+    if (saved && d.drivers.some((x) => normKey(x.clsid) === saved)) return saved;
     const ok = d.drivers.find((x) => x.loadable);
     return normKey((ok || d.drivers[0]).clsid);
   }
@@ -289,7 +295,7 @@ export function createAsio({
       if (force) infos.clear();
       ui.driverKey = pickDefaultDriver();
     } catch (e) {
-      ui.drivers = { available: false, drivers: [], dante: { found: false }, error: e?.message || 'Falha ao consultar o servidor.' };
+      ui.drivers = { available: false, drivers: [], error: e?.message || 'Falha ao consultar o servidor.' };
       ui.driversAt = Date.now();
     } finally {
       ui.driversLoading = false;
@@ -311,7 +317,7 @@ export function createAsio({
       if (data?.clsid && data.config) configs.set(normKey(data.clsid), data.config);
       infos.set(key, { at: Date.now(), data });
     } catch (e) {
-      infos.set(key, { at: Date.now(), data: { ok: false, clsid: key, isDante: ui.drivers?.dante?.driver?.clsid === key, error: e?.message || 'Falha ao sondar o driver ASIO.' } });
+      infos.set(key, { at: Date.now(), data: { ok: false, clsid: key, error: e?.message || 'Falha ao sondar o driver ASIO.' } });
     } finally {
       if (ui.probingKey === key) ui.probingKey = '';
     }
@@ -421,7 +427,7 @@ export function createAsio({
         return;
       }
       if (s.status === 'error') {
-        // Erro do driver (ex.: DVS em uso/sem licença): não martela o servidor; tenta mais devagar.
+        // Erro do driver (ex.: em uso/sem dispositivo): não martela o servidor; tenta mais devagar.
         s.retryDelay = Math.min(15000, Math.max(4000, (s.retryDelay || 1500) * 1.8));
       } else {
         s.status = 'reconnecting';
@@ -463,8 +469,7 @@ export function createAsio({
     }
     if (!ui.driverKey) ui.driverKey = key;
     await ensureWorklets();
-    const dante = info?.ok ? !!info.isDante : /dante/i.test(tag) || /dante/i.test(label);
-    const short = dante ? 'Dante' : (info?.driverName || info?.keyName || 'ASIO').replace(/\s*\(x64\)\s*/i, '').trim() || 'ASIO';
+    const short = driverShort(info);
     const name = String(label || '').trim() || (chs.length === 2 && chs[1] === chs[0] + 1 ? `${short} ${chs[0] + 1}–${chs[1] + 1}` : `${short} ${chs.map((c) => c + 1).join(' + ')}`);
     const id = `asio:in:${++seq}`;
     const s = {
@@ -473,7 +478,7 @@ export function createAsio({
       channels: chs,
       label: name,
       name,
-      tag: dante ? 'DANTE' : 'ASIO',
+      tag: 'ASIO',
       node: null,
       ws: null,
       status: 'connecting',
@@ -528,7 +533,7 @@ export function createAsio({
     render();
   }
 
-  /** Remoção pedida pelo painel Dante / ASIO: passa pelo estúdio para sumir do mixer também. */
+  /** Remoção pedida pelo painel ASIO: passa pelo estúdio para sumir do mixer também. */
   function removeInputById(id) {
     if (!inputs.has(id)) return;
     if (typeof removeInput === 'function') removeInput(id); // estúdio remove → release() via item.release
@@ -658,8 +663,7 @@ export function createAsio({
     }
     if (!ui.driverKey) ui.driverKey = key;
     await ensureWorklets();
-    const dante = info?.ok ? !!info.isDante : false;
-    const short = dante ? 'Dante' : (info?.driverName || info?.keyName || 'ASIO').replace(/\s*\(x64\)\s*/i, '').trim() || 'ASIO';
+    const short = driverShort(info);
     const chLabel = chs.length === 2 && chs[1] === chs[0] + 1 ? `${short} ${chs[0] + 1}–${chs[1] + 1}` : `${short} ${chs.map((c) => c + 1).join(' + ')}`;
     const id = `asio:out:${++seq}`;
     const s = {
@@ -777,12 +781,17 @@ export function createAsio({
   }
 
   // ---------------------------------------------------------------------
-  // Painel "Dante / ASIO"
+  // Painel "ASIO"
   // ---------------------------------------------------------------------
+  /** Nome curto do driver para rótulos: "Realtek ASIO" → "Realtek", "X-USB ASIO Driver" → "X-USB Driver". */
   function driverShort(info) {
     if (!info) return 'ASIO';
-    if (info.isDante || /dante/i.test(info.keyName || '')) return 'Dante';
-    return String(info.driverName || info.keyName || 'ASIO').replace(/\s*\(x64\)\s*/i, '').trim() || 'ASIO';
+    const raw = String(info.driverName || info.keyName || 'ASIO')
+      .replace(/\(x64\)/gi, '')
+      .replace(/\bASIO\b/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    return raw || 'ASIO';
   }
 
   /** Config efetiva do driver: a salva no servidor normalizada pelos totais de canais da sonda. */
@@ -953,7 +962,7 @@ export function createAsio({
       </div>
       <span class="pill ${pill.cls}" data-asio-state>${pill.label}</span>
       <div class="row asio-row-actions">
-        ${kind === 'out' ? `<button type="button" class="btn sm ghost" data-asio-tone="${esc(s.id)}" title="Envia um tom de 440 Hz por 2 s nestes canais (confira no Dante Controller / destino)">Tom 440 Hz</button>` : ''}
+        ${kind === 'out' ? `<button type="button" class="btn sm ghost" data-asio-tone="${esc(s.id)}" title="Envia um tom de 440 Hz por 2 s nestes canais (confira no destino)">Tom 440 Hz</button>` : ''}
         <button type="button" class="btn sm ghost" ${rmAttr}="${esc(s.id)}" title="Remover esta ${kind === 'in' ? 'entrada' : 'saída'} ASIO">Remover</button>
       </div>
     </div>`;
@@ -969,12 +978,12 @@ export function createAsio({
     const D = ui.drivers;
     const status = ui.status;
     const available = !!(D ? D.available : status?.available);
-    const head = `<div class="dm-head"><h4>Dante / ASIO</h4><span class="row"><span class="pill ${available ? 'ok' : 'err'}">${available ? 'Disponível' : 'Indisponível'}</span><button type="button" class="btn sm ghost icon" id="asio-refresh" title="Atualizar drivers e status ASIO" aria-label="Atualizar">${icons.refresh || '↻'}</button></span></div>`;
+    const head = `<div class="dm-head"><h4>ASIO</h4><span class="row"><span class="pill ${available ? 'ok' : 'err'}">${available ? 'Disponível' : 'Indisponível'}</span><button type="button" class="btn sm ghost icon" id="asio-refresh" title="Atualizar drivers e status ASIO" aria-label="Atualizar">${icons.refresh || '↻'}</button></span></div>`;
 
     if (D && D.available === false) {
       el.innerHTML = `<div class="asio-panel">${head}
         <p class="hint err">${esc(D.error || 'ASIO indisponível.')}</p>
-        <p class="hint">O ASIO é um recurso nativo do <b>Windows</b>, feito para o <b>Dante Virtual Soundcard</b> e outras interfaces de áudio profissionais. Para habilitar no modo desenvolvedor, compile o bridge: <code>cargo build --release --manifest-path native/asio-bridge/Cargo.toml</code> (no app instalado ele já vem incluído).</p>
+        <p class="hint">O ASIO é um recurso nativo do <b>Windows</b> para interfaces de áudio profissionais. Para habilitar no modo desenvolvedor, compile o bridge: <code>cargo build --release --manifest-path native/asio-bridge/Cargo.toml</code> (no app instalado ele já vem incluído).</p>
       </div>`;
       bindPanel(el);
       el.dataset.asioRendered = '1';
@@ -990,18 +999,14 @@ export function createAsio({
       return;
     }
 
-    const danteEp = D.dante?.driver || null;
-    const danteKey = normKey(danteEp?.clsid || '');
     const dKey = normKey(ui.driverKey);
     const dInfo = infos.get(dKey)?.data || null;
     const dLoading = ui.probingKey === dKey || (!dInfo && !!dKey);
-    const hostName = D.dante?.deviceName || status?.hostName || 'este PC';
     const cfg = effectiveConfig(dInfo, dKey);
     const totalsKnown = !!dInfo?.ok;
     const totalIn = totalsKnown ? Number(dInfo.channels?.inputs) || 0 : 0;
     const totalOut = totalsKnown ? Number(dInfo.channels?.outputs) || 0 : 0;
-    const isDanteSel = !!(dKey && (danteKey === dKey || dInfo?.isDante || /dante/i.test(dInfo?.keyName || '')));
-    const drvTitle = isDanteSel ? 'Dante Virtual Soundcard' : (dInfo?.keyName || dInfo?.description || 'Driver ASIO');
+    const drvTitle = dInfo?.keyName || dInfo?.description || 'Driver ASIO';
 
     // ---- Status do driver selecionado ----
     let statusCard = '';
@@ -1014,11 +1019,11 @@ export function createAsio({
       statusCard = `<div class="asio-card err">
         <div class="asio-card-head"><b>${esc(drvTitle)}</b><span class="pill err">Indisponível</span></div>
         <p class="asio-card-err">${esc(err)}</p>
-        ${isDanteSel ? `<ul class="asio-card-tips hint">
-          <li>Abra o <b>Dante Virtual Soundcard</b> e confira se a licença está ativa e se o aplicativo está em execução.</li>
-          <li>Selecione uma interface de rede no DVS (de preferência Ethernet cabeada) e deixe o clock em <b>48 kHz</b>.</li>
-          <li>O DVS atende <b>um programa por vez</b>: feche DAWs/players que estejam usando o driver ASIO.</li>
-        </ul>` : ''}
+        <ul class="asio-card-tips hint">
+          <li>Confira se o dispositivo está conectado e ligado.</li>
+          <li>Feche outros programas que possam estar usando o driver (DAWs, players, OBS…): muitos drivers ASIO aceitam um único aplicativo por vez.</li>
+          <li>Abra o painel do próprio driver em <b>ASIO Configuration…</b> para conferir canais, clock e licença/ativação, se houver.</li>
+        </ul>
       </div>`;
     } else {
       const rate = Number(dInfo.sampleRate) || 0;
@@ -1027,10 +1032,10 @@ export function createAsio({
       const latMs = lat && rate ? Math.max(lat.input || 0, lat.output || 0) / rate * 1000 : 0;
       const semCanais = totalIn === 0 || totalOut === 0;
       statusCard = `<div class="asio-card ${semCanais ? 'err' : 'ok'}">
-        <div class="asio-card-head"><b>${esc(isDanteSel ? 'Dante Virtual Soundcard' : (dInfo.driverName || dInfo.keyName || drvTitle))}</b><span class="pill ${semCanais ? 'warn' : 'ok'}">${semCanais ? 'Sem canais' : 'Pronto'}</span></div>
+        <div class="asio-card-head"><b>${esc(dInfo.driverName || dInfo.keyName || drvTitle)}</b><span class="pill ${semCanais ? 'warn' : 'ok'}">${semCanais ? 'Sem canais' : 'Pronto'}</span></div>
         <p class="asio-card-line">${esc(dInfo.driverName || dInfo.keyName || '')}${dInfo.version != null ? ` · v${esc(String(dInfo.version))}` : ''} · <b>${fmtInt(totalIn)}</b> entradas / <b>${fmtInt(totalOut)}</b> saídas</p>
         <p class="asio-card-line">Clock atual: ${rate ? `${fmtInt(rate)} Hz` : 'não informado'}${buf?.preferred ? ` · buffer preferido ${fmtInt(buf.preferred)} quadros` : ''}${latMs ? ` · latência ≈ ${latMs.toFixed(1)} ms` : ''}${dInfo.running ? ' · em uso por este estúdio' : ''}</p>
-        ${semCanais ? `<p class="asio-card-err">O driver abriu, mas está com 0 canais. ${isDanteSel ? 'Abra o <b>Dante Virtual Soundcard</b>, configure o número de canais (2 a 64) e a latência, e clique em ↻.' : 'Verifique a configuração do driver e clique em ↻.'}</p>` : isDanteSel ? `<p class="hint">No Dante Controller, o DVS aparece como <b>${esc(hostName)}</b>. As entradas (Rx) do DVS chegam nas “Entradas” abaixo; as saídas (Tx) recebem o Programa e os buses A–G.</p>` : ''}
+        ${semCanais ? `<p class="asio-card-err">O driver abriu, mas está com 0 canais. Abra o painel do driver em <b>ASIO Configuration…</b>, configure os canais e clique em ↻.</p>` : ''}
       </div>`;
     }
 
@@ -1050,7 +1055,7 @@ export function createAsio({
     if (!D.drivers || !(D.drivers || []).length) {
       deviceBlock = `<div class="asio-device" id="asio-device">
         <div class="asio-device-title">Configurações do dispositivo de áudio</div>
-        <p class="hint err">Nenhum driver ASIO registrado no Windows. Instale o <b>Dante Virtual Soundcard</b> (Audinate) ou outro driver ASIO x64 e clique em ↻.</p>
+        <p class="hint err">Nenhum driver ASIO registrado no Windows. Instale o driver ASIO x64 do seu dispositivo e clique em ↻.</p>
       </div>`;
     } else {
       deviceBlock = `<div class="asio-device" id="asio-device">
@@ -1077,10 +1082,14 @@ export function createAsio({
           <label class="asio-range-field"><span>Último</span><select class="input" id="asio-out-last" ${outRangeDis ? 'disabled' : ''} title="Último canal de saída habilitado">${outLastOpts}</select></label>
         </div>
         <div class="asio-opt-row">
-          <label class="asio-check" title="Pede ao driver a taxa de amostragem escolhida ao abrir o dispositivo"><input type="checkbox" id="asio-req-rate" ${cfg.requestRate.enabled ? 'checked' : ''}><span>Solicitar taxa de amostragem:</span></label>
-          <input class="input asio-num" id="asio-rate-val" type="number" inputmode="numeric" min="${RATE_MIN}" max="${RATE_MAX}" step="1" list="asio-rate-list" value="${cfg.requestRate.value}" ${cfg.requestRate.enabled ? '' : 'disabled'} title="Taxa em Hz (ex.: 44100, 48000, 96000)" aria-label="Taxa de amostragem solicitada (Hz)">
-          <label class="asio-check" title="Pede ao driver o tamanho de bloco escolhido (se suportado)"><input type="checkbox" id="asio-req-buf" ${cfg.requestBuffer.enabled ? 'checked' : ''}><span>Solicitar tamanho de bloco:</span></label>
-          <input class="input asio-num" id="asio-buf-val" type="number" inputmode="numeric" min="${BLOCK_MIN}" max="${BLOCK_MAX}" step="1" list="asio-buf-list" value="${cfg.requestBuffer.value}" ${cfg.requestBuffer.enabled ? '' : 'disabled'} title="Tamanho do bloco em quadros (ex.: 128, 256, 512)" aria-label="Tamanho de bloco solicitado (quadros)">
+          <div class="asio-opt">
+            <label class="asio-check" title="Pede ao driver a taxa de amostragem escolhida ao abrir o dispositivo"><input type="checkbox" id="asio-req-rate" ${cfg.requestRate.enabled ? 'checked' : ''}><span>Solicitar taxa de amostragem:</span></label>
+            <input class="input asio-num" id="asio-rate-val" type="number" inputmode="numeric" min="${RATE_MIN}" max="${RATE_MAX}" step="1" list="asio-rate-list" value="${cfg.requestRate.value}" ${cfg.requestRate.enabled ? '' : 'disabled'} title="Taxa em Hz (ex.: 44100, 48000, 96000)" aria-label="Taxa de amostragem solicitada (Hz)">
+          </div>
+          <div class="asio-opt">
+            <label class="asio-check" title="Pede ao driver o tamanho de bloco escolhido (se suportado)"><input type="checkbox" id="asio-req-buf" ${cfg.requestBuffer.enabled ? 'checked' : ''}><span>Solicitar tamanho de bloco:</span></label>
+            <input class="input asio-num" id="asio-buf-val" type="number" inputmode="numeric" min="${BLOCK_MIN}" max="${BLOCK_MAX}" step="1" list="asio-buf-list" value="${cfg.requestBuffer.value}" ${cfg.requestBuffer.enabled ? '' : 'disabled'} title="Tamanho do bloco em quadros (ex.: 128, 256, 512)" aria-label="Tamanho de bloco solicitado (quadros)">
+          </div>
           <datalist id="asio-rate-list">${RATE_SUGGESTIONS.map((v) => `<option value="${v}"></option>`).join('')}</datalist>
           <datalist id="asio-buf-list">${BLOCK_SUGGESTIONS.map((v) => `<option value="${v}"></option>`).join('')}</datalist>
         </div>
@@ -1108,7 +1117,7 @@ export function createAsio({
       : `<p class="hint">Nenhuma entrada ASIO ativa. Adicione um par de canais para trazê-lo ao mixer como fonte.</p>`;
     const outRows = outList.length
       ? outList.map((s) => rowHtml(s, 'out')).join('')
-      : `<p class="hint">Nenhuma saída ASIO ativa. Envie o Programa ou um bus A–G para um par de canais do DVS.</p>`;
+      : `<p class="hint">Nenhuma saída ASIO ativa. Envie o Programa ou um bus A–G para um par de canais do driver.</p>`;
 
     const activeEngine = (status?.engines || []).find((e) => normKey(e.clsid) === dKey) || status?.engines?.[0];
     const engineLine = activeEngine?.info
@@ -1122,7 +1131,7 @@ export function createAsio({
       ${deviceBlock}
       ${engineLine}
 
-      <div class="dm-head"><h4>Entradas (Dante → CastDeck)</h4><span class="hint">viram canais do mixer</span></div>
+      <div class="dm-head"><h4>Entradas (ASIO → CastDeck)</h4><span class="hint">viram canais do mixer</span></div>
       <div class="asio-add-row">
         <label class="field"><span>Canais de entrada</span>
           <select class="input" id="asio-in-pair" ${canIn ? '' : 'disabled'}>${canIn ? inOpts.map((o) => `<option value="${esc(o.value)}" ${o.value === ui.inPair ? 'selected' : ''}>${esc(o.label)}</option>`).join('') : `<option value="">${esc(inPlaceholder)}</option>`}</select>
@@ -1131,7 +1140,7 @@ export function createAsio({
       </div>
       <div class="dest-status asio-list" id="asio-in-list">${inRows}</div>
 
-      <div class="dm-head"><h4>Saídas (CastDeck → Dante)</h4><span class="hint">Programa e buses A–G</span></div>
+      <div class="dm-head"><h4>Saídas (CastDeck → ASIO)</h4><span class="hint">Programa e buses A–G</span></div>
       <div class="asio-add-row">
         <label class="field"><span>Barramento</span>
           <select class="input" id="asio-out-source">${SOURCES.map(([v, l]) => `<option value="${v}" ${v === ui.outSource ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
@@ -1145,13 +1154,13 @@ export function createAsio({
       <p class="hint">Sem áudio tocando no barramento, a saída envia silêncio. Dois destinos não podem usar os mesmos canais ao mesmo tempo.</p>
 
       <details class="asio-guide">
-        <summary><b>Como rotear no Dante Controller</b></summary>
+        <summary><b>Dica: entradas, saídas e faixas de canais</b></summary>
         <ol>
-          <li>Abra o <b>Dante Controller</b> no mesmo computador/rede do Dante Virtual Soundcard (aparece como <b>${esc(hostName)}</b> na aba <i>Network</i>).</li>
-          <li><b>Entradas:</b> em <i>Routing</i>, assine as saídas do seu console, microfone de rede ou transmissor nas colunas Rx do <b>${esc(hostName)}</b> (canais 1–2, 3–4…). Elas chegam nas “Entradas” acima e entram no mixer como qualquer fonte.</li>
-          <li><b>Saídas:</b> assine as colunas Tx do <b>${esc(hostName)}</b> nas entradas Rx do seu console, PA ou gravador. O Programa e os buses A–G podem ir para pares diferentes.</li>
-          <li>No Dante Virtual Soundcard, use <b>48 kHz</b> (o bridge converte 44,1/96 kHz automaticamente), canais em número par (2 a 64) e latência baixa.</li>
-          <li>Use <b>Tom 440 Hz</b> para confirmar cada saída no Dante Controller (medidor de nível) antes de ir ao ar.</li>
+          <li>As <b>faixas</b> em Configurações do dispositivo definem quais canais o motor ASIO abre; só os canais dentro delas aparecem em “Entradas” e “Saídas”.</li>
+          <li><b>Entradas</b> viram fontes do mixer (tag <b>ASIO</b>) e vão ao ar pelo Programa ou pelos buses como qualquer microfone ou mesa.</li>
+          <li><b>Saídas</b> enviam o Programa (Master) ou um bus A–G para um par de canais do driver — para monitoração, PA, gravador ou outro aplicativo.</li>
+          <li>Use <b>Tom 440 Hz</b> em cada saída para conferir o sinal no destino antes de ir ao ar.</li>
+          <li>Sem “Solicitar taxa de amostragem”, o CastDeck usa o relógio atual do driver e converte para 48 kHz se preciso; sem “Solicitar tamanho de bloco”, usa o buffer preferido do driver.</li>
         </ol>
       </details>
     </div>`;
@@ -1178,6 +1187,9 @@ export function createAsio({
         ui.inPair = '';
         ui.outPair = '';
         ui.applyState = '';
+        try {
+          if (ui.driverKey) localStorage.setItem('castdeck.asio.driver', ui.driverKey);
+        } catch {}
         if (ui.driverKey) probeSelected();
         render();
       };

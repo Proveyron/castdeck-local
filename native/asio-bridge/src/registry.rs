@@ -3,8 +3,8 @@
 //
 // Descoberta dos drivers ASIO registrados no Windows (HKLM\SOFTWARE\ASIO) e da
 // DLL de cada um (HKLM\SOFTWARE\Classes\CLSID\{...}\InprocServer32).
-// Um processo de 64 bits só enxerga drivers de 64 bits — que é o caso do
-// "Dante Virtual Soundcard (x64)". O driver de 32 bits não pode ser carregado aqui.
+// Um processo de 64 bits só enxerga drivers ASIO de 64 bits (registrados na visão
+// de 64 bits do registro); drivers de 32 bits não podem ser carregados aqui.
 #![allow(dead_code)]
 
 use crate::asio_ffi::{parse_clsid, Guid};
@@ -155,17 +155,9 @@ pub fn list_registered_drivers() -> Vec<RegisteredDriver> {
             guid,
         });
     }
-    // Dante primeiro (foco do recurso), depois em ordem alfabética.
-    out.sort_by(|a, b| {
-        let da = is_dante_name(&a.key_name) || is_dante_name(&a.description);
-        let db = is_dante_name(&b.key_name) || is_dante_name(&b.description);
-        db.cmp(&da).then_with(|| a.key_name.to_lowercase().cmp(&b.key_name.to_lowercase()))
-    });
+    // Todos os drivers por igual, em ordem alfabética (como o REAPER).
+    out.sort_by(|a, b| a.key_name.to_lowercase().cmp(&b.key_name.to_lowercase()));
     out
-}
-
-pub fn is_dante_name(s: &str) -> bool {
-    s.to_lowercase().contains("dante")
 }
 
 /// Caminho da DLL do driver (InprocServer32 do CLSID).
@@ -209,7 +201,7 @@ pub fn pe_arch(path: &str) -> &'static str {
     }
 }
 
-/// Localiza um driver pela CLSID ou por parte do nome/chave (ex.: "dante").
+/// Localiza um driver pela CLSID ou por parte do nome/chave (ex.: "realtek").
 pub fn resolve_driver(query: &str, list: &[RegisteredDriver]) -> Option<RegisteredDriver> {
     let q = query.trim();
     if q.is_empty() {
@@ -228,7 +220,6 @@ pub fn resolve_driver(query: &str, list: &[RegisteredDriver]) -> Option<Register
         });
     }
     let ql = q.to_lowercase();
-    // Preferência: Dante x64 quando o pedido é "dante".
     let mut candidates: Vec<&RegisteredDriver> = list
         .iter()
         .filter(|d| d.clsid.eq_ignore_ascii_case(q) || d.key_name.to_lowercase() == ql || d.description.to_lowercase() == ql)
@@ -242,14 +233,5 @@ pub fn resolve_driver(query: &str, list: &[RegisteredDriver]) -> Option<Register
     if candidates.is_empty() {
         return None;
     }
-    // Prefere a variante x64 quando existir.
-    candidates.sort_by_key(|d| {
-        let k = d.key_name.to_lowercase();
-        if k.contains("(x64)") || k.contains("x64") {
-            0
-        } else {
-            1
-        }
-    });
     Some(candidates[0].clone())
 }

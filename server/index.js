@@ -215,7 +215,7 @@ async function main() {
   const ndiTest = new NdiTestSender({ root: ROOT, binDir: BIN });
   const omtSource = new OmtSourceServer({ root: ROOT, ffmpegPath: ffmpegInfo.path, ingest, binDir: BIN });
   const omtTest = new OmtTestSender({ root: ROOT, binDir: BIN });
-  // ASIO nativo (foco: Dante Virtual Soundcard): bridge Rust castdeck-asio + WebSockets locais
+  // ASIO nativo (drivers ASIO x64 do Windows): bridge Rust castdeck-asio + WebSockets locais
   const asio = new AsioService({ root: ROOT, binDir: BIN, logger: console, store });
   const airplay = new AirPlayManager({ ingest, store, ffmpegInfo, root: ROOT, binDir: BIN });
   const miracast = new MiracastManager({ ingest, store, ffmpegInfo, root: ROOT, binDir: BIN, dataDir: DATA });
@@ -1008,7 +1008,7 @@ async function main() {
   });
   api.delete('/omt/test-source', omtLocalOnly, (req, res) => res.json(omtTest.stop()));
 
-  // ---------- ASIO (foco: Dante Virtual Soundcard) ----------
+  // ---------- ASIO (drivers ASIO x64 instalados no Windows) ----------
   const asioLocalOnly = (req, res, next) => (isLocalReq(req) ? next() : res.status(403).json({ error: 'ASIO é exclusivo deste PC.' }));
   api.get('/asio/status', asioLocalOnly, (req, res) => res.set('Cache-Control', 'no-store').json(asio.status()));
   api.get('/asio/drivers', asioLocalOnly, (req, res) => {
@@ -1016,7 +1016,7 @@ async function main() {
   });
   api.get('/asio/driver', asioLocalOnly, async (req, res) => {
     try {
-      const driver = String(req.query.driver || 'dante');
+      const driver = String(req.query.driver || '') || asio.defaultDriverKey();
       const data = await asio.probeDriver(driver, { refresh: req.query.refresh === '1' });
       const clsid = data?.clsid ? String(data.clsid).toUpperCase() : '';
       const withCfg = clsid ? { ...data, config: asio.getDeviceConfig(clsid) } : data;
@@ -1051,7 +1051,7 @@ async function main() {
   });
   api.post('/asio/control-panel', asioLocalOnly, async (req, res) => {
     try {
-      const driver = String(req.body?.driver || '') || asio.danteDriverKey() || 'dante';
+      const driver = String(req.body?.driver || '') || asio.defaultDriverKey();
       res.json(await asio.openControlPanel(driver));
     } catch (e) {
       res.status(400).json({ error: e.message });
@@ -1060,7 +1060,7 @@ async function main() {
   api.post('/asio/test-tone', asioLocalOnly, async (req, res) => {
     try {
       const b = req.body || {};
-      const driver = String(b.driver || '') || asio.danteDriverKey() || 'dante';
+      const driver = String(b.driver || '') || asio.defaultDriverKey();
       const out = await asio.testTone({ driver, channels: b.channels, hz: b.hz, seconds: b.seconds, level: b.level });
       res.json(out);
     } catch (e) {
@@ -2960,7 +2960,7 @@ async function main() {
   const wssNdi = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024, perMessageDeflate: false });
   const wssCapture = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024, perMessageDeflate: false });
   const wssMultiRec = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024, perMessageDeflate: false });
-  // ASIO (Dante DVS): PCM f32le 48 kHz por WebSocket local, sem compressão (perda de tempo em áudio cru)
+  // ASIO: PCM f32le 48 kHz por WebSocket local, sem compressão (perda de tempo em áudio cru)
   const wssAsio = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024, perMessageDeflate: false });
 
   function isWsOriginAllowed(req) {

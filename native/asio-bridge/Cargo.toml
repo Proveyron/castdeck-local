@@ -2,7 +2,7 @@
 name = "castdeck-asio"
 version = "0.1.0"
 edition = "2021"
-description = "Bridge ASIO nativo do CastDeck (foco em Dante Virtual Soundcard)"
+description = "Bridge ASIO nativo do CastDeck Local"
 license = "AGPL-3.0-or-later"
 publish = false
 
