@@ -269,6 +269,54 @@ try {
       const somNoMixer = await waitFor(`!Object.keys(window.__castdeck.mixer.sources).length || ![...window.__castdeck.mixer.sources.keys()].some((k) => String(k).startsWith('asio:in:'))`, 3000);
       ok('entrada some do mixer ao remover', somNoMixer);
     }
+
+    // ---- "＋ Fontes → Áudio → Fonte ASIO": adicionar ASIO como fonte pelo catálogo ----
+    await esperar(300);
+    await ev(`document.querySelector('#add-cam-tile')?.click()`);
+    const temOpcao = await waitFor(`!!document.querySelector('.addcam-opt[data-pick="asio"]')`, 6000);
+    const textoOpcao = await ev(`document.querySelector('.addcam-opt[data-pick="asio"]')?.innerText?.replace(/\\s+/g, ' ') || ''`);
+    ok('catálogo + Fontes → Áudio lista "Fonte ASIO"', temOpcao && /Fonte ASIO|ASIO Source/.test(textoOpcao) && /ASIO/.test(textoOpcao), textoOpcao);
+    await ev(`document.querySelector('.addcam-opt[data-pick="asio"]')?.click()`);
+    const dlgAs = await waitFor(`!!document.querySelector('#as-driver') && !!document.querySelector('#as-pair')`, 6000);
+    ok('"Fonte ASIO" abre o seletor de driver/canais', dlgAs);
+    if (dlgAs) {
+      await ev(`(() => { const s = document.querySelector('#as-driver'); s.value = '${driverTeste}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+      const prontoAs = await waitFor(`(() => { const p = document.querySelector('#as-pair'); const b = document.querySelector('#as-add'); return !!p && !p.disabled && p.options.length > 0 && !!b && !b.disabled; })()`, 9000);
+      const textoStatus = await ev(`document.querySelector('#as-status')?.innerText?.replace(/\\s+/g, ' ') || ''`);
+      ok('seletor sonda o driver e habilita os canais', prontoAs && /Pronto|Ready/.test(textoStatus), textoStatus.slice(0, 120));
+      const parAs = await ev(`document.querySelector('#as-pair')?.value || ''`);
+      await ev(`document.querySelector('#as-add')?.click()`);
+      const fonteCriada = await waitFor(`window.__castdeck.asio.inputs.size >= 1 && !document.querySelector('#as-add')`, 8000);
+      ok('"Adicionar fonte" cria a fonte ASIO', fonteCriada);
+      const infoFonte = await ev(`(() => { const s = [...window.__castdeck.asio.inputs.values()][0]; if (!s) return null; const mx = window.__castdeck.mixer.sources.has(s.id); const aux = (window.__castdeck.S.local.audioSources || []).find((x) => x.id === s.id); return JSON.stringify({ id: s.id, name: s.name, ch: s.channels, tag: s.tag, noMixer: mx, auxTag: aux?.tag || '' }); })()`);
+      const inf = infoFonte ? JSON.parse(infoFonte) : null;
+      ok('fonte ASIO entra no mixer com tag ASIO', !!inf && inf.noMixer === true && inf.tag === 'ASIO' && inf.auxTag === 'ASIO' && inf.ch.join(',') === parAs, infoFonte);
+      const fonteViva = await waitFor(`(() => { const s = [...window.__castdeck.asio.inputs.values()][0]; return !!s && s.status === 'live' && s.frames > 0; })()`, 9000);
+      ok('fonte ASIO adicionada fica ao vivo', fonteViva);
+      await esperar(400);
+      await ev(`(() => { const id = [...window.__castdeck.asio.inputs.keys()][0]; if (id) window.__castdeck.asio.removeInput(id); })()`);
+      ok('fonte ASIO removida ao final', await waitFor(`window.__castdeck.asio.inputs.size === 0`, 4000));
+    }
+    // "Abrir configurações ASIO" no seletor leva à aba ASIO do painel
+    await esperar(500);
+    await ev(`document.querySelector('#add-cam-tile')?.click()`);
+    await waitFor(`!!document.querySelector('.addcam-opt[data-pick="asio"]')`, 5000);
+    await ev(`document.querySelector('.addcam-opt[data-pick="asio"]')?.click()`);
+    await waitFor(`!!document.querySelector('#as-open-settings')`, 6000);
+    await ev(`document.querySelector('#as-open-settings')?.click()`);
+    const foiPainel = await waitFor(`(() => { const p = document.querySelector('#panel-asio'); return !!p && p.classList.contains('active') && !!p.querySelector('#asio-device'); })()`, 6000);
+    ok('"Abrir configurações ASIO" leva à aba ASIO', foiPainel);
+
+    // ---- Botão "+ ASIO" no topo do Mixer abre o mesmo seletor ----
+    await ev(`document.querySelector('.grp[data-group="audio"]')?.click(); document.querySelector('.tab[data-tab="audio"]')?.click();`);
+    const temBtnMixer = await waitFor(`!!document.querySelector('#ax-add-asio')`, 6000);
+    ok('Mixer tem o botão "+ ASIO" em Adicionar fonte', temBtnMixer);
+    if (temBtnMixer) {
+      await ev(`document.querySelector('#ax-add-asio')?.click()`);
+      ok('botão "+ ASIO" do Mixer abre o seletor de Fonte ASIO', await waitFor(`!!document.querySelector('#as-driver')`, 6000));
+      await ev(`document.querySelector('.modal-back [data-close]')?.click()`);
+      await esperar(250);
+    }
   }
 
   const errosReais = erros.filter((e) => !/favicon|net::ERR_|Failed to load resource/i.test(String(e)));

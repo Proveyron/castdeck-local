@@ -46750,5 +46750,101 @@
     "Controladores ASIO: entradas y salidas de audio",
     "Pilotes ASIO : entrées et sorties audio",
     "ASIO-Treiber: Audio-Ein- und -Ausgänge"
+  ],
+  "Adicionar Fonte ASIO": [
+    "Add ASIO Source",
+    "Añadir fuente ASIO",
+    "Ajouter une source ASIO",
+    "ASIO-Quelle hinzufügen"
+  ],
+  "Canais de um driver ASIO x64 no mixer": [
+    "Channels from an x64 ASIO driver into the mixer",
+    "Canales de un controlador ASIO x64 en el mixer",
+    "Canaux d’un pilote ASIO x64 dans le mixer",
+    "Kanäle eines x64-ASIO-Treibers in den Mixer"
+  ],
+  "Fonte ASIO": [
+    "ASIO Source",
+    "Fuente ASIO",
+    "Source ASIO",
+    "ASIO-Quelle"
+  ],
+  "Entrada de um driver ASIO x64 no mixer (interface, mesa ou driver virtual).": [
+    "Input from an x64 ASIO driver into the mixer (interface, console or virtual driver).",
+    "Entrada de un controlador ASIO x64 en el mixer (interfaz, mesa o controlador virtual).",
+    "Entrée d’un pilote ASIO x64 dans le mixer (interface, console ou pilote virtuel).",
+    "Eingang eines x64-ASIO-Treibers in den Mixer (Interface, Pult oder virtueller Treiber)."
+  ],
+  "Adicionar uma fonte ASIO (driver ASIO x64 instalado)": [
+    "Add an ASIO source (installed x64 ASIO driver)",
+    "Añadir una fuente ASIO (controlador ASIO x64 instalado)",
+    "Ajouter une source ASIO (pilote ASIO x64 installé)",
+    "ASIO-Quelle hinzufügen (installierter x64-ASIO-Treiber)"
+  ],
+  "Escolha um driver ASIO instalado e os canais de entrada que entram no mixer como fonte.": [
+    "Choose an installed ASIO driver and the input channels that enter the mixer as a source.",
+    "Elija un controlador ASIO instalado y los canales de entrada que entran en el mixer como fuente.",
+    "Choisissez un pilote ASIO installé et les canaux d’entrée qui entrent dans le mixer comme source.",
+    "Wählen Sie einen installierten ASIO-Treiber und die Eingangskanäle, die als Quelle in den Mixer gelangen."
+  ],
+  "A fonte entra no mixer com fader, mute, solo, PGM e envios para os buses. Para mudar a faixa de canais, taxa ou abrir o painel do driver, use Painel → Áudio → ASIO.": [
+    "The source enters the mixer with fader, mute, solo, PGM and bus sends. To change the channel range, rate or open the driver panel, use Painel → Áudio → ASIO.",
+    "La fuente entra en el mixer con fader, mute, solo, PGM y envíos a los buses. Para cambiar el rango de canales, la frecuencia o abrir el panel del controlador, use Painel → Áudio → ASIO.",
+    "La source entre dans le mixer avec fader, mute, solo, PGM et départs vers les bus. Pour modifier la plage de canaux, la fréquence ou ouvrir le panneau du pilote, utilisez Painel → Áudio → ASIO.",
+    "Die Quelle gelangt mit Fader, Mute, Solo, PGM und Bus-Sends in den Mixer. Um Kanalbereich, Rate zu ändern oder das Treiberfenster zu öffnen, nutzen Sie Painel → Áudio → ASIO."
+  ],
+  "Abrir configurações ASIO": [
+    "Open ASIO settings",
+    "Abrir configuración ASIO",
+    "Ouvrir les paramètres ASIO",
+    "ASIO-Einstellungen öffnen"
+  ],
+  "Adicionar fonte": [
+    "Add source",
+    "Añadir fuente",
+    "Ajouter une source",
+    "Quelle hinzufügen"
+  ],
+  "O driver não respondeu.": [
+    "The driver did not respond.",
+    "El controlador no respondió.",
+    "Le pilote n’a pas répondu.",
+    "Der Treiber hat nicht geantwortet."
+  ],
+  "Sem entradas na faixa habilitada": [
+    "No inputs in the enabled range",
+    "Sin entradas en el rango habilitado",
+    "Aucune entrée dans la plage activée",
+    "Keine Eingänge im aktivierten Bereich"
+  ],
+  "Sondando o driver…": [
+    "Probing the driver…",
+    "Sondeando el controlador…",
+    "Détection du pilote…",
+    "Treiber wird abgefragt…"
+  ],
+  "As entradas deste driver estão desabilitadas em Painel → Áudio → ASIO (Habilitar entradas).": [
+    "This driver’s inputs are disabled in Painel → Áudio → ASIO (Enable inputs).",
+    "Las entradas de este controlador están deshabilitadas en Painel → Áudio → ASIO (Habilitar entradas).",
+    "Les entrées de ce pilote sont désactivées dans Painel → Áudio → ASIO (Activer les entrées).",
+    "Die Eingänge dieses Treibers sind unter Painel → Áudio → ASIO deaktiviert (Eingänge aktivieren)."
+  ],
+  "Nenhum canal de entrada dentro da faixa habilitada. Ajuste em Painel → Áudio → ASIO.": [
+    "No input channel within the enabled range. Adjust it in Painel → Áudio → ASIO.",
+    "Ningún canal de entrada dentro del rango habilitado. Ajústelo en Painel → Áudio → ASIO.",
+    "Aucun canal d’entrée dans la plage activée. Ajustez-le dans Painel → Áudio → ASIO.",
+    "Kein Eingangskanal im aktivierten Bereich. Passen Sie ihn unter Painel → Áudio → ASIO an."
+  ],
+  "Driver ASIO": [
+    "ASIO Driver",
+    "Controlador ASIO",
+    "Pilote ASIO",
+    "ASIO-Treiber"
+  ],
+  "Nenhum driver ASIO x64 instalado neste Windows.": [
+    "No x64 ASIO driver installed on this Windows PC.",
+    "Ningún controlador ASIO x64 instalado en este Windows.",
+    "Aucun pilote ASIO x64 installé sur ce Windows.",
+    "Kein x64-ASIO-Treiber unter Windows installiert."
   ]
 }

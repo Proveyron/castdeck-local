@@ -36,6 +36,7 @@ export function createAudioPanel({
   addAudioInput,
   capturePcAudio,
   removeAudioSource,
+  onAddAsio,
   getMediaAudioAuto,
   setMediaAudioAuto,
   container = '#panel-audio',
@@ -365,6 +366,7 @@ export function createAudioPanel({
           </select>
           <button class="ax-mini" id="ax-add-input" title="Criar um canal de áudio para esta entrada">+ Entrada</button>
           ${canPcAudio ? `<button class="ax-mini ${S.local.pcAudio ? 'on' : ''}" id="ax-add-pc" title="Captura o áudio de saída do computador (marque “Compartilhar áudio do sistema”)">${S.local.pcAudio ? 'Parar áudio do PC' : 'Áudio do PC'}</button>` : ''}
+          ${onAddAsio ? `<button class="ax-mini" id="ax-add-asio" title="Adicionar uma fonte ASIO (driver ASIO x64 instalado)">+ ASIO</button>` : ''}
           ${auxSources.length ? `<div class="ax-aux-list">${auxSources.map((a) => `<span class="ax-aux-chip"><b>${esc(a.name)}</b><button data-remove-aux="${esc(a.id)}" title="Remover esta entrada">×</button></span>`).join('')}</div>` : ''}
         </div>
         <div class="ax-acc-tools">
@@ -734,6 +736,10 @@ export function createAudioPanel({
     const addPcBtn = $('#ax-add-pc', p);
     if (addPcBtn && capturePcAudio) {
       addPcBtn.onclick = () => capturePcAudio();
+    }
+    const addAsioBtn = $('#ax-add-asio', p);
+    if (addAsioBtn && onAddAsio) {
+      addAsioBtn.onclick = () => onAddAsio();
     }
     for (const b of p.querySelectorAll('[data-remove-aux]')) {
       if (removeAudioSource) b.onclick = () => removeAudioSource(b.dataset.removeAux);

@@ -70,6 +70,11 @@ ok('UI tem Faixa de saída (Primeiro/Último)', /Faixa de saída:/.test(asioUi) 
 ok('UI tem Solicitar taxa de amostragem e tamanho de bloco', /Solicitar taxa de amostragem:/.test(asioUi) && /id="asio-req-rate"/.test(asioUi) && /id="asio-rate-val"/.test(asioUi) && /Solicitar tamanho de bloco:/.test(asioUi) && /id="asio-req-buf"/.test(asioUi) && /id="asio-buf-val"/.test(asioUi));
 ok('UI tem botão ASIO Configuration…', /ASIO Configuration…/.test(asioUi) && /id="asio-open-panel"/.test(asioUi) && /\/asio\/control-panel/.test(asioUi));
 ok('UI aplica config via PUT /asio/config', /\/asio\/config', \{ method: 'PUT'/.test(asioUi) && /queueApplyConfig/.test(asioUi));
+ok('catálogo + Fontes tem a opção "Fonte ASIO"', /data-pick="asio"/.test(studio) && /Fonte ASIO/.test(studio) && /data-cat="audio"/.test(studio));
+ok('"Fonte ASIO" abre o seletor de driver/canais (openSourceDialog)', /async function openSourceDialog/.test(asioUi) && /id="as-driver"/.test(asioUi) && /id="as-pair"/.test(asioUi) && /id="as-add"/.test(asioUi) && /p === 'asio'.*openSourceDialog/.test(studio));
+ok('seletor de Fonte ASIO permite abrir as configurações ASIO', /id="as-open-settings"/.test(asioUi) && /openAsioPanel: \(\) => openSideTab\('asio'\)/.test(studio));
+ok('Mixer oferece botão + ASIO para adicionar fonte', /id="ax-add-asio"/.test(read('public/js/studio/audio-ui.js')) && /onAddAsio: \(\) => asio\?\.openSourceDialog\?\.\(\)/.test(studio));
+ok('paleta de comandos tem "Adicionar Fonte ASIO"', /act:asio-source/.test(studio) && /Adicionar Fonte ASIO/.test(studio));
 ok('servidor expõe GET/PUT /asio/config e POST /asio/control-panel', /api\.get\('\/asio\/config', asioLocalOnly/.test(index) && /api\.put\('\/asio\/config', asioLocalOnly/.test(index) && /api\.post\('\/asio\/control-panel', asioLocalOnly/.test(index));
 ok('bridge tem comando panel e control_panel()', /fn run_panel/.test(read('native/asio-bridge/src/main.rs')) && /fn control_panel/.test(read('native/asio-bridge/src/asio_ffi.rs')) && /fn pump_until_no_panels/.test(read('native/asio-bridge/src/win.rs')));
 ok('engine aceita faixas/none e taxa 0', /parse_channel_list/.test(read('native/asio-bridge/src/engine.rs')) && /"none"/.test(read('native/asio-bridge/src/engine.rs')) && /open-panel/.test(read('native/asio-bridge/src/engine.rs')));

@@ -1089,6 +1089,7 @@ async function buildStudio() {
     addAudioInput: (id) => addAudioInput(id),
     capturePcAudio: () => capturePcAudio(),
     removeAudioSource: (id) => removeAudioSource(id),
+    onAddAsio: () => asio?.openSourceDialog?.(),
     getMediaAudioAuto: () => S.brand.mediaAudioAuto !== false,
     setMediaAudioAuto: (on) => {
       S.brand.mediaAudioAuto = !!on;
@@ -1106,10 +1107,12 @@ async function buildStudio() {
     esc,
     icons,
     toast,
+    modal,
     studioId,
     registerInput: ({ id, name, tag, node, release }) => registerAuxAudioNode(id, name, tag, node, release),
     removeInput: (id) => removeAudioSource(id),
     onOpenAudioPanel: () => openSideTab('audio'),
+    openAsioPanel: () => openSideTab('asio'),
   });
   asio.init().catch((e) => console.warn('[asio]', e));
   await mixer.resume();
@@ -2974,6 +2977,7 @@ async function buildStudio() {
         { id: 'act:pc-audio', cat: 'audio', grupo: 'Áudio', title: 'Capturar Áudio do PC', hint: 'Loopback da saída do computador', kw: 'audio pc loopback captura som sistema computador', run: () => capturePcAudio() },
       ]),
       { id: 'act:audio-in', cat: 'audio', grupo: 'Áudio', title: 'Adicionar Entrada de Áudio', hint: 'Microfone, mesa ou interface externa', kw: 'entrada audio microfone placa som mesa interface cabo virtual', run: () => openAudioInputDialog() },
+      { id: 'act:asio-source', cat: 'audio', grupo: 'Áudio', title: 'Adicionar Fonte ASIO', hint: 'Canais de um driver ASIO x64 no mixer', kw: 'asio driver fonte adicionar entrada interface placa mixer', run: () => asio?.openSourceDialog?.() },
       { id: 'act:asio', cat: 'audio', grupo: 'Áudio', title: 'Abrir ASIO (configurações do dispositivo)', hint: 'Drivers ASIO: entradas e saídas de áudio', kw: 'asio driver audio interface entrada saida canal dante dvs rme focusrite behringer', run: () => openSideTab('asio') },
       { id: 'act:remote-cam', cat: 'fontes', grupo: 'Fontes', title: 'Celular como câmera (QR Code)', hint: 'LAN ou internet via navegador', kw: 'celular camera qr code rede lan smartphone', run: () => showRemoteCam() },
       { id: 'act:castlink', cat: 'fontes', grupo: 'Fontes', title: 'CastLink CastDeck (app câmera)', hint: 'WebRTC com IFB e câmera UVC', kw: 'castlink app camera webrtc uvc ifb apk celular', run: () => showRemoteCam({ mochi: true }) },
@@ -14959,6 +14963,7 @@ async function openAddCamera() {
           <div class="addcam-grid">
             <button class="addcam-opt" data-pick="audio-in" data-cat="audio" data-kw="audio microfone placa som mesa externa interface cabo virtual"><span class="addcam-ico">${icons.mic}</span><span class="addcam-info"><strong>Entrada de áudio</strong><small>Microfone, placa de som, mesa externa ou cabo virtual.</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>
             ${isAndroid ? '' : `<button class="addcam-opt" data-pick="pc-audio" data-cat="audio" data-kw="audio pc loopback saida computador som sistema"><span class="addcam-ico">${icons.volume}</span><span class="addcam-info"><strong>Áudio do PC</strong><small>Captura a saída do computador (loopback).</small></span><span class="addcam-arrow">${icons.arrowRight}</span></button>`}
+            ${isWin ? `<button class="addcam-opt" data-pick="asio" data-cat="audio" data-kw="asio driver placa interface audio profissional baixa latencia mesa mixer fonte"><span class="addcam-ico">${icons.mixer}</span><span class="addcam-info"><strong>Fonte ASIO</strong><small>Entrada de um driver ASIO x64 no mixer (interface, mesa ou driver virtual).</small></span><span class="addcam-badge">ASIO</span></button>` : ''}
           </div>
         </section>
       </div>
@@ -15017,6 +15022,7 @@ async function openAddCamera() {
             const p = b.dataset.pick;
             if (p === 'media') { close(null); setTimeout(() => openMediaAdd(), 60); return; }
             if (p === 'audio-in') { close(null); setTimeout(() => openAudioInputDialog(), 60); return; }
+            if (p === 'asio') { close(null); setTimeout(() => asio?.openSourceDialog?.(), 60); return; }
             if (p === 'pc-audio') { close(null); capturePcAudio(); return; }
             if (p === 'wa-call') { close(null); setTimeout(() => whatsappCalls?.open(), 60); return; }
             if (p === 'mochi') { close(null); setTimeout(() => showRemoteCam({ mochi: true }), 60); return; }

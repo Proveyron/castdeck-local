@@ -27,7 +27,12 @@ Detalhes técnicos e protocolo: [`native/asio-bridge/README.md`](../native/asio-
 
 ## Usando no estúdio
 
-Abra **Painel → Áudio → ASIO**.
+Para adicionar uma entrada ASIO como fonte rapidamente, use **＋ Fontes → Áudio → Fonte ASIO** (ou o
+botão **+ ASIO** no topo do Mixer): escolha o driver, o par de canais dentro da faixa habilitada e
+clique em **Adicionar fonte**. A fonte entra no mixer como as demais; o botão **Abrir configurações
+ASIO** leva ao painel completo descrito abaixo.
+
+Abra **Painel → Áudio → ASIO** para o painel completo.
 
 1. **Configurações do dispositivo de áudio** (no estilo da tela *Audio device settings* do REAPER):
    - **Sistema de áudio**: `ASIO`.

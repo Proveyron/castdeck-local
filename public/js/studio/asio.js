@@ -113,10 +113,12 @@ export function createAsio({
   esc,
   icons = {},
   toast,
+  modal,
   studioId = '',
   registerInput,
   removeInput,
   onOpenAudioPanel,
+  openAsioPanel,
 } = {}) {
   const panelEl = () => {
     try {
@@ -1454,10 +1456,155 @@ export function createAsio({
     } catch {}
   }
 
+  // ---------------------------------------------------------------------
+  // "＋ Fontes → Fonte ASIO": escolhe driver + par de canais e adiciona ao mixer
+  // ---------------------------------------------------------------------
+  async function openSourceDialog() {
+    if (typeof modal !== 'function') return;
+    let list;
+    try {
+      list = await api('/asio/drivers');
+      ui.drivers = list;
+      ui.driversAt = Date.now();
+      for (const [k, v] of Object.entries(list.configs || {})) configs.set(normKey(k), v);
+    } catch (e) {
+      toast?.('ASIO: ' + (e?.message || e), 'err');
+      return;
+    }
+    if (!list?.available) {
+      toast?.('ASIO indisponível: ' + (list?.error || 'recurso exclusivo do Windows.'), 'warn');
+      return;
+    }
+    const drivers = list.drivers || [];
+    if (!drivers.length) {
+      toast?.('Nenhum driver ASIO x64 instalado neste Windows.', 'warn');
+      return;
+    }
+    const startKey = pickDefaultDriver() || normKey(drivers[0].clsid);
+    ui.driverKey = ui.driverKey || startKey;
+    const driverOpts = drivers
+      .map((d) => `<option value="${esc(normKey(d.clsid))}" ${normKey(d.clsid) === startKey ? 'selected' : ''}>${esc(d.keyName || d.description || d.clsid)}${d.loadable ? '' : ' — indisponível'}</option>`)
+      .join('');
+    let adding = false;
+    const result = await modal(
+      `<h3>Fonte ASIO</h3>
+       <p class="sub">Escolha um driver ASIO instalado e os canais de entrada que entram no mixer como fonte.</p>
+       <label class="field"><span>Driver ASIO</span><select class="input" id="as-driver">${driverOpts}</select></label>
+       <div class="asio-card" id="as-status"><p class="hint"><span class="spinner"></span> Sondando o driver…</p></div>
+       <label class="field"><span>Canais de entrada</span><select class="input" id="as-pair" disabled><option value="">—</option></select></label>
+       <p class="hint err" id="as-err" hidden></p>
+       <p class="hint">A fonte entra no mixer com fader, mute, solo, PGM e envios para os buses. Para mudar a faixa de canais, taxa ou abrir o painel do driver, use Painel → Áudio → ASIO.</p>
+       <div class="modal-actions">
+         <button type="button" class="btn ghost" id="as-open-settings">Abrir configurações ASIO</button>
+         <span class="grow"></span>
+         <button type="button" class="btn" data-close>Cancelar</button>
+         <button type="button" class="btn primary" id="as-add" disabled>Adicionar fonte</button>
+       </div>`,
+      {
+        onMount(m, close) {
+          const $m = (sel) => m.querySelector(sel);
+          const selDrv = $m('#as-driver');
+          const selPair = $m('#as-pair');
+          const statusEl = $m('#as-status');
+          const errEl = $m('#as-err');
+          const addBtn = $m('#as-add');
+          const showErr = (msg) => {
+            errEl.hidden = !msg;
+            errEl.textContent = msg || '';
+          };
+          let curKey = startKey;
+          const loadDriver = async (key) => {
+            curKey = key;
+            showErr('');
+            addBtn.disabled = true;
+            selPair.disabled = true;
+            selPair.innerHTML = '<option value="">Carregando…</option>';
+            statusEl.className = 'asio-card';
+            statusEl.innerHTML = '<p class="hint"><span class="spinner"></span> Sondando o driver…</p>';
+            const info = await fetchDriverInfo(key);
+            if (curKey !== key) return;
+            const cfg = effectiveConfig(info, key);
+            const title = info?.driverName || info?.keyName || 'Driver ASIO';
+            if (!info?.ok) {
+              statusEl.className = 'asio-card err';
+              statusEl.innerHTML = `<div class="asio-card-head"><b>${esc(info?.keyName || title)}</b><span class="pill err">Indisponível</span></div><p class="asio-card-err">${esc(info?.error || 'O driver não respondeu.')}</p>`;
+              selPair.innerHTML = '<option value="">Driver indisponível</option>';
+              return;
+            }
+            const inN = Number(info.channels?.inputs) || 0;
+            const outN = Number(info.channels?.outputs) || 0;
+            const rate = Number(info.sampleRate) || 0;
+            statusEl.className = 'asio-card ok';
+            statusEl.innerHTML = `<div class="asio-card-head"><b>${esc(title)}</b><span class="pill ok">Pronto</span></div><p class="asio-card-line">${fmtInt(inN)} entradas · ${fmtInt(outN)} saídas${rate ? ` · ${fmtInt(rate)} Hz` : ''}</p>`;
+            if (!cfg.inputs.enabled) {
+              selPair.innerHTML = '<option value="">Entradas desabilitadas</option>';
+              showErr('As entradas deste driver estão desabilitadas em Painel → Áudio → ASIO (Habilitar entradas).');
+              return;
+            }
+            const opts = pairOptions(info, 'in', cfg);
+            if (!opts.length) {
+              selPair.innerHTML = '<option value="">Sem entradas na faixa habilitada</option>';
+              showErr('Nenhum canal de entrada dentro da faixa habilitada. Ajuste em Painel → Áudio → ASIO.');
+              return;
+            }
+            selPair.innerHTML = opts.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+            selPair.disabled = false;
+            addBtn.disabled = false;
+          };
+          selDrv.onchange = () => {
+            const k = normKey(selDrv.value);
+            ui.driverKey = k;
+            try {
+              localStorage.setItem('castdeck.asio.driver', k);
+            } catch {}
+            loadDriver(k);
+          };
+          selPair.onchange = () => showErr('');
+          addBtn.onclick = async () => {
+            if (adding || addBtn.disabled) return;
+            const chs = (selPair.value || '')
+              .split(',')
+              .filter((x) => x !== '')
+              .map(Number);
+            if (!curKey || !chs.length) return;
+            adding = true;
+            addBtn.disabled = true;
+            const old = addBtn.textContent;
+            addBtn.textContent = 'Adicionando…';
+            showErr('');
+            try {
+              const s = await addInput({ driver: curKey, channels: chs });
+              close({ added: true, name: s.name });
+            } catch (e) {
+              showErr(e?.message || String(e));
+              adding = false;
+              addBtn.disabled = false;
+              addBtn.textContent = old;
+            }
+          };
+          $m('#as-open-settings').onclick = () => close({ settings: true });
+          loadDriver(startKey);
+        },
+      },
+    );
+    if (!result) return;
+    if (result.settings) {
+      try {
+        openAsioPanel?.();
+      } catch {}
+      return;
+    }
+    if (result.added) {
+      toast?.(`Fonte ASIO “${result.name}” adicionada ao mixer.`, 'ok');
+      if (isPanelActive()) render();
+    }
+  }
+
   return {
     init,
     render,
     tick,
+    openSourceDialog,
     addInput,
     removeInput: removeInputById,
     releaseInput,
