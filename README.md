@@ -15,7 +15,7 @@ Uma alternativa StreamYard para criadores que desejam convidados baseados em nav
 [![Latest release](https://img.shields.io/github/v/release/aloproducao2/castdeck-local?style=flat-square&color=7c5cff)](https://github.com/aloproducao2/castdeck-local/releases/latest)
 [![PRs](https://img.shields.io/badge/PRs-welcome-22c55e)](CONTRIBUTING.md)
 
-[**Download**](https://cast.flue.live/downloads.html) · [**StreamYard alternative**](docs/streamyard-alternative.en.md) · [**Documentation**](docs/DOCUMENTACAO.md) · [**Português**](README.pt.md) · [**Support the project**](https://apoia.se/casdecklocal) · [**Español**](README.es.md)
+[**Download **](https://cast.flue.live/downloads.html) · [** StreamYard alternative **](docs/streamyard-alternative.en.md) · [** Documentation **](docs/DOCUMENTACAO.md) · [** Português **](README.pt.md) · [** Support the project **](https://apoia.se/casdecklocal) · [** Español**](README.es.md)
 
 <a href="https://www.producthunt.com/products/castdeck-local?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-castdeck-local" target="_blank" rel="noopener noreferrer"><img alt="CastDeck Local - Your free, open-source alternative to StreamYard | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1301120&amp;theme=light&amp;t=1793684308962"></a>
 
@@ -74,7 +74,7 @@ Sem login, sem cartão de crédito, sem mensalidade. FFmpeg e cloudflared estão
 
 ## Recursos que importam
 
-| 🎥 **Produção**| 🎙️**Áudio**| 📺**Entrega** |
+| 🎥 **Produção **| 🎙️** Áudio **| 📺** Entrega** |
 |---|---|---|
 | Cenas, layouts e transições | Mixer com faders e medidores dBFS | Multitransmissão RTMP/RTMPS/SRT |
 | Visualização independente e PGM | Mix-menos e redução de ruído | Gravação MP4 local ilimitada |
@@ -85,7 +85,7 @@ Sem login, sem cartão de crédito, sem mensalidade. FFmpeg e cloudflared estão
 
 ## Comparação honesta
 
-**StreamYard**é uma ótima opção quando você deseja uma sala de nuvem totalmente gerenciada, sem instalação e suporte do fornecedor.**CastDeck** é para uma compensação diferente:
+**StreamYard ** é uma ótima opção quando você deseja uma sala de nuvem totalmente gerenciada, sem instalação e suporte do fornecedor.**CastDeck** é para uma compensação diferente:
 
 | Pergunta | StreamYard (SaaS) | CastDeck local |
 |---|---|---|
@@ -94,9 +94,9 @@ Sem login, sem cartão de crédito, sem mensalidade. FFmpeg e cloudflared estão
 | Quero multistream sem limites de plano | plano | **sim** |
 | Quero uma fonte aberta e auditável | não | **sim** |
 | Quero suporte oficial 24 horas por dia, 7 dias por semana | sim | **comunidade** |
-| Quero usá-lo sem instalar nada | sim | **app local (ou Android)**|**Escolha CastDeck se**privacidade, custo previsível, gravação local, saída vertical simultânea e propriedade de código são importantes.**Escolha StreamYard se** você precisa de uma operação totalmente gerenciada, suporte contratado e não deseja gerenciar um computador.
+| Quero usá-lo sem instalar nada | sim | **app local (ou Android)**|** Escolha CastDeck se **privacidade, custo previsível, gravação local, saída vertical simultânea e propriedade de código são importantes.** Escolha StreamYard se** você precisa de uma operação totalmente gerenciada, suporte contratado e não deseja gerenciar um computador.
 
-Leia a análise completa: [**CastDeck as a StreamYard alternative**](docs/streamyard-alternative.en.md) (também em [Português](docs/streamyard-alternative.pt-BR.md) e [Español](docs/streamyard-alternative.es.md) ).
+Leia a análise completa: [**CastDeck as a StreamYard alternative**](docs/streamyard-alternative.en.md) (também em [Português](docs/streamyard-alternative.pt-BR.md) e [Español](docs/streamyard-alternative.es.md)).
 
 ## Transferências
 
@@ -118,16 +118,14 @@ Host browser ──HTTP/WS──► Local server (Node) ──► FFmpeg ──�
  │ WebRTC ├─ guests (browser, mix-minus)
  ▼ ├─ MediaMTX (RTMP/SRT from drones/cameras)
  Canvas/Compositor ◄── scenes, graphics, overlays, replay
-```
-
-- **Servidor local** Express/WebSocket em `127.0.0.1` /LAN.
+```- **Servidor local** Express/WebSocket em ` 127.0.0.1` /LAN.
 - **WebRTC** para convidados, com TURN opcional para NAT difícil.
-- **FFmpeg**para composição/gravação/RTMP;**MediaMTX** para ingestão.
+- **FFmpeg ** para composição/gravação/RTMP;**MediaMTX** para ingestão.
 - **IU da Web sem estrutura**, veiculada pelo próprio app.
 
 ## Privacidade e segurança
 
-Studio video and audio stay on your device. The app contacts the website only to check for updates; it does not send your live content to CastDeck. Read [`SECURITY.md`](SECURITY.md) and [`PRIVACY.md`](PRIVACY.md). For vulnerabilities, use the private channel — do not open a public exploit issue.
+Studio video and audio stay on your device. The app contacts the website only to check for updates; it does not send your live content to CastDeck. Read [`SECURITY.md `](SECURITY.md) and [` PRIVACY.md`](PRIVACY.md). For vulnerabilities, use the private channel — do not open a public exploit issue.
 
 ## Apoie o projeto
 
@@ -135,7 +133,7 @@ CastDeck é gratuito e independente. Se ajudar na sua produção ao vivo, você 
 
 ## Licença e comunidade
 
-CastDeck is **free software under AGPL-3.0-or-later**, with an optional**commercial license** for embedding the code in proprietary products. Third-party components keep their own licenses; see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) and [`licenses/`](licenses/).
+CastDeck is **free software under AGPL-3.0-or-later **, with an optional** commercial license** for embedding the code in proprietary products. Third-party components keep their own licenses; see [`THIRD-PARTY-NOTICES.md `](THIRD-PARTY-NOTICES.md) and [` licenses/`](licenses/).
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — CLA and contribution rules
 - [`CLA.md`](CLA.md) — contributor agreement
