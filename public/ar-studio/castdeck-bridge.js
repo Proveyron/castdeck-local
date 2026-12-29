@@ -130,7 +130,6 @@
       <button type="button" class="cd-bridge-ov cd-hide-sm" id="cd-btn-ov" title="Sobrepor gráficos transparentes direto no PGM do CastDeck">PGM α</button>
       <button type="button" class="cd-bridge-pvw" id="cd-btn-qr" title="Abrir QR Code do controle remoto no celular (com retorno da tela)">QR</button>
       <button type="button" class="cd-bridge-pvw" id="cd-btn-outlink" title="Link da saída de vídeo do Cast AR (rede local e online / OBS / vMix)">Link</button>
-      <button type="button" class="cd-bridge-ov cd-hide-sm" id="cd-btn-vset" title="Alternar Modo Cenário Virtual 3D (Arena VIP, São Paulo, Rio, Loft)">Cenário</button>
     `;
     bar.insertBefore(wrap, anchor || null);
 
@@ -227,7 +226,18 @@
     };
     document.getElementById('cd-btn-qr').onclick = openRemoteQrModal;
     document.getElementById('cd-btn-outlink').onclick = openOutputLinkModal;
-    document.getElementById('cd-btn-vset').onclick = () => window.CastArVirtualSet?.toggle?.();
+    const navSp = document.getElementById('cd-nav-sports');
+    const navVs = document.getElementById('cd-nav-virtual');
+    const navTpl = document.getElementById('cd-nav-templates');
+    const navSpon = document.getElementById('cd-nav-sponsors');
+    if (navSp) navSp.onclick = () => { if (window.CastArVirtualSet?.isActive?.()) window.CastArVirtualSet.toggle(false); };
+    if (navVs) navVs.onclick = () => { if (!window.CastArVirtualSet?.isActive?.()) window.CastArVirtualSet.toggle(true); };
+    if (navTpl) navTpl.onclick = () => {
+      if (window.CastArTemplates?.openManager) window.CastArTemplates.openManager();
+      else if (window.Designer?.open) window.Designer.open();
+      else window.toast?.('Editor de templates indisponível.');
+    };
+    if (navSpon) navSpon.onclick = () => window.CastArSponsorWheel?.open?.();
     syncOvBtn();
     syncTally();
     setInterval(syncOvBtn, 1000);

@@ -47,7 +47,7 @@ const ICO_MIRACAST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 import { chooseRecordingsDir } from '../recdir.js';
 import { inspectFile, describeFormat } from '../media-support.js';
 import { mountHardwareSection } from './hwvideo-ui.js';
-import { editDestination, deleteDestination, toggleDestination, showKeyHelp, prepareDestination, destState, CONNECTABLE } from '../destinations.js';
+import { editDestination, deleteDestination, toggleDestination, showKeyHelp, prepareDestination, destState, destEncodingBadge, CONNECTABLE } from '../destinations.js';
 import { createOutputs } from './outputs.js';
 import { createReceivers } from './receivers.js';
 import { CALL_QUALITY_PROFILES, normalizeCallQuality, callQualitySettings, callQualityLabel, codecLabel, hostReturnProfile, preferCodec } from './codec-policy.js';
@@ -322,6 +322,10 @@ const TAB_GROUPS = [
 const KEYFRAME_OPTS = [[1, '1s'], [2, '2s (padrão)'], [3, '3s'], [4, '4s']];
 const BITRATE_OPTS = [
   [0, 'Automático (padrão do perfil)'],
+  [1000, '1.0 Mbps (1000 kbps · link limitado)'],
+  [1500, '1.5 Mbps (1500 kbps · servidor próprio)'],
+  [1800, '1.8 Mbps (1800 kbps · até 1.9 Mbps)'],
+  [2000, '2.0 Mbps (2000 kbps · 480p)'],
   [2500, '2.5 Mbps (Conexão modesta)'],
   [4500, '4.5 Mbps (HD padrão · YouTube/Twitch)'],
   [6000, '6.0 Mbps (Full HD recomendado)'],
@@ -333,7 +337,92 @@ const BITRATE_OPTS = [
   [25000, '25 Mbps (4K30)'],
   [35000, '35 Mbps (4K30 alta)'],
   [50000, '50 Mbps (4K60)'],
+  ['custom', 'Personalizado (kbps)'],
 ];
+const AUDIO_BITRATE_OPTS = [
+  [0, 'Automático (padrão do perfil)'],
+  [64, '64 kbps (econômico)'],
+  [96, '96 kbps (baixo)'],
+  [128, '128 kbps (padrão)'],
+  [160, '160 kbps (recomendado)'],
+  [192, '192 kbps (alta)'],
+  [256, '256 kbps (muito alta)'],
+  [320, '320 kbps (máxima)'],
+];
+const RATE_CONTROL_OPTS = [
+  ['cbr', 'CBR (taxa constante)'],
+  ['vbr', 'VBR (taxa variável)'],
+];
+const knownBitrateOpt = (v) => BITRATE_OPTS.some(([k]) => typeof k === 'number' && k === (Number(v) || 0));
+function bitrateComboHtml({ selectId, inputId, value = 0, disabled = false } = {}) {
+  const num = Number(value) || 0;
+  const selVal = num > 0 && !knownBitrateOpt(num) ? 'custom' : num;
+  const dis = disabled ? 'disabled' : '';
+  return `<div class="bitrate-combo">
+    <select class="input" id="${selectId}" ${dis}>
+      ${BITRATE_OPTS.map(([v, l]) => `<option value="${v}" ${String(v) === String(selVal) ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+    </select>
+    <span class="bitrate-num-wrap" title="Digite o bitrate de vídeo em kbps (ex.: 1500 ou 1920)">
+      <input class="input" id="${inputId}" type="number" min="300" max="60000" step="10" value="${num > 0 ? num : ''}" placeholder="kbps" ${dis}>
+      <span class="bitrate-unit">kbps</span>
+    </span>
+  </div>`;
+}
+function wireBitrateCombo(root, { selectId, inputId, audioSelectId, rcSelectId, totalId, getPreset, onChange } = {}) {
+  const sel = $('#' + selectId, root);
+  const inp = $('#' + inputId, root);
+  const asel = audioSelectId ? $('#' + audioSelectId, root) : null;
+  const rsel = rcSelectId ? $('#' + rcSelectId, root) : null;
+  const tot = totalId ? $('#' + totalId, root) : null;
+  if (!sel || !inp) return { read: () => 0, updateTotal: () => {} };
+  const read = () => {
+    const raw = Math.round(Number(inp.value) || 0);
+    if (raw >= 300 && raw <= 60000) return raw;
+    const sv = sel.value;
+    if (sv === 'custom') return raw > 0 ? raw : 0;
+    return Number(sv) || 0;
+  };
+  const updateTotal = () => {
+    if (!tot) return;
+    const pr = getPreset?.() || S.system?.presets?.[S.preset] || { videoKbps: 4500, audioKbps: 160 };
+    const vk = read() || pr.videoKbps || 4500;
+    const ak = (Number(asel?.value) || 0) || pr.audioKbps || 128;
+    const rc = (rsel?.value || S.rateControl || 'cbr').toUpperCase();
+    tot.textContent = `Total aprox.: ${(vk + ak).toLocaleString()} kbps (${vk} vídeo + ${ak} áudio · ${rc})`;
+  };
+  sel.onchange = () => {
+    if (sel.value === 'custom') {
+      if (!inp.value) inp.value = '1500';
+      inp.focus();
+    } else {
+      const v = Number(sel.value) || 0;
+      inp.value = v > 0 ? String(v) : '';
+    }
+    updateTotal();
+    onChange?.(read());
+  };
+  inp.oninput = () => {
+    const raw = Math.round(Number(inp.value) || 0);
+    if (!raw) sel.value = '0';
+    else if (knownBitrateOpt(raw)) sel.value = String(raw);
+    else sel.value = 'custom';
+    updateTotal();
+    onChange?.(read());
+  };
+  if (asel) asel.addEventListener('change', updateTotal);
+  if (rsel) rsel.addEventListener('change', updateTotal);
+  updateTotal();
+  return { read, updateTotal };
+}
+function broadcastAudioParams(presetId = S.preset) {
+  const pr = S.system?.presets?.[presetId] || {};
+  const explicit = Number(S.audioBitrate) || 0;
+  return {
+    audioKbps: explicit >= 32 ? explicit : (pr.audioKbps || 128),
+    allowLowAudio: explicit >= 32 && explicit < 128,
+    rateControl: S.rateControl === 'vbr' ? 'vbr' : 'cbr',
+  };
+}
 const lastTabOf = {}; // última sub-aba aberta em cada grupo
 
 installErrorToasts();
@@ -427,6 +516,8 @@ async function boot() {
   // NVENC foi retirado (quebrava o clock do áudio). O padrão é CPU; AMF continua disponível.
   S.encoder = encs.some((e) => e.id === S.brand.encoder) ? S.brand.encoder : 'libx264';
   S.bitrate = Number(S.brand.bitrate) || 0;
+  S.audioBitrate = Number(S.brand.audioBitrate) || 0;
+  S.rateControl = S.brand.rateControl === 'vbr' ? 'vbr' : 'cbr';
 
   const res = await lobby({
     mount: app,
@@ -3535,6 +3626,8 @@ async function buildStudio() {
         if (tabOpen('banners')) renderBannersPanel();
       },
       deleteBanner: (id) => deleteBannerById(id),
+      restoreDeletedBanner: () => restoreLastDeletedBanner(),
+      deletedBannerCount: () => deletedBanners.length,
       renderGcBar: () => renderGcBar(),
       openGraphicsTab: () => openSideTab('banners'),
       getWidgets: () => widgets,
@@ -9977,7 +10070,7 @@ const studioBody = () => {
   };
   S.brand.mediaPlaylist = mediaPlaylist;
   return {
-    brand: { ...S.brand, layout: S.layout, preset: S.preset, encoder: S.encoder, bitrate: S.bitrate, scenePlaylists, mediaPlaylist },
+    brand: { ...S.brand, layout: S.layout, preset: S.preset, encoder: S.encoder, bitrate: S.bitrate, audioBitrate: S.audioBitrate, rateControl: S.rateControl, scenePlaylists, mediaPlaylist },
     banners: S.banners,
     gcTemplates: S.gcTemplates || [],
     gcPacks: S.gcPacks || [],
@@ -11373,26 +11466,56 @@ function toggleBanner(id, data) {
 }
 
 // Mini player de GC em fita fina única: mostra apenas os GCs cadastrados pelo usuário + Playout/DSK/Diretor/Limpar
+const deletedBanners = [];
 function deleteBannerById(id) {
-  const gone = (S.banners || []).find((x) => x.id === id) || null;
-  S.banners = (S.banners || []).filter((x) => x.id !== id);
+  const arr = S.banners || [];
+  const index = arr.findIndex((x) => x.id === id);
+  const gone = index >= 0 ? arr[index] : null;
+  const linkedSceneIds = [];
+  for (const sc of (S.brand?.scenes || [])) {
+    if (sc && sc.banner === id) {
+      linkedSceneIds.push(sc.id);
+      sc.banner = null;
+      if (sc.bannerMode === 'set') sc.bannerMode = 'keep';
+    }
+  }
+  if (gone) {
+    deletedBanners.push({ banner: { ...gone }, index, linkedSceneIds });
+    if (deletedBanners.length > 10) deletedBanners.shift();
+  }
+  S.banners = arr.filter((x) => x.id !== id);
   if (S.activeBanner === id) {
     S.activeBanner = null;
     S.activeBannerTitle = '';
     clearTimeout(bannerTimer);
     comp.hideBanner();
   }
-  for (const sc of (S.brand?.scenes || [])) {
-    if (sc && sc.banner === id) {
-      sc.banner = null;
-      if (sc.bannerMode === 'set') sc.bannerMode = 'keep';
-    }
-  }
   try { productionScenes?.removeQuickGcByBanner?.(gone); } catch { }
   saveStudio();
   renderGcBar();
   if (tabOpen('banners')) renderBannersPanel();
   try { productionScenes?.refreshGfx?.(); } catch { }
+}
+function restoreLastDeletedBanner() {
+  const entry = deletedBanners.pop();
+  if (!entry?.banner) return false;
+  S.banners ||= [];
+  if (!S.banners.some((x) => x.id === entry.banner.id)) {
+    const pos = Math.max(0, Math.min(S.banners.length, entry.index));
+    S.banners.splice(pos, 0, entry.banner);
+  }
+  for (const sc of (S.brand?.scenes || [])) {
+    if (sc && entry.linkedSceneIds?.includes(sc.id) && !sc.banner) {
+      sc.banner = entry.banner.id;
+      sc.bannerMode = 'set';
+    }
+  }
+  saveStudio();
+  renderGcBar();
+  if (tabOpen('banners')) renderBannersPanel();
+  try { productionScenes?.refreshGfx?.(); } catch { }
+  toast?.((window.CDi18n?.t?.('GC restaurado') ?? 'GC restaurado') + ': ' + (entry.banner.title || ''), 'ok');
+  return true;
 }
 
 function renderGcBar() {
@@ -12696,10 +12819,19 @@ function renderOutputPanel() {
       <select class="input" id="o-preset" ${S.live ? 'disabled' : ''}>
         ${Object.entries(presets).filter(([, v]) => !v.vertical).map(([k, v]) => `<option value="${k}" ${k === S.preset ? 'selected' : ''}>${v.height}p ${v.fps}fps — ${(v.videoKbps / 1000).toFixed(1)} Mbps</option>`).join('')}
       </select></label>
-    <label class="field"><span>Taxa de bits (Bitrate de vídeo)</span>
-      <select class="input" id="o-bitrate" ${S.live ? 'disabled' : ''}>
-        ${BITRATE_OPTS.map(([v, l]) => `<option value="${v}" ${v === (S.bitrate || 0) ? 'selected' : ''}>${esc(l)}</option>`).join('')}
-      </select></label>
+    <label class="field"><span>Bitrate de vídeo (kbps)</span>
+      ${bitrateComboHtml({ selectId: 'o-bitrate', inputId: 'o-bitrate-num', value: S.bitrate || 0, disabled: !!S.live })}</label>
+    <div class="enc-row-grid">
+      <label class="field"><span>Bitrate de áudio</span>
+        <select class="input" id="o-audio-bitrate" ${S.live ? 'disabled' : ''}>
+          ${AUDIO_BITRATE_OPTS.map(([v, l]) => `<option value="${v}" ${v === (S.audioBitrate || 0) ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+        </select></label>
+      <label class="field"><span>Controle de taxa</span>
+        <select class="input" id="o-rc" ${S.live ? 'disabled' : ''}>
+          ${RATE_CONTROL_OPTS.map(([v, l]) => `<option value="${v}" ${v === (S.rateControl || 'cbr') ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+        </select></label>
+    </div>
+    <p class="hint enc-total-hint" id="o-enc-total"></p>
     <label class="field"><span>Encoder (FFmpeg)</span>
       <select class="input" id="o-enc" ${S.live ? 'disabled' : ''}>
         ${S.system.ffmpeg.encoders.map((e) => `<option value="${e.id}" ${e.id === S.encoder ? 'selected' : ''}>${esc(e.label)}${e.hw ? ' (GPU)' : ''}</option>`).join('')}
@@ -12713,7 +12845,8 @@ function renderOutputPanel() {
         ${st.outputs
         .map((o) => {
           const [cls, label] = stateLabel[o.state] || ['', o.state];
-          return `<div class="dest-row"><div class="meta"><strong>${esc(o.name)}</strong><span>${o.kind === 'record' ? esc(o.file || '') : fmtBytes(o.bytes) + ' enviados'}${o.restarts ? ` · ${o.restarts} reconexões` : ''}${o.error && o.state !== 'live' ? ' · ' + esc(o.error) : ''}</span></div><span class="pill ${cls}">${label}</span></div>`;
+          const encInfo = o.encoding ? ` · ${o.encoding.videoKbps}k/${o.encoding.audioKbps}k ${String(o.encoding.rateControl || 'cbr').toUpperCase()}${o.encoding.transcoded ? ' (individual)' : ''}` : '';
+          return `<div class="dest-row"><div class="meta"><strong>${esc(o.name)}</strong><span>${o.kind === 'record' ? esc(o.file || '') : fmtBytes(o.bytes) + ' enviados'}${encInfo}${o.restarts ? ` · ${o.restarts} reconexões` : ''}${o.error && o.state !== 'live' ? ' · ' + esc(o.error) : ''}</span></div><span class="pill ${cls}">${label}</span></div>`;
         })
         .join('')}
       </div>`
@@ -12726,8 +12859,9 @@ function renderOutputPanel() {
         .map(
           (d) => {
             const st = destState(d);
+            const encBadge = destEncodingBadge(d);
             return `<div class="dest-row dm-row" data-id="${d.id}"><span class="plat ${d.platform}" style="width:30px;height:30px;font-size:11px;flex:none">${PLATFORMS[d.platform]?.short || '⚡'}</span>
-                <div class="meta"><strong>${esc(d.name)} ${fmtBadge(d)} <span class="dest-chip ${st.cls}">${st.cls === 'ok' ? '●' : '!'} ${esc(st.label)}</span></strong><span>${esc(d.url)}${d.hasKey || d.connectionId ? '' : ' · <b style="color:var(--warn)">sem chave</b>'}</span></div>
+                <div class="meta"><strong>${esc(d.name)} ${fmtBadge(d)}${encBadge ? ` <span class="d-enc-badge" title="Codificação individual">${esc(encBadge)}</span>` : ''} <span class="dest-chip ${st.cls}">${st.cls === 'ok' ? '●' : '!'} ${esc(st.label)}</span></strong><span>${esc(d.url)}${d.hasKey || d.connectionId ? '' : ' · <b style="color:var(--warn)">sem chave</b>'}</span></div>
                 <label class="switch" title="Marcado por padrão ao transmitir"><input type="checkbox" data-dtog ${d.enabled ? 'checked' : ''}><span></span></label>
                 ${d.connectionId ? `<button class="btn ghost sm" data-dprep title="Criar/renovar a live agora">${'Renovar'}</button>` : ''}
                 <button class="btn ghost sm icon" data-dedit title="Editar (nome, servidor e chave)" aria-label="Editar destino">${icons.edit}</button>
@@ -12739,17 +12873,31 @@ function renderOutputPanel() {
     }</div>
     <p class="hint" style="margin-top:8px">A chave fica salva só neste aparelho. O botão ligado deixa o destino já marcado quando você clicar em Transmitir.</p>
     <p class="hint">Para enviar o vídeo para OBS/vMix (sem internet, pela rede local), use a aba <b>Sinais</b>.</p>`;
+  const oBr = wireBitrateCombo(p, {
+    selectId: 'o-bitrate',
+    inputId: 'o-bitrate-num',
+    audioSelectId: 'o-audio-bitrate',
+    rcSelectId: 'o-rc',
+    totalId: 'o-enc-total',
+    getPreset: () => S.system.presets[S.preset],
+    onChange: (v) => { S.bitrate = v; saveStudio(); },
+  });
   $('#o-preset', p).onchange = (e) => {
     S.preset = e.target.value;
     applyPreset();
+    oBr.updateTotal();
+    saveStudio();
+  };
+  $('#o-audio-bitrate', p).onchange = (e) => {
+    S.audioBitrate = Number(e.target.value) || 0;
+    saveStudio();
+  };
+  $('#o-rc', p).onchange = (e) => {
+    S.rateControl = e.target.value === 'vbr' ? 'vbr' : 'cbr';
     saveStudio();
   };
   $('#o-enc', p).onchange = (e) => {
     S.encoder = e.target.value;
-    saveStudio();
-  };
-  $('#o-bitrate', p).onchange = (e) => {
-    S.bitrate = Number(e.target.value) || 0;
     saveStudio();
   };
   const destOf = (el) => S.destinations.find((d) => d.id === el.closest('[data-id]')?.dataset.id);
@@ -13002,6 +13150,7 @@ async function startVertical({ destinationIds, record, linked = false }) {
         presetInfo: S.system.presets[id],
         encoder: verticalEncoder,
         videoKbps: S.bitrate || S.system.presets[id]?.videoKbps,
+        ...broadcastAudioParams(id),
         keyframeSec: Number(S.brand.keyframeSec) || 2,
       });
       syncAudioGroupsState();
@@ -13053,7 +13202,7 @@ async function startVertical({ destinationIds, record, linked = false }) {
     // horizontal já usa h264_amf, o vertical vai para CPU em vez de disputar o
     // hardware e encerrar com "no packets" (RX 580 e afins).
     const verticalEncoder = S.encoder === 'h264_amf' ? 'libx264' : S.encoder;
-    const startOnce = (encoder = verticalEncoder) => vBroadcaster.start({ studioId, stream: vStream, destinationIds, record, preset: id, presetInfo: S.system.presets[id], encoder, vertical: true });
+    const startOnce = (encoder = verticalEncoder) => vBroadcaster.start({ studioId, stream: vStream, destinationIds, record, preset: id, presetInfo: S.system.presets[id], encoder, vertical: true, videoKbps: S.bitrate || S.system.presets[id]?.videoKbps, ...broadcastAudioParams(id), keyframeSec: Number(S.brand.keyframeSec) || 2 });
     let st;
     try {
       st = await startOnce();
@@ -13188,7 +13337,8 @@ async function startLocalOutput() {
       presetInfo: S.system.presets[S.preset],
       encoder: S.encoder,
       videoKbps: S.bitrate || S.system.presets[S.preset].videoKbps,
-        keyframeSec: Number(S.brand.keyframeSec) || 2,
+      ...broadcastAudioParams(S.preset),
+      keyframeSec: Number(S.brand.keyframeSec) || 2,
     });
     S.status = st;
     outputs?.refresh?.();
@@ -13416,18 +13566,25 @@ async function openRecordModal() {
     </div>
     <div class="rec-where" id="gl-where"><span class="rw-lbl">Gravações em</span><code id="gl-dir-path" title="${esc(recDir)}">${esc(recDir)}</code><button class="btn sm ghost" id="gl-dir" type="button">Alterar…</button></div>
     ${audioAdvancedBlockHtml({ recH, recV, recVisible: true, vertical: vChecked })}
-    <div class="row" style="margin-top:10px">
-      <label class="field grow"><span>Qualidade</span><select class="input" id="gl-preset">${Object.entries(S.system.presets)
+    <div class="enc-row-grid enc-two" style="margin-top:10px">
+      <label class="field"><span>Qualidade</span><select class="input" id="gl-preset">${Object.entries(S.system.presets)
       .filter(([, v]) => !v.vertical)
       .map(([k, v]) => `<option value="${k}" ${k === S.preset ? 'selected' : ''}>${v.height}p${v.fps} · ${(v.videoKbps / 1000).toFixed(1)} Mbps</option>`)
       .join('')}</select></label>
-      <label class="field grow"><span>Taxa de bits</span><select class="input" id="gl-bitrate">${BITRATE_OPTS
-      .map(([v, l]) => `<option value="${v}" ${v === (S.bitrate || 0) ? 'selected' : ''}>${esc(l)}</option>`)
-      .join('')}</select></label>
-      <label class="field grow"><span>Encoder</span><select class="input" id="gl-enc">${S.system.ffmpeg.encoders
+      <label class="field"><span>Encoder</span><select class="input" id="gl-enc">${S.system.ffmpeg.encoders
       .map((e) => `<option value="${e.id}" ${e.id === S.encoder ? 'selected' : ''}>${esc(e.label)}</option>`)
       .join('')}</select></label>
     </div>
+    <label class="field" style="margin-top:8px"><span>Bitrate de vídeo (kbps)</span>${bitrateComboHtml({ selectId: 'gl-bitrate', inputId: 'gl-bitrate-num', value: S.bitrate || 0 })}</label>
+    <div class="enc-row-grid">
+      <label class="field"><span>Bitrate de áudio</span><select class="input" id="gl-audio-bitrate">${AUDIO_BITRATE_OPTS
+      .map(([v, l]) => `<option value="${v}" ${v === (S.audioBitrate || 0) ? 'selected' : ''}>${esc(l)}</option>`)
+      .join('')}</select></label>
+      <label class="field"><span>Controle de taxa</span><select class="input" id="gl-rc">${RATE_CONTROL_OPTS
+      .map(([v, l]) => `<option value="${v}" ${v === (S.rateControl || 'cbr') ? 'selected' : ''}>${esc(l)}</option>`)
+      .join('')}</select></label>
+    </div>
+    <p class="hint enc-total-hint" id="gl-enc-total"></p>
     ${S.system.ffmpeg.available ? '' : `<p class="hint" style="color:hsl(354 90% 72%)">${esc(S.system.ffmpeg.error)}</p>`}
     <div class="modal-actions"><button class="btn" data-close>Cancelar</button><button class="btn primary" id="gl-go">${icons.record} Começar a gravar</button></div>`,
     {
@@ -13444,18 +13601,31 @@ async function openRecordModal() {
           c.textContent = dir;
           c.title = dir;
         };
+        const recBr = wireBitrateCombo(m, {
+          selectId: 'gl-bitrate',
+          inputId: 'gl-bitrate-num',
+          audioSelectId: 'gl-audio-bitrate',
+          rcSelectId: 'gl-rc',
+          totalId: 'gl-enc-total',
+          getPreset: () => S.system.presets[$('#gl-preset', m)?.value || S.preset],
+        });
+        $('#gl-preset', m)?.addEventListener('change', () => recBr.updateTotal());
         $('#gl-go', m).onclick = () => {
           const vertical = isHV();
+          const rawVk = Math.round(Number($('#gl-bitrate-num', m)?.value) || 0);
+          if (rawVk > 0 && (rawVk < 300 || rawVk > 60000)) return toast('O bitrate de vídeo deve ficar entre 300 e 60000 kbps.', 'err');
           const advanced = !!S.brand.audioAdvanced;
           const recordBusH = advanced ? normalizeAudioBus($('#gl-rec-audio-h', m)?.value) : 'program';
           const recordBusV = advanced ? normalizeAudioBus($('#gl-rec-audio-v', m)?.value || recordBusH) : 'program';
-          close({ vertical, preset: $('#gl-preset', m).value, bitrate: Number($('#gl-bitrate', m).value) || 0, encoder: $('#gl-enc', m).value, advanced, recordBusH, recordBusV });
+          close({ vertical, preset: $('#gl-preset', m).value, bitrate: recBr.read(), audioBitrate: Number($('#gl-audio-bitrate', m)?.value) || 0, rateControl: $('#gl-rc', m)?.value === 'vbr' ? 'vbr' : 'cbr', encoder: $('#gl-enc', m).value, advanced, recordBusH, recordBusV });
         };
       },
     },
   );
   if (!result) return;
   if (typeof result.bitrate === 'number') S.bitrate = result.bitrate;
+  if (typeof result.audioBitrate === 'number') S.audioBitrate = result.audioBitrate;
+  if (result.rateControl === 'cbr' || result.rateControl === 'vbr') S.rateControl = result.rateControl;
   if (result.preset !== S.preset) {
     S.preset = result.preset;
     applyPreset();
@@ -13499,6 +13669,7 @@ async function startRecording({ vertical }) {
         presetInfo: S.system.presets[S.preset],
         encoder: S.encoder,
         videoKbps: S.bitrate || S.system.presets[S.preset].videoKbps,
+        ...broadcastAudioParams(S.preset),
         keyframeSec: Number(S.brand.keyframeSec) || 2,
       });
       syncAudioGroupsState();
@@ -13521,6 +13692,7 @@ async function startRecording({ vertical }) {
         presetInfo: S.system.presets[S.preset],
         encoder: S.encoder,
         videoKbps: S.bitrate || S.system.presets[S.preset].videoKbps,
+        ...broadcastAudioParams(S.preset),
         keyframeSec: Number(S.brand.keyframeSec) || 2,
       });
       S.status = st;
@@ -13637,11 +13809,12 @@ async function openGoLive() {
   const destRow = (d, name, checked) => {
     const st = destState(d);
     const adv = audioAdvancedOn();
+    const encBadge = destEncodingBadge(d);
     return `<div class="list-item card check gl-dest gl-dest-wrap">
       <label class="gl-dest-pick">
         <input type="checkbox" name="${name}" value="${d.id}" ${checked ? 'checked' : ''}>
         <span class="plat ${d.platform}">${PLATFORMS[d.platform]?.short || '⚡'}</span>
-        <span class="meta"><strong>${esc(d.name)} ${fmtBadge(d)} <span class="dest-chip ${st.cls}">${st.cls === 'ok' ? '●' : '!'} ${esc(st.label)}</span></strong><span>${esc(d.url)}${d.hasKey || d.connectionId ? '' : ' · sem chave'}</span></span>
+        <span class="meta"><strong>${esc(d.name)} ${fmtBadge(d)}${encBadge ? ` <span class="d-enc-badge" title="Codificação individual">${esc(encBadge)}</span>` : ''} <span class="dest-chip ${st.cls}">${st.cls === 'ok' ? '●' : '!'} ${esc(st.label)}</span></strong><span>${esc(d.url)}${d.hasKey || d.connectionId ? '' : ' · sem chave'}</span></span>
       </label>
       <label class="gl-audio-pick" data-gl-audio-wrap="${d.id}" ${adv ? '' : 'hidden'}>
         <span>Áudio</span>
@@ -13683,21 +13856,28 @@ async function openGoLive() {
     ${isAlreadyRecording ? '<p class="hint" style="color:var(--ok);margin:6px 0">⏺ Gravação local já está ativa.</p>' : `<label class="check gl-rec-row"><input type="checkbox" id="gl-rec" ${S.brand.liveRec ? 'checked' : ''}> <span>Também gravar MP4 neste PC <span class="hint" id="gl-rec-hint">${vChecked ? '(horizontal e vertical)' : ''}</span></span></label>`}
     <div class="rec-where" id="gl-where" ${isAlreadyRecording || S.brand.liveRec ? '' : 'hidden'}><span class="rw-lbl">Gravações em</span><code id="gl-dir-path" title="${esc(recDir)}">${esc(recDir)}</code><button class="btn sm ghost" id="gl-dir" type="button">Alterar…</button></div>
     ${audioAdvancedBlockHtml({ recH: normalizeAudioBus(S.brand.recordAudioBus), recV: normalizeAudioBus(S.brand.recordAudioBusV || S.brand.recordAudioBus), recVisible: !!S.recording || !!S.brand.liveRec, vertical: vChecked })}
-    <div class="row" style="margin-top:10px">
-      <label class="field grow"><span>Qualidade (horizontal)</span><select class="input" id="gl-preset">${Object.entries(S.system.presets)
+    <div class="enc-row-grid enc-two" style="margin-top:10px">
+      <label class="field"><span>Qualidade (horizontal)</span><select class="input" id="gl-preset">${Object.entries(S.system.presets)
       .filter(([, v]) => !v.vertical)
       .map(([k, v]) => `<option value="${k}" ${k === S.preset ? 'selected' : ''}>${v.height}p${v.fps} · ${(v.videoKbps / 1000).toFixed(1)} Mbps</option>`)
       .join('')}</select></label>
-      <label class="field grow"><span>Taxa de bits</span><select class="input" id="gl-bitrate">${BITRATE_OPTS
-      .map(([v, l]) => `<option value="${v}" ${v === (S.bitrate || 0) ? 'selected' : ''}>${esc(l)}</option>`)
-      .join('')}</select></label>
-      <label class="field grow"><span>Encoder</span><select class="input" id="gl-enc">${S.system.ffmpeg.encoders
+      <label class="field"><span>Encoder</span><select class="input" id="gl-enc">${S.system.ffmpeg.encoders
       .map((e) => `<option value="${e.id}" ${e.id === S.encoder ? 'selected' : ''}>${esc(e.label)}</option>`)
       .join('')}</select></label>
-      <label class="field grow"><span>Keyframe (GOP)</span><select class="input" id="gl-gop">${KEYFRAME_OPTS
+    </div>
+    <label class="field" style="margin-top:8px"><span>Bitrate de vídeo (kbps)</span>${bitrateComboHtml({ selectId: 'gl-bitrate', inputId: 'gl-bitrate-num', value: S.bitrate || 0 })}</label>
+    <div class="enc-row-grid">
+      <label class="field"><span>Bitrate de áudio</span><select class="input" id="gl-audio-bitrate">${AUDIO_BITRATE_OPTS
+      .map(([v, l]) => `<option value="${v}" ${v === (S.audioBitrate || 0) ? 'selected' : ''}>${esc(l)}</option>`)
+      .join('')}</select></label>
+      <label class="field"><span>Controle de taxa</span><select class="input" id="gl-rc">${RATE_CONTROL_OPTS
+      .map(([v, l]) => `<option value="${v}" ${v === (S.rateControl || 'cbr') ? 'selected' : ''}>${esc(l)}</option>`)
+      .join('')}</select></label>
+      <label class="field"><span>Keyframe (GOP)</span><select class="input" id="gl-gop">${KEYFRAME_OPTS
       .map(([v, l]) => `<option value="${v}" ${v === (Number(S.brand.keyframeSec) || 2) ? 'selected' : ''}>${esc(l)}</option>`)
       .join('')}</select></label>
     </div>
+    <p class="hint enc-total-hint" id="gl-enc-total"></p>
     <div class="gl-check" id="gl-check"></div>
     <label class="check gl-count-row"><input type="checkbox" id="gl-count" ${S.brand.liveCountdown !== false ? 'checked' : ''}> <span>Contagem 3‑2‑1 antes de entrar <span class="hint">(só aparece aqui no estúdio)</span></span></label>
     ${S.system.ffmpeg.available ? '' : `<p class="hint" style="color:hsl(354 90% 72%)">${esc(S.system.ffmpeg.error)}</p>`}
@@ -13808,6 +13988,15 @@ async function openGoLive() {
           c.textContent = dir;
           c.title = dir;
         };
+        const glBr = wireBitrateCombo(m, {
+          selectId: 'gl-bitrate',
+          inputId: 'gl-bitrate-num',
+          audioSelectId: 'gl-audio-bitrate',
+          rcSelectId: 'gl-rc',
+          totalId: 'gl-enc-total',
+          getPreset: () => S.system.presets[$('#gl-preset', m)?.value || S.preset],
+        });
+        $('#gl-preset', m)?.addEventListener('change', () => glBr.updateTotal());
         $('#gl-go', m).onclick = () => {
           const vertical = isHV();
           const destinationIds = $$('input[name=dest]:checked', m).map((i) => i.value);
@@ -13816,18 +14005,22 @@ async function openGoLive() {
           if (!destinationIds.length && !vDestinationIds.length) return toast('Selecione ao menos um destino de transmissão.', 'err');
           if (!destinationIds.length) return toast('Escolha um destino horizontal.', 'err');
           if (vertical && !vDestinationIds.length) return toast('Escolha um destino vertical.', 'err');
+          const rawVk = Math.round(Number($('#gl-bitrate-num', m)?.value) || 0);
+          if (rawVk > 0 && (rawVk < 300 || rawVk > 60000)) return toast('O bitrate de vídeo deve ficar entre 300 e 60000 kbps.', 'err');
           const advanced = !!S.brand.audioAdvanced;
           const destAudio = {};
           if (advanced) $$('.gl-dest-audio', m).forEach((sel) => { destAudio[sel.dataset.glAudio] = normalizeAudioBus(sel.value); });
           const recordBusH = advanced ? normalizeAudioBus($('#gl-rec-audio-h', m)?.value) : 'program';
           const recordBusV = advanced ? normalizeAudioBus($('#gl-rec-audio-v', m)?.value || recordBusH) : 'program';
-          close({ destinationIds, vDestinationIds, record, preset: $('#gl-preset', m).value, bitrate: Number($('#gl-bitrate', m).value) || 0, encoder: $('#gl-enc', m).value, keyframeSec: Number($('#gl-gop', m)?.value) || 2, vertical, countdown: !!$('#gl-count', m)?.checked, advanced, destAudio, recordBusH, recordBusV });
+          close({ destinationIds, vDestinationIds, record, preset: $('#gl-preset', m).value, bitrate: glBr.read(), audioBitrate: Number($('#gl-audio-bitrate', m)?.value) || 0, rateControl: $('#gl-rc', m)?.value === 'vbr' ? 'vbr' : 'cbr', encoder: $('#gl-enc', m).value, keyframeSec: Number($('#gl-gop', m)?.value) || 2, vertical, countdown: !!$('#gl-count', m)?.checked, advanced, destAudio, recordBusH, recordBusV });
         };
       },
     },
   );
   if (!result) return;
   if (typeof result.bitrate === 'number') S.bitrate = result.bitrate;
+  if (typeof result.audioBitrate === 'number') S.audioBitrate = result.audioBitrate;
+  if (result.rateControl === 'cbr' || result.rateControl === 'vbr') S.rateControl = result.rateControl;
   if (result.preset !== S.preset) {
     S.preset = result.preset;
     applyPreset();
@@ -13940,6 +14133,7 @@ async function startLive({ destinationIds, record, vertical }) {
         presetInfo: S.system.presets[S.preset],
         encoder: S.encoder,
         videoKbps: S.bitrate || S.system.presets[S.preset].videoKbps,
+        ...broadcastAudioParams(S.preset),
         keyframeSec: Number(S.brand.keyframeSec) || 2,
       });
       syncAudioGroupsState();
@@ -13974,6 +14168,7 @@ async function startLive({ destinationIds, record, vertical }) {
         presetInfo: S.system.presets[S.preset],
         encoder: S.encoder,
         videoKbps: S.bitrate || S.system.presets[S.preset].videoKbps,
+        ...broadcastAudioParams(S.preset),
         keyframeSec: Number(S.brand.keyframeSec) || 2,
       });
       S.status = st;
@@ -14817,7 +15012,7 @@ async function openAddCamera() {
 
 const CASTLINK_RELEASE_API = 'https://api.github.com/repos/aloproducao2/castlink-apk/releases/latest';
 // Fallback: release atual. Ao abrir o modal, o launcher consulta a API e troca pelo APK mais recente.
-let castlinkApkUrl = 'https://github.com/aloproducao2/castlink-apk/releases/download/v2.2.0/CastLink-2.2.0.apk';
+let castlinkApkUrl = 'https://github.com/aloproducao2/castlink-apk/releases/download/v2.9.4/CastLink-2.9.4.apk';
 async function refreshCastlinkApk(onUpdate) {
   try {
     const r = await fetch(CASTLINK_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });

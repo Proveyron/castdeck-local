@@ -3325,8 +3325,25 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
   })();
   function pushQuickGcHistory(title, subtitle) {
     const k = `${title}|${subtitle}`.toLowerCase();
-    quickGcHistory = [{ title, subtitle }, ...quickGcHistory.filter((x) => `${x.title}|${x.subtitle}`.toLowerCase() !== k)].slice(0, 5);
+    const prev = quickGcHistory.find((x) => `${x.title}|${x.subtitle}`.toLowerCase() === k);
+    const rest = quickGcHistory.filter((x) => `${x.title}|${x.subtitle}`.toLowerCase() !== k);
+    const pinned = rest.filter((x) => x.pinned);
+    const unpinned = rest.filter((x) => !x.pinned);
+    const nextItem = { title, subtitle, pinned: !!prev?.pinned };
+    quickGcHistory = nextItem.pinned
+      ? [nextItem, ...pinned, ...unpinned].slice(0, Math.max(5, pinned.length + 1))
+      : [...pinned, nextItem, ...unpinned.slice(0, 4)];
     try { localStorage.setItem(QUICK_GC_HIST_KEY, JSON.stringify(quickGcHistory)); } catch {}
+  }
+  function togglePinQuickGc(idx) {
+    const it = quickGcHistory[idx];
+    if (!it) return;
+    it.pinned = !it.pinned;
+    const pinned = quickGcHistory.filter((x) => x.pinned);
+    const unpinned = quickGcHistory.filter((x) => !x.pinned);
+    quickGcHistory = [...pinned, ...unpinned];
+    try { localStorage.setItem(QUICK_GC_HIST_KEY, JSON.stringify(quickGcHistory)); } catch {}
+    refreshGfx();
   }
   function removeQuickGcHistory(idx) {
     if (idx < 0 || idx >= quickGcHistory.length) return;
@@ -3446,6 +3463,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
       <div class="sw-obs-head">
         <div class="sw-obs-title"><b>${t('GCs & Gráficos')}</b><span class="sw-obs-cnt">${banners.length}</span></div>
         <div class="osc-scene-tools">
+          ${(gfx?.deletedBannerCount?.() || 0) > 0 ? `<button data-act="gc-undo" title="${t('Restaurar último GC apagado')}" aria-label="${t('Restaurar último GC apagado')}">↩</button>` : ''}
           <button data-act="gc-new" class="osc-add-btn" title="${t('Banner rápido')}" aria-label="${t('Banner rápido')}">+</button>
           <button data-act="gc-open" title="${t('Abrir painel Grafismo')}" aria-label="${t('Abrir painel Grafismo')}">${ICO_PALETTE}</button>
           <button data-act="gc-off" class="danger" ${onId ? '' : 'disabled'} title="${onId ? t('Tirar GC do ar') : t('Nada no ar agora')}" aria-label="${t('Tirar GC do ar')}">${ICO_STOP}</button>
@@ -3455,7 +3473,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         <input type="text" class="sw-qgc-inp" id="sw-qgc-inp" placeholder="${t('Título | Subtítulo (Enter sobe)')}" autocomplete="off" maxlength="120" title="${t('Digite Título | Subtítulo e aperte Enter para subir o GC na hora')}">
         <button type="button" class="sw-qgc-go" data-act="qgc-go" title="${t('Subir GC agora')}">▶</button>
       </div>
-      ${quickGcHistory.length ? `<div class="sw-qgc-hist" title="${t('Histórico rápido (últimos 5)')}">${quickGcHistory.map((h, i) => `<span class="sw-qgc-chip-wrap" data-qgc-i="${i}"><button type="button" class="sw-qgc-chip" data-act="qgc-hist" data-qgc-i="${i}" title="${esc(h.title)}${h.subtitle ? ' — ' + esc(h.subtitle) : ''}">${esc(h.title)}</button><button type="button" class="sw-qgc-chip-x" data-act="qgc-del" data-qgc-i="${i}" title="${t('Remover do histórico')}" aria-label="${t('Remover do histórico')}">×</button></span>`).join('')}</div>` : ''}
+      ${quickGcHistory.length ? `<div class="sw-qgc-hist" title="${t('Histórico rápido (últimos 5)')}">${quickGcHistory.map((h, i) => `<span class="sw-qgc-chip-wrap${h.pinned ? ' is-pinned' : ''}" data-qgc-i="${i}"><button type="button" class="sw-qgc-chip-pin${h.pinned ? ' on' : ''}" data-act="qgc-pin" data-qgc-i="${i}" title="${h.pinned ? t('Desafixar título rápido') : t('Fixar título rápido')}" aria-label="${h.pinned ? t('Desafixar título rápido') : t('Fixar título rápido')}">★</button><button type="button" class="sw-qgc-chip" data-act="qgc-hist" data-qgc-i="${i}" title="${esc(h.title)}${h.subtitle ? ' — ' + esc(h.subtitle) : ''}">${esc(h.title)}</button><button type="button" class="sw-qgc-chip-x" data-act="qgc-del" data-qgc-i="${i}" title="${t('Remover do histórico')}" aria-label="${t('Remover do histórico')}">×</button></span>`).join('')}</div>` : ''}
       <div class="sw-gc-list">${listHtml}</div>
       <div class="sw-ov-strip">
         ${wgChips}${dskChips}${ccChip}${arChip}
@@ -3660,6 +3678,16 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         if (act === 'qgc-del') {
           e.stopPropagation();
           removeQuickGcHistory(+b.dataset.qgcI);
+          return;
+        }
+        if (act === 'qgc-pin') {
+          e.stopPropagation();
+          togglePinQuickGc(+b.dataset.qgcI);
+          return;
+        }
+        if (act === 'gc-undo') {
+          e.stopPropagation();
+          gfx?.restoreDeletedBanner?.();
           return;
         }
         if (act === 'gc-del') {
@@ -3950,6 +3978,7 @@ export function createProductionScenes({ S, comp, $, toast, modal, promptDialog,
         e.stopPropagation();
         showCtxMenu(e.clientX, e.clientY, [
           { label: t('Subir GC agora'), run: () => fireQuickGc(it.subtitle ? `${it.title} | ${it.subtitle}` : it.title) },
+          { label: it.pinned ? t('Desafixar título rápido') : t('Fixar título rápido'), run: () => togglePinQuickGc(qi) },
           { sep: true },
           { label: t('Apagar título rápido'), danger: true, run: () => removeQuickGcHistory(qi) },
           ...(quickGcHistory.length > 1 ? [{ label: t('Limpar histórico'), danger: true, run: () => clearQuickGcHistory() }] : []),

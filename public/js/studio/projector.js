@@ -474,6 +474,12 @@ export function createProjectors({ S, getStreams, getMixer, getVfx, getComp, get
               if (sr.ok) {
                 const j = await sr.json();
                 if (Array.isArray(j?.screens)) osScreens = j.screens;
+              } else if (sr.status === 404) {
+                const hint = document.createElement('p');
+                hint.className = 'hint';
+                hint.style.cssText = 'color:#fde68a;margin-top:6px;font-size:11.5px';
+                hint.textContent = (window.CDi18n?.t?.('Detecção avançada de monitores indisponível — reinicie o CastDeck para ativar o envio automático para outra tela.') ?? 'Detecção avançada de monitores indisponível — reinicie o CastDeck para ativar o envio automático para outra tela.');
+                $('#pj-screens', el)?.appendChild(hint);
               }
             } catch {}
             loading = false;

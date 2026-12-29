@@ -24,6 +24,27 @@ async function renameRetry(from, to) {
   }
 }
 
+const VALID_DEST_PRESETS = new Set(['480p30', '720p30', '720p60', '1080p30', '1080p60', '2160p30', '2160p60', 'v720p30', 'v1080p30']);
+const VALID_DEST_ENCODERS = new Set(['libx264', 'h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_videotoolbox', 'h264_vaapi', 'h264_v4l2m2m', 'h264_rkmpp']);
+export function sanitizeDestEncoding(raw) {
+  if (!raw || typeof raw !== 'object') return { custom: false, videoKbps: 0, audioKbps: 0, rateControl: '', preset: '', keyframeSec: 0, encoder: '' };
+  const vk = Math.round(Number(raw.videoKbps) || 0);
+  const ak = Math.round(Number(raw.audioKbps) || 0);
+  const rc = String(raw.rateControl || '').trim().toLowerCase();
+  const pr = String(raw.preset || '').trim();
+  const kf = Number(raw.keyframeSec) || 0;
+  const enc = String(raw.encoder || '').trim();
+  return {
+    custom: !!raw.custom,
+    videoKbps: vk >= 300 && vk <= 60000 ? vk : 0,
+    audioKbps: ak >= 32 && ak <= 320 ? ak : 0,
+    rateControl: rc === 'cbr' || rc === 'vbr' ? rc : '',
+    preset: VALID_DEST_PRESETS.has(pr) ? pr : '',
+    keyframeSec: [1, 2, 3, 4].includes(kf) ? kf : 0,
+    encoder: VALID_DEST_ENCODERS.has(enc) ? enc : '',
+  };
+}
+
 export class Store {
   constructor(dir) {
     this.dir = dir;
@@ -304,6 +325,9 @@ export class Store {
       // Bus de áudio usado por este destino na tela de transmissão ('program' = Master; A–G = auxiliar).
       // Só sobrescreve quando o campo veio no body; editar nome/chave não pode apagar a escolha salva.
       ...(input.audioBus === undefined ? {} : { audioBus: (() => { const v = String(input.audioBus || 'program').trim(); return v === 'program' ? 'program' : /^[A-Ga-g]$/.test(v) ? v.toUpperCase() : 'program'; })() }),
+      // Parâmetros individuais de codificação (bitrate vídeo/áudio, CBR/VBR, preset, GOP).
+      // Só sobrescreve quando o campo veio no body para não apagar ajustes ao ligar/desligar o destino.
+      ...(input.encoding === undefined ? {} : { encoding: sanitizeDestEncoding(input.encoding) }),
     };
     for (const k of Object.keys(clean)) if (clean[k] === undefined) delete clean[k];
     if (input.id) {

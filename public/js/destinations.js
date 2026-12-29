@@ -27,17 +27,32 @@ export function destState(d) {
   return { key: 'key', label: T('Chave salva'), cls: 'ok' };
 }
 
+// Resumo compacto da codificação individual do destino (ex.: "1500k · 128k · CBR").
+export function destEncodingBadge(d) {
+  const e = d?.encoding;
+  if (!e || !e.custom) return '';
+  const parts = [];
+  if (e.preset) parts.push(e.preset.replace(/^v/, ''));
+  if (e.videoKbps > 0) parts.push(`${e.videoKbps}k`);
+  if (e.audioKbps > 0) parts.push(`A:${e.audioKbps}k`);
+  if (e.rateControl === 'cbr' || e.rateControl === 'vbr') parts.push(e.rateControl.toUpperCase());
+  if (e.keyframeSec > 0) parts.push(`GOP ${e.keyframeSec}s`);
+  if (e.encoder) parts.push(e.encoder === 'libx264' ? 'x264' : e.encoder.replace(/^h264_/, '').toUpperCase());
+  return parts.join(' · ') || T('Personalizado');
+}
+
 // Card de destino (dashboard e estúdio usam o mesmo desenho).
 export function destCardHtml(d) {
   const st = destState(d);
   const p = PLATFORMS[d.platform] || { short: '⚡', label: d.platform };
   const chat = d.connectionId ? T('chat ligado') : d.platform === 'tiktok' || d.platform === 'instagram' || d.platform === 'kick' ? T('chat via SSN') : '';
   const platTxt = d.name && d.name.toLowerCase() === String(p.label).toLowerCase() ? '' : ` · ${esc(p.label)}`;
+  const encBadge = destEncodingBadge(d);
   return `<div class="dest-card" data-dest-card="${esc(d.id)}">
     <div class="dest-card-top">
       <span class="plat ${esc(d.platform)}">${esc(p.short)}</span>
       <div class="meta">
-        <strong>${esc(d.name)}</strong>
+        <strong>${esc(d.name)}${encBadge ? ` <span class="d-enc-badge" title="${esc(T('Codificação individual'))}">${esc(encBadge)}</span>` : ''}</strong>
         <span>${d.format === 'v' ? '9:16' : '16:9'}${platTxt}${chat ? ` · ${esc(chat)}` : ''}</span>
       </div>
       <span class="dest-chip ${st.cls}">${st.cls === 'ok' ? '●' : '!'} ${esc(st.label)}</span>
@@ -141,6 +156,47 @@ export async function editDestination(d, preset = {}) {
       </div>
     </details>
     <label class="field"><span>${T('Nome')}</span><input class="input" id="d-name" maxlength="80" value="${esc(d?.name || '')}" placeholder="Ex.: ${T('Canal principal')}"></label>
+    <details class="d-manual d-enc" id="d-enc-details"${d?.encoding?.custom ? ' open' : ''}>
+      <summary>${T('Codificação individual deste destino (opcional)')}</summary>
+      <label class="check" style="margin:6px 0 8px"><input type="checkbox" id="d-enc-custom" ${d?.encoding?.custom ? 'checked' : ''}> <span>${T('Usar parâmetros próprios para este destino')}</span></label>
+      <div class="d-enc-grid" id="d-enc-fields"${d?.encoding?.custom ? '' : ' hidden'}>
+        <label class="field"><span>${T('Resolução / FPS')}</span><select class="input" id="d-enc-preset">
+          <option value="">${T('Padrão do estúdio')}</option>
+          <option value="480p30" ${d?.encoding?.preset === '480p30' ? 'selected' : ''}>480p 30fps</option>
+          <option value="720p30" ${d?.encoding?.preset === '720p30' ? 'selected' : ''}>720p 30fps</option>
+          <option value="720p60" ${d?.encoding?.preset === '720p60' ? 'selected' : ''}>720p 60fps</option>
+          <option value="1080p30" ${d?.encoding?.preset === '1080p30' ? 'selected' : ''}>1080p 30fps</option>
+          <option value="1080p60" ${d?.encoding?.preset === '1080p60' ? 'selected' : ''}>1080p 60fps</option>
+          <option value="v720p30" ${d?.encoding?.preset === 'v720p30' ? 'selected' : ''}>720×1280 30fps (9:16)</option>
+          <option value="v1080p30" ${d?.encoding?.preset === 'v1080p30' ? 'selected' : ''}>1080×1920 30fps (9:16)</option>
+        </select></label>
+        <label class="field"><span>${T('Bitrate de vídeo (kbps)')}</span><input class="input" id="d-enc-vkbps" type="number" min="300" max="60000" step="10" value="${d?.encoding?.videoKbps > 0 ? d.encoding.videoKbps : ''}" placeholder="${T('Ex.: 1500')}"></label>
+        <label class="field"><span>${T('Bitrate de áudio')}</span><select class="input" id="d-enc-akbps">
+          <option value="0">${T('Padrão do estúdio')}</option>
+          ${[64, 96, 128, 160, 192, 256, 320].map((v) => `<option value="${v}" ${Number(d?.encoding?.audioKbps) === v ? 'selected' : ''}>${v} kbps</option>`).join('')}
+        </select></label>
+        <label class="field"><span>${T('Controle de taxa')}</span><select class="input" id="d-enc-rc">
+          <option value="">${T('Padrão do estúdio')}</option>
+          <option value="cbr" ${d?.encoding?.rateControl === 'cbr' ? 'selected' : ''}>${T('CBR (taxa constante)')}</option>
+          <option value="vbr" ${d?.encoding?.rateControl === 'vbr' ? 'selected' : ''}>${T('VBR (taxa variável)')}</option>
+        </select></label>
+        <label class="field"><span>${T('Keyframe (GOP)')}</span><select class="input" id="d-enc-gop">
+          <option value="0">${T('Padrão do estúdio')}</option>
+          ${[1, 2, 3, 4].map((v) => `<option value="${v}" ${Number(d?.encoding?.keyframeSec) === v ? 'selected' : ''}>${v}s</option>`).join('')}
+        </select></label>
+        <label class="field"><span>${T('Codec / Encoder')}</span><select class="input" id="d-enc-codec">
+          <option value="">${T('Padrão do estúdio')}</option>
+          <option value="libx264" ${d?.encoding?.encoder === 'libx264' ? 'selected' : ''}>H.264 · CPU (x264)</option>
+          <option value="h264_nvenc" ${d?.encoding?.encoder === 'h264_nvenc' ? 'selected' : ''}>H.264 · NVIDIA NVENC</option>
+          <option value="h264_qsv" ${d?.encoding?.encoder === 'h264_qsv' ? 'selected' : ''}>H.264 · Intel Quick Sync</option>
+          <option value="h264_amf" ${d?.encoding?.encoder === 'h264_amf' ? 'selected' : ''}>H.264 · AMD AMF</option>
+          <option value="h264_videotoolbox" ${d?.encoding?.encoder === 'h264_videotoolbox' ? 'selected' : ''}>H.264 · VideoToolbox</option>
+          <option value="h264_vaapi" ${d?.encoding?.encoder === 'h264_vaapi' ? 'selected' : ''}>H.264 · VA-API</option>
+        </select></label>
+      </div>
+      <p class="hint enc-total-hint" id="d-enc-total"${d?.encoding?.custom ? '' : ' hidden'}></p>
+      <p class="hint" id="d-enc-note"${d?.encoding?.custom ? '' : ' hidden'}>${T('Permite enviar taxas diferentes simultaneamente (ex.: 1500 kbps CBR para servidor próprio e 6000 kbps para YouTube). O CastDeck codifica o maior perfil uma vez e adapta só os destinos diferentes.')}</p>
+    </details>
     <div class="modal-actions"><button class="btn" data-close>${T('Cancelar')}</button><button class="btn primary" id="d-save" data-save>${T('Salvar')}</button></div>`,
     {
       onMount(m, close) {
@@ -180,6 +236,34 @@ export async function editDestination(d, preset = {}) {
         if (!d) hint();
         syncConn();
         $('#d-help', m).onclick = () => showKeyHelp(plat.value);
+        const encCustom = $('#d-enc-custom', m);
+        const encFields = $('#d-enc-fields', m);
+        const encTotal = $('#d-enc-total', m);
+        const encNote = $('#d-enc-note', m);
+        const syncEnc = () => {
+          const on = !!encCustom?.checked;
+          if (encFields) encFields.hidden = !on;
+          if (encNote) encNote.hidden = !on;
+          if (encTotal) {
+            encTotal.hidden = !on;
+            const vk = Math.round(Number($('#d-enc-vkbps', m)?.value) || 0);
+            const ak = Math.round(Number($('#d-enc-akbps', m)?.value) || 0);
+            if (on && (vk > 0 || ak > 0)) {
+              const total = (vk > 0 ? vk : 0) + (ak > 0 ? ak : 0);
+              encTotal.textContent = vk > 0 && ak > 0
+                ? `${T('Total aprox.:')} ${total.toLocaleString()} kbps (${vk} ${T('vídeo')} + ${ak} ${T('áudio')})`
+                : vk > 0
+                  ? `${T('Vídeo:')} ${vk} kbps + ${T('áudio padrão do estúdio')}`
+                  : `${T('Áudio:')} ${ak} kbps + ${T('vídeo padrão do estúdio')}`;
+            } else {
+              encTotal.textContent = '';
+            }
+          }
+        };
+        if (encCustom) encCustom.onchange = syncEnc;
+        $('#d-enc-vkbps', m)?.addEventListener('input', syncEnc);
+        $('#d-enc-akbps', m)?.addEventListener('change', syncEnc);
+        syncEnc();
         $('#d-connect', m).onclick = async () => {
           const ok = await connectProvider(plat.value);
           if (ok) {
@@ -199,6 +283,20 @@ export async function editDestination(d, preset = {}) {
             if (!/^rtmps?:\/\/.+/i.test(url)) return toast(T('A URL deve começar com rtmp:// ou rtmps://'), 'err');
             if (!key && !d?.hasKey) return toast(T('Cole a chave de transmissão'), 'err');
           }
+          const customEncOn = !!$('#d-enc-custom', m)?.checked;
+          const rawVk = Math.round(Number($('#d-enc-vkbps', m)?.value) || 0);
+          if (customEncOn && rawVk > 0 && (rawVk < 300 || rawVk > 60000)) {
+            return toast(T('O bitrate de vídeo deve ficar entre 300 e 60000 kbps.'), 'err');
+          }
+          const encoding = {
+            custom: customEncOn,
+            preset: customEncOn ? ($('#d-enc-preset', m)?.value || '') : '',
+            videoKbps: customEncOn && rawVk >= 300 ? rawVk : 0,
+            audioKbps: customEncOn ? (Number($('#d-enc-akbps', m)?.value) || 0) : 0,
+            rateControl: customEncOn ? ($('#d-enc-rc', m)?.value || '') : '',
+            keyframeSec: customEncOn ? (Number($('#d-enc-gop', m)?.value) || 0) : 0,
+            encoder: customEncOn ? ($('#d-enc-codec', m)?.value || '') : '',
+          };
           close({
             platform,
             format,
@@ -206,6 +304,7 @@ export async function editDestination(d, preset = {}) {
             url: usingConn ? url || PLATFORMS[platform].url || '' : url,
             key: usingConn ? '' : key,
             connectionId: usingConn ? platform : '',
+            encoding,
           });
         };
         setTimeout(() => (d ? $('#d-name', m) : $('#d-key', m))?.focus(), 30);

@@ -197,38 +197,50 @@ export function bestEncoder(soc, info) {
   return { id: 'libx264', ...ENCODERS.libx264 };
 }
 
-export function videoEncoderArgs(encoder, kbps, fps, gopSec = 2, { strictGop = false } = {}) {
+export function normalizeRateControl(value) {
+  return String(value || 'cbr').trim().toLowerCase() === 'vbr' ? 'vbr' : 'cbr';
+}
+
+export function videoEncoderArgs(encoder, kbps, fps, gopSec = 2, { strictGop = false, rateControl = 'cbr' } = {}) {
   const sec = Number(gopSec);
   const gopS = Number.isFinite(sec) && sec > 0 ? Math.max(0.5, Math.min(10, sec)) : 2;
   const safeKbps = Math.max(300, Math.min(100000, Math.round(Number(kbps) || 4000)));
+  const rc = normalizeRateControl(rateControl);
+  const isCbr = rc === 'cbr';
+  const maxKbps = isCbr ? safeKbps : Math.round(safeKbps * 1.25);
   const gop = String(Math.max(1, Math.round(Math.max(1, Number(fps) || 30) * gopS))); // padrão: keyframe a cada 2s
-  const rate = ['-b:v', `${safeKbps}k`, '-maxrate', `${safeKbps}k`, '-bufsize', `${safeKbps * 2}k`];
+  const rate = isCbr
+    ? ['-b:v', `${safeKbps}k`, '-minrate', `${safeKbps}k`, '-maxrate', `${safeKbps}k`, '-bufsize', `${safeKbps * 2}k`]
+    : ['-b:v', `${safeKbps}k`, '-maxrate', `${maxKbps}k`, '-bufsize', `${safeKbps * 2}k`];
+  const hwRate = ['-b:v', `${safeKbps}k`, '-maxrate', `${maxKbps}k`, '-bufsize', `${safeKbps * 2}k`];
   const forceKf = strictGop ? ['-force_key_frames', `expr:gte(t,n_forced*${gopS})`] : [];
   switch (encoder) {
     case 'h264_nvenc':
       // Travamento estrito de GOP: impede I-frames extras em cortes de cena e força IDR para live RTMP/SRT.
       // Não forçar enc_time_base/fps_mode aqui: isso fazia o NVENC sair com FPS acima do selecionado.
-      return ['-c:v', 'h264_nvenc', '-preset', 'p4', '-tune', 'll', '-rc', 'cbr', ...rate, '-g', gop, '-bf', '0', '-no-scenecut', '1', '-forced-idr', '1', '-strict_gop', '1', '-profile:v', 'high', ...forceKf];
+      return ['-c:v', 'h264_nvenc', '-preset', 'p4', '-tune', 'll', '-rc', isCbr ? 'cbr' : 'vbr', ...hwRate, '-g', gop, '-bf', '0', '-no-scenecut', '1', '-forced-idr', '1', '-strict_gop', '1', '-profile:v', 'high', ...forceKf];
     case 'h264_qsv':
       return ['-c:v', 'h264_qsv', '-preset', 'veryfast', ...rate, '-g', gop, '-forced_idr', '1', '-idr_interval', '0', '-profile:v', 'high', ...forceKf];
     case 'h264_amf':
-      return ['-c:v', 'h264_amf', '-usage', 'lowlatency', '-rc', 'cbr', ...rate, '-g', gop, '-forced_idr', '1', ...forceKf];
+      return ['-c:v', 'h264_amf', '-usage', 'lowlatency', '-rc', isCbr ? 'cbr' : 'vbr_latency', ...hwRate, '-g', gop, '-forced_idr', '1', ...forceKf];
     case 'h264_videotoolbox':
-      return ['-c:v', 'h264_videotoolbox', '-realtime', '1', '-prio_speed', '1', ...rate, '-g', gop, '-profile:v', 'high', ...forceKf];
+      return ['-c:v', 'h264_videotoolbox', '-realtime', '1', '-prio_speed', '1', ...hwRate, '-g', gop, '-profile:v', 'high', ...forceKf];
     case 'h264_vaapi':
-      return ['-c:v', 'h264_vaapi', ...rate, '-g', gop, '-bf', '0', '-idr_interval', '0', '-profile:v', 'high', ...forceKf];
+      return ['-c:v', 'h264_vaapi', ...hwRate, '-g', gop, '-bf', '0', '-idr_interval', '0', '-profile:v', 'high', ...forceKf];
     case 'h264_v4l2m2m':
-      return ['-c:v', 'h264_v4l2m2m', ...rate, '-g', gop, ...forceKf];
-    // Rockchip MPP: CBR é o modo mais previsível para live; `-bf 0` reduz latência
+      return ['-c:v', 'h264_v4l2m2m', ...hwRate, '-g', gop, ...forceKf];
+    // Rockchip MPP: CBR (1) é o modo mais previsível para live; VBR (0) opcional; `-bf 0` reduz latência
     case 'h264_rkmpp':
-      return ['-c:v', 'h264_rkmpp', '-rc_mode', '1', '-profile:v', 'high', '-level', '4.1', '-bf', '0', ...rate, '-g', gop, ...forceKf];
+      return ['-c:v', 'h264_rkmpp', '-rc_mode', isCbr ? '1' : '0', '-profile:v', 'high', '-level', '4.1', '-bf', '0', ...hwRate, '-g', gop, ...forceKf];
     case 'hevc_rkmpp':
-      return ['-c:v', 'hevc_rkmpp', '-rc_mode', '1', '-profile:v', 'main', '-level', '4.1', ...rate, '-g', gop, ...forceKf];
+      return ['-c:v', 'hevc_rkmpp', '-rc_mode', isCbr ? '1' : '0', '-profile:v', 'main', '-level', '4.1', ...hwRate, '-g', gop, ...forceKf];
     case 'libx264':
     default:
       return [
         '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'high',
-        ...rate, '-g', gop, '-keyint_min', gop, '-sc_threshold', '0', ...forceKf,
+        ...rate,
+        ...(isCbr ? ['-x264-params', 'nal-hrd=cbr:force-cfr=1'] : []),
+        '-g', gop, '-keyint_min', gop, '-sc_threshold', '0', ...forceKf,
       ];
   }
 }

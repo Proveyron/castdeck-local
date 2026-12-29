@@ -180,6 +180,33 @@ function showCards(){
  const act=bar.querySelector('.cd-card-chip.active');
  if(act)act.scrollIntoView({block:'nearest',inline:'nearest'});
 }
+const modalDlg=$('modal');
+function askConfirm(message,{ok='Confirmar',cancel='Cancelar',danger=true}={}){
+ return new Promise(resolve=>{
+  const d=document.createElement('dialog');
+  d.className='ar-cfm';
+  d.style.cssText='max-width:420px;width:min(92vw,420px);padding:18px;border:1px solid #3c4868;border-radius:12px;background:#111625;color:#eef2ff;box-shadow:0 24px 64px rgba(0,0,0,.65);font:500 13.5px/1.45 system-ui,sans-serif';
+  const p=document.createElement('p');
+  p.style.cssText='margin:0 0 16px;white-space:pre-line';
+  p.textContent=String(message||'');
+  const bar=document.createElement('div');
+  bar.style.cssText='display:flex;justify-content:flex-end;gap:8px';
+  const bCancel=document.createElement('button');
+  bCancel.type='button';bCancel.textContent=cancel;bCancel.className='quiet';
+  bCancel.style.cssText='height:34px;padding:0 14px;border-radius:8px;border:1px solid #36415c;background:#1a2135;color:#dce3f5;cursor:pointer';
+  const bOk=document.createElement('button');
+  bOk.type='button';bOk.textContent=ok;
+  bOk.style.cssText=`height:34px;padding:0 14px;border-radius:8px;border:0;background:${danger?'#dc2626':'#7c5cff'};color:#fff;font-weight:700;cursor:pointer`;
+  let done=false;
+  const finish=v=>{if(done)return;done=true;try{d.close()}catch{}d.remove();resolve(!!v)};
+  bCancel.onclick=()=>finish(false);
+  bOk.onclick=()=>finish(true);
+  d.oncancel=e=>{e.preventDefault();finish(false)};
+  d.onclick=e=>{if(e.target===d)finish(false)};
+  bar.append(bCancel,bOk);d.append(p,bar);document.body.appendChild(d);
+  try{d.showModal();bOk.focus()}catch{finish(false)}
+ });
+}
 const cardOps={
  term(){return cardTermFor(def())},
  list(){
@@ -296,7 +323,7 @@ const cardOps={
   if(!Number.isInteger(i)||i<0||i>=project.cards.length)return false;
   syncCurrentCard();
   const lbl=project.cards[i].label||(t.singular+' '+(i+1));
-  if(!confirm('Remover '+t.singular.toLowerCase()+' "'+lbl+'"?'))return false;
+  if(!(await askConfirm('Remover '+t.singular.toLowerCase()+' "'+lbl+'"?',{ok:'Remover',danger:true})))return false;
   stopClock();
   project.cards.splice(i,1);
   if(project.cardIdx>=project.cards.length)project.cardIdx=project.cards.length-1;
@@ -395,7 +422,7 @@ function showControls(){
  $('rewind').onclick=()=>{stopClock();p.clock=p.countDown?p.roundTime:0;updateClockUI();invalidate()};
  $('matchTime').onclick=$('clockEdit').onclick=()=>timeEditor();
  $('winButton').onclick=()=>timeEditor(true);
- $('resetScore').onclick=()=>{if(!confirm('Zerar os pontos e os parciais desta modalidade?'))return;for(let s of p.sides)s.score=s.sets=s.games=0;p.balls=p.strikes=p.outs=0;p.bases.fill(false);p.down=1;p.yards=10;p.serve=0;showControls();invalidate()};
+ $('resetScore').onclick=async()=>{if(!(await askConfirm('Zerar os pontos e os parciais desta modalidade?',{ok:'Zerar',danger:true})))return;for(let s of p.sides)s.score=s.sets=s.games=0;p.balls=p.strikes=p.outs=0;p.bases.fill(false);p.down=1;p.yards=10;p.serve=0;showControls();invalidate()};
  if($('serve'))$('serve').onchange=e=>{p.serve=+e.target.value;invalidate()};
  if($('tie'))$('tie').onchange=e=>{p.tie=e.target.checked;for(let s of p.sides)s.score=0;showControls();invalidate()};
  all('.base').forEach((b,j)=>b.onchange=()=>{p.bases[j]=b.checked;invalidate()});
@@ -585,8 +612,8 @@ function rosterEditor(whichSide){
  };
  switchRow(index)
 }
-function clearAllRosters({confirmDialog=true}={}){
- if(confirmDialog&&!confirm('Limpar todos os elencos padrão e fotos de exemplo desta modalidade?'))return false;
+async function clearAllRosters({confirmDialog=true}={}){
+ if(confirmDialog&&!(await askConfirm('Limpar todos os elencos padrão e fotos de exemplo desta modalidade?',{ok:'Limpar',danger:true})))return false;
  const d=def();
  for(const s of project.sides){
   const empty=newPlayer(d,0,0);
@@ -684,7 +711,7 @@ function projectManager(){
     }
     if(!entries.length)throw Error('Backup vazio ou sem modalidades compatíveis.');
     const summary=entries.map(([k,v])=>catalog[k].label+' ('+v.cards.length+')').join(', ');
-    if(!confirm('Importar backup com '+entries.length+' modalidade(s)?\n'+summary+'\nOs dados atuais dessas modalidades serão substituídos.'))return;
+    if(!(await askConfirm('Importar backup com '+entries.length+' modalidade(s)?\n'+summary+'\nOs dados atuais dessas modalidades serão substituídos.',{ok:'Importar',danger:true})))return;
     stopClock();
     for(const [k,v] of entries)await putStored(k,v);
     const currentMatch=entries.find(([k])=>k===project.sport)||entries[0];
@@ -699,12 +726,12 @@ function projectManager(){
    const term=cardTermFor(catalog[incoming.sport]);
    const n=incoming.cards.length;
    const desc=catalog[incoming.sport].label+' — '+incoming.event+' ('+n+' '+(n===1?term.singular:term.plural).toLowerCase()+')';
-   if(!confirm('Substituir a configuração atual por:\n'+desc+'?'))return;
+   if(!(await askConfirm('Substituir a configuração atual por:\n'+desc+'?',{ok:'Substituir',danger:true})))return;
    stopClock();persist();await activate(incoming);persist();$('modal').close();
    toast('Projeto importado: '+catalog[incoming.sport].label);
   }catch(err){setInfo(err.message,true)}
  };
- $('clearRostersProj').onclick=()=>{if(clearAllRosters())$('modal').close()};
+ $('clearRostersProj').onclick=async()=>{if(await clearAllRosters())$('modal').close()};
  $('importTpl').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;e.target.value='';
   try{
@@ -716,7 +743,7 @@ function projectManager(){
    toast(list.length+' template(s) JSON adicionado(s)!');
   }catch(err){setInfo(err.message,true)}
  };
- $('resetSport').onclick=async()=>{if(confirm('Restaurar somente '+def().label+'? Os dados atuais desta modalidade serão substituídos.')){await activate(preset(project.sport));persist();$('modal').close()}}
+ $('resetSport').onclick=async()=>{if(await askConfirm('Restaurar somente '+def().label+'? Os dados atuais desta modalidade serão substituídos.',{ok:'Restaurar',danger:true})){await activate(preset(project.sport));persist();$('modal').close()}}
  if($('toggleDemoBtn'))$('toggleDemoBtn').onclick=()=>{
   if(source==='demo'){
    const sel=$('cd-dock-src');

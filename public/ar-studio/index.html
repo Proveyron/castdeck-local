@@ -4,10 +4,18 @@
 <link rel="stylesheet" href="style.css"><link rel="icon" href="data:,">
 <link rel="stylesheet" href="sports.css">
 <link rel="stylesheet" href="context-menu.css">
+<link rel="stylesheet" href="virtual.css">
+<link rel="stylesheet" href="sponsor-wheel.css">
+<link rel="stylesheet" href="designer.css">
 <script src="/js/i18n.js"></script></head><body>
 <header><div class="wrap bar">
 <div class="brand"><svg width="37" height="34" viewBox="0 0 42 36" fill="currentColor"><path d="M2 34 16 2h8L10 34zm12 0L28 2h12l-3.5 8H32L21.5 34zM28.3 19l3-6h5l-3 6z"/></svg><b>Cast <em>AR</em></b></div>
-<span class="brandline"></span><span class="sub">Esportes</span>
+<nav class="cd-nav-modes" aria-label="Modos do Cast AR">
+  <button type="button" id="cd-nav-sports" class="active">Esportes</button>
+  <button type="button" id="cd-nav-virtual">Cenário Virtual</button>
+  <button type="button" id="cd-nav-templates">Templates</button>
+  <button type="button" id="cd-nav-sponsors">Patrocínio</button>
+</nav>
 <div class="spacer"></div>
 <button id="project" aria-label="Projeto"><i data-i="folder"></i><span class="wide">Projeto</span></button><button id="guide" class="quiet" title="Guia rápido" aria-label="Guia rápido"><i data-i="help"></i></button>
 <button id="clean" aria-label="Saída limpa"><i data-i="monitor"></i><span>Saída limpa</span></button>
@@ -20,6 +28,8 @@
 <div class="spacer"></div><span class="spec" id="resolution">1280 × 720</span><span class="spec" id="fps">— FPS</span><button id="fullscreen" class="icon" title="Tela cheia" aria-label="Tela cheia"><i data-i="full"></i></button></div>
 <div class="stage" id="stage"><canvas width="1280" height="720" id="out" aria-label="Composição 3D ao vivo"></canvas><canvas width="1280" height="720" id="scope" aria-hidden="true"></canvas><span id="marker" hidden></span><span id="hint" hidden></span><div id="loading">Preparando o estúdio…</div></div>
 <div class="transport"><button class="icon" id="pause" title="Pausar animação" aria-label="Pausar animação"><i data-i="pause"></i></button><span id="clock">00:00:00</span><span class="separator"></span><button id="replay" class="quiet"><i data-i="repeat"></i><span class="wide">Repetir entrada</span></button><div class="spacer"></div>
+<button type="button" id="vs-snap" class="quiet vs-quick-btn vs-only" title="Salvar captura PNG do programa"><i data-i="cam"></i></button>
+<button type="button" id="vs-quick-cam" class="primary vs-quick-btn vs-only" title="Ligar webcam no cenário virtual"><i data-i="video"></i><span>Usar câmera</span></button>
 <button id="air"><i data-i="eye"></i><span>Ocultar grafismo</span><kbd>Espaço</kbd></button></div>
 </section>
 <section class="panel tracking-dock" aria-label="Controles de tracking">
@@ -90,5 +100,5 @@
 </aside></main>
 <dialog id="modal"><div class="dialogtop"><h2 id="dialogtitle"></h2><span class="spacer"></span><button id="close" class="icon" aria-label="Fechar"><i data-i="close"></i></button></div><div id="body"></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="sports.js"></script><script src="tracking.js"></script><script src="graphics.js"></script><script src="alpha.js"></script><script src="templates.js"></script><script src="planar.js"></script><script src="app.js"></script><script src="plane-ui.js"></script><script src="operator.js"></script><script src="context-menu.js"></script><script src="virtual-set.js"></script><script src="castdeck-bridge.js"></script>
+<script src="sports.js"></script><script src="tracking.js"></script><script src="graphics.js"></script><script src="alpha.js"></script><script src="templates.js"></script><script src="planar.js"></script><script src="app.js"></script><script src="plane-ui.js"></script><script src="operator.js"></script><script src="context-menu.js"></script><script src="sponsor-wheel.js"></script><script src="designer.js"></script><script src="templates-lib.js"></script><script src="virtual-set.js"></script><script src="castdeck-bridge.js"></script>
 </body></html>

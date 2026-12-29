@@ -6371,6 +6371,12 @@
     "Supprimer",
     "Löschen"
   ],
+  "Download por link está disponível apenas no PC.": [
+    "Link download is only available on PC.",
+    "La descarga por enlace solo está disponible en PC.",
+    "Le téléchargement par lien est uniquement disponible sur PC.",
+    "Link-Download ist nur auf dem PC verfügbar."
+  ],
   "Remover do histórico": [
     "Remove from history",
     "Quitar del historial",
@@ -29093,6 +29099,12 @@
     "Personnalisé",
     "Benutzerdefiniert"
   ],
+  "Codec / Encoder": [
+    "Codec / Encoder",
+    "Códec / Codificador",
+    "Codec / Encodeur",
+    "Codec / Encoder"
+  ],
   "Personalizar cartela Seguro": [
     "Customize Safe card",
     "Personalizar tarjeta Seguro",
@@ -46006,5 +46018,263 @@
     "Configurar reglas de bucle y escenas",
     "Configurer les règles de boucle et scènes",
     "Schleifen- und Szenenregeln konfigurieren"
+  ],
+  "Arquivo JSON de perfil MIDI inválido.": [
+    "Invalid MIDI profile JSON file.",
+    "Archivo JSON de perfil MIDI inválido.",
+    "Fichier JSON de profil MIDI invalide.",
+    "Ungültige MIDI-Profil-JSON-Datei."
+  ],
+  "Desafixar título rápido": [
+    "Unpin quick title",
+    "Desfijar título rápido",
+    "Désépingler le titre rapide",
+    "Schnelltitel lösen"
+  ],
+  "Enviar feedback de LED/tally para controladores com saída MIDI": [
+    "Send LED/tally feedback to controllers with MIDI output",
+    "Enviar feedback LED/tally a controladores con salida MIDI",
+    "Envoyer le retour LED/tally aux contrôleurs avec sortie MIDI",
+    "LED-/Tally-Feedback an Controller mit MIDI-Ausgang senden"
+  ],
+  "Erro ao importar MIDI": [
+    "Error importing MIDI",
+    "Error al importar MIDI",
+    "Erreur lors de l’import MIDI",
+    "Fehler beim MIDI-Import"
+  ],
+  "Exportar JSON": [
+    "Export JSON",
+    "Exportar JSON",
+    "Exporter JSON",
+    "JSON exportieren"
+  ],
+  "Feedback LED/tally MIDI ativado.": [
+    "MIDI LED/tally feedback enabled.",
+    "Feedback LED/tally MIDI activado.",
+    "Retour LED/tally MIDI activé.",
+    "MIDI-LED/Tally-Feedback aktiviert."
+  ],
+  "Feedback LED/tally MIDI desativado.": [
+    "MIDI LED/tally feedback disabled.",
+    "Feedback LED/tally MIDI desactivado.",
+    "Retour LED/tally MIDI désactivé.",
+    "MIDI-LED/Tally-Feedback deaktiviert."
+  ],
+  "Fixar título rápido": [
+    "Pin quick title",
+    "Fijar título rápido",
+    "Épingler le titre rapide",
+    "Schnelltitel anheften"
+  ],
+  "Importar JSON": [
+    "Import JSON",
+    "Importar JSON",
+    "Importer JSON",
+    "JSON importieren"
+  ],
+  "Perfil MIDI exportado.": [
+    "MIDI profile exported.",
+    "Perfil MIDI exportado.",
+    "Profil MIDI exporté.",
+    "MIDI-Profil exportiert."
+  ],
+  "Restaurar último GC apagado": [
+    "Restore last deleted lower-third",
+    "Restaurar último GC borrado",
+    "Restaurer le dernier bandeau supprimé",
+    "Zuletzt gelöschte Bauchbinde wiederherstellen"
+  ],
+  "Volume deste vídeo": [
+    "Volume for this video",
+    "Volumen de este video",
+    "Volume de cette vidéo",
+    "Lautstärke dieses Videos"
+  ],
+  "mapeamento(s) MIDI importado(s).": [
+    "MIDI mapping(s) imported.",
+    "asignación(es) MIDI importada(s).",
+    "mappage(s) MIDI importé(s).",
+    "MIDI-Zuordnung(en) importiert."
+  ],
+  "GC restaurado": [
+    "Lower-third restored",
+    "GC restaurado",
+    "Bandeau restauré",
+    "Bauchbinde wiederhergestellt"
+  ],
+  "Detecção avançada de monitores indisponível — reinicie o CastDeck para ativar o envio automático para outra tela.": [
+    "Advanced monitor detection unavailable — restart CastDeck to enable automatic sending to another screen.",
+    "Detección avanzada de monitores no disponible — reinicia CastDeck para activar el envío automático a otra pantalla.",
+    "Détection avancée des écrans indisponible — redémarrez CastDeck pour activer l’envoi automatique vers un autre écran.",
+    "Erweiterte Monitorerkennung nicht verfügbar — starten Sie CastDeck neu, um das automatische Senden an einen anderen Bildschirm zu aktivieren."
+  ],
+  "Codificação individual": [
+    "Per-destination encoding",
+    "Codificación individual",
+    "Encodage individuel",
+    "Individuelle Kodierung"
+  ],
+  "Codificação individual deste destino (opcional)": [
+    "Per-destination encoding (optional)",
+    "Codificación individual de este destino (opcional)",
+    "Encodage individuel de cette destination (facultatif)",
+    "Individuelle Kodierung für dieses Ziel (optional)"
+  ],
+  "Usar parâmetros próprios para este destino": [
+    "Use custom parameters for this destination",
+    "Usar parámetros propios para este destino",
+    "Utiliser des paramètres propres pour cette destination",
+    "Eigene Parameter für dieses Ziel verwenden"
+  ],
+  "Bitrate de vídeo (kbps)": [
+    "Video bitrate (kbps)",
+    "Bitrate de vídeo (kbps)",
+    "Débit vidéo (kbps)",
+    "Videobitrate (kbps)"
+  ],
+  "Ex.: 1500": [
+    "E.g.: 1500",
+    "Ej.: 1500",
+    "Ex. : 1500",
+    "Z. B.: 1500"
+  ],
+  "Bitrate de áudio": [
+    "Audio bitrate",
+    "Bitrate de audio",
+    "Débit audio",
+    "Audiobitrate"
+  ],
+  "Controle de taxa": [
+    "Rate control",
+    "Control de tasa",
+    "Contrôle du débit",
+    "Ratensteuerung"
+  ],
+  "CBR (taxa constante)": [
+    "CBR (constant bitrate)",
+    "CBR (tasa constante)",
+    "CBR (débit constant)",
+    "CBR (konstante Bitrate)"
+  ],
+  "VBR (taxa variável)": [
+    "VBR (variable bitrate)",
+    "VBR (tasa variable)",
+    "VBR (débit variable)",
+    "VBR (variable Bitrate)"
+  ],
+  "Total aprox.:": [
+    "Approx. total:",
+    "Total aprox.:",
+    "Total approx. :",
+    "Ca. Gesamt:"
+  ],
+  "Vídeo:": [
+    "Video:",
+    "Vídeo:",
+    "Vidéo :",
+    "Video:"
+  ],
+  "Áudio:": [
+    "Audio:",
+    "Audio:",
+    "Audio :",
+    "Audio:"
+  ],
+  "áudio padrão do estúdio": [
+    "studio default audio",
+    "audio predeterminado del estudio",
+    "audio par défaut du studio",
+    "Studio-Standard-Audio"
+  ],
+  "vídeo padrão do estúdio": [
+    "studio default video",
+    "vídeo predeterminado del estudio",
+    "vidéo par défaut du studio",
+    "Studio-Standard-Video"
+  ],
+  "Permite enviar taxas diferentes simultaneamente (ex.: 1500 kbps CBR para servidor próprio e 6000 kbps para YouTube). O CastDeck codifica o maior perfil uma vez e adapta só os destinos diferentes.": [
+    "Allows sending different bitrates simultaneously (e.g., 1500 kbps CBR to your own server and 6000 kbps to YouTube). CastDeck encodes the highest profile once and adapts only differing destinations.",
+    "Permite enviar tasas diferentes simultáneamente (ej.: 1500 kbps CBR a un servidor propio y 6000 kbps a YouTube). CastDeck codifica el perfil más alto una vez y adapta solo los destinos distintos.",
+    "Permet d’envoyer des débits différents simultanément (ex. : 1500 kbps CBR vers votre serveur et 6000 kbps vers YouTube). CastDeck encode le profil le plus élevé une fois et adapte seulement les destinations différentes.",
+    "Ermöglicht unterschiedliche Bitraten gleichzeitig (z. B. 1500 kbps CBR für einen eigenen Server und 6000 kbps für YouTube). CastDeck kodiert das höchste Profil einmal und passt nur abweichende Ziele an."
+  ],
+  "O bitrate de vídeo deve ficar entre 300 e 60000 kbps.": [
+    "Video bitrate must be between 300 and 60000 kbps.",
+    "El bitrate de vídeo debe estar entre 300 y 60000 kbps.",
+    "Le débit vidéo doit être compris entre 300 et 60000 kbps.",
+    "Die Videobitrate muss zwischen 300 und 60000 kbps liegen."
+  ],
+  "1.0 Mbps (1000 kbps · link limitado)": [
+    "1.0 Mbps (1000 kbps · limited link)",
+    "1.0 Mbps (1000 kbps · enlace limitado)",
+    "1.0 Mbps (1000 kbps · lien limité)",
+    "1.0 Mbps (1000 kbps · begrenzter Link)"
+  ],
+  "1.5 Mbps (1500 kbps · servidor próprio)": [
+    "1.5 Mbps (1500 kbps · own server)",
+    "1.5 Mbps (1500 kbps · servidor propio)",
+    "1.5 Mbps (1500 kbps · serveur propre)",
+    "1.5 Mbps (1500 kbps · eigener Server)"
+  ],
+  "1.8 Mbps (1800 kbps · até 1.9 Mbps)": [
+    "1.8 Mbps (1800 kbps · up to 1.9 Mbps)",
+    "1.8 Mbps (1800 kbps · hasta 1.9 Mbps)",
+    "1.8 Mbps (1800 kbps · jusqu’à 1.9 Mbps)",
+    "1.8 Mbps (1800 kbps · bis 1.9 Mbps)"
+  ],
+  "2.0 Mbps (2000 kbps · 480p)": [
+    "2.0 Mbps (2000 kbps · 480p)",
+    "2.0 Mbps (2000 kbps · 480p)",
+    "2.0 Mbps (2000 kbps · 480p)",
+    "2.0 Mbps (2000 kbps · 480p)"
+  ],
+  "Personalizado (kbps)": [
+    "Custom (kbps)",
+    "Personalizado (kbps)",
+    "Personnalisé (kbps)",
+    "Benutzerdefiniert (kbps)"
+  ],
+  "64 kbps (econômico)": [
+    "64 kbps (low)",
+    "64 kbps (económico)",
+    "64 kbps (économique)",
+    "64 kbps (sparsam)"
+  ],
+  "96 kbps (baixo)": [
+    "96 kbps (low)",
+    "96 kbps (bajo)",
+    "96 kbps (bas)",
+    "96 kbps (niedrig)"
+  ],
+  "128 kbps (padrão)": [
+    "128 kbps (default)",
+    "128 kbps (predeterminado)",
+    "128 kbps (défaut)",
+    "128 kbps (Standard)"
+  ],
+  "160 kbps (recomendado)": [
+    "160 kbps (recommended)",
+    "160 kbps (recomendado)",
+    "160 kbps (recommandé)",
+    "160 kbps (empfohlen)"
+  ],
+  "192 kbps (alta)": [
+    "192 kbps (high)",
+    "192 kbps (alta)",
+    "192 kbps (haute)",
+    "192 kbps (hoch)"
+  ],
+  "256 kbps (muito alta)": [
+    "256 kbps (very high)",
+    "256 kbps (muy alta)",
+    "256 kbps (très haute)",
+    "256 kbps (sehr hoch)"
+  ],
+  "320 kbps (máxima)": [
+    "320 kbps (maximum)",
+    "320 kbps (máxima)",
+    "320 kbps (maximale)",
+    "320 kbps (maximal)"
   ]
 }

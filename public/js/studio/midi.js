@@ -64,6 +64,10 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
   let lastMsgText = t('Nenhum sinal MIDI recebido ainda');
   let activeModal = null;
   let ledTimer = 0;
+  let ledSyncTimer = 0;
+  const LED_PREF_KEY = 'castdeck.midi.led.v1';
+  let ledFeedback = (() => { try { return localStorage.getItem(LED_PREF_KEY) !== '0'; } catch { return true; } })();
+  const lastLedVal = new Map();
   let inlineLearnCb = null;
   let inlineWiz = null; // { queue: { id, label, continuous }[], idx: number, mapped: number, lastKey: string, lastAt: number }
   const subs = new Set();
@@ -112,11 +116,139 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
 
   const supported = () => typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
 
+  function sendLedMsg(m, val) {
+    if (!access?.outputs || !m) return;
+    const byte0 = (m.type === 'cc' ? 0xb0 : 0x90) | (m.ch & 0x0f);
+    const num = m.num & 0x7f;
+    const v = Math.max(0, Math.min(127, Math.round(val)));
+    for (const out of access.outputs.values()) {
+      if (state.deviceId && out.id !== state.deviceId) continue;
+      try { out.send([byte0, num, v]); } catch {}
+    }
+  }
+
+  function syncLedFeedback({ force = false } = {}) {
+    if (!ledFeedback || !access?.outputs?.size) return;
+    const entries = Object.entries(state.mappings || {});
+    if (!entries.length) return;
+    const actions = getActions?.() || [];
+    const byId = new Map(actions.map((a) => [a.id, a]));
+    for (const [actionId, m] of entries) {
+      if (!m) continue;
+      const a = byId.get(actionId);
+      let v = 16; // mapeado e inativo
+      if (a?.continuous) {
+        const cur = typeof a.getValue === 'function' ? a.getValue() : (lastNorm.get(actionId) ?? 0);
+        const eff = m.inv ? 1 - Math.max(0, Math.min(1, cur)) : Math.max(0, Math.min(1, cur));
+        v = Math.round(eff * 127);
+      } else if (a?.active) {
+        v = 127;
+      }
+      const k = msgKey(m);
+      if (!force && lastLedVal.get(k) === v) continue;
+      lastLedVal.set(k, v);
+      sendLedMsg(m, v);
+    }
+  }
+
+  function startLedLoop() {
+    clearInterval(ledSyncTimer);
+    if (!ledFeedback || !access?.outputs?.size) return;
+    ledSyncTimer = setInterval(() => {
+      if (document.hidden || !ledFeedback || !access?.outputs?.size) return;
+      syncLedFeedback();
+    }, 500);
+  }
+
+  function clearAllLeds() {
+    if (!access?.outputs?.size) return;
+    for (const m of Object.values(state.mappings || {})) {
+      if (m) sendLedMsg(m, 0);
+    }
+    lastLedVal.clear();
+  }
+
+  function setLedFeedback(on) {
+    ledFeedback = !!on;
+    try { localStorage.setItem(LED_PREF_KEY, ledFeedback ? '1' : '0'); } catch {}
+    if (ledFeedback) {
+      lastLedVal.clear();
+      syncLedFeedback({ force: true });
+      startLedLoop();
+      toast?.(t('Feedback LED/tally MIDI ativado.'), 'ok');
+    } else {
+      clearInterval(ledSyncTimer);
+      ledSyncTimer = 0;
+      clearAllLeds();
+      toast?.(t('Feedback LED/tally MIDI desativado.'), 'info');
+    }
+    const b = activeModal?.querySelector('#cd-midi-led-toggle');
+    if (b) { b.classList.toggle('on', ledFeedback); b.setAttribute('aria-pressed', String(ledFeedback)); }
+    notify();
+  }
+
+  function exportProfile() {
+    const payload = {
+      schema: 'castdeck-midi-1',
+      exportedAt: new Date().toISOString(),
+      deviceId: state.deviceId || '',
+      ledFeedback,
+      mappings: { ...state.mappings },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `castdeck-midi-profile-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 2000);
+    toast?.(t('Perfil MIDI exportado.'), 'ok');
+    return payload;
+  }
+
+  async function importProfile(rawInput, { replace = true } = {}) {
+    try {
+      const data = typeof rawInput === 'string' ? JSON.parse(rawInput) : rawInput;
+      const incoming = data?.mappings && typeof data.mappings === 'object' ? data.mappings : null;
+      if (!incoming) throw new Error(t('Arquivo JSON de perfil MIDI inválido.'));
+      const clean = {};
+      for (const [aid, m] of Object.entries(incoming)) {
+        if (!aid || !m || typeof m !== 'object') continue;
+        const ch = Math.max(0, Math.min(15, Math.floor(Number(m.ch) || 0)));
+        const num = Math.max(0, Math.min(127, Math.floor(Number(m.num) || 0)));
+        const type = m.type === 'cc' ? 'cc' : 'note';
+        clean[String(aid)] = { ch, type, num, ...(m.inv ? { inv: true } : {}) };
+      }
+      const nextMap = replace ? clean : { ...state.mappings, ...clean };
+      state.mappings = nextMap;
+      if (typeof data.deviceId === 'string') state.deviceId = data.deviceId;
+      if (typeof data.ledFeedback === 'boolean') {
+        ledFeedback = data.ledFeedback;
+        try { localStorage.setItem(LED_PREF_KEY, ledFeedback ? '1' : '0'); } catch {}
+      }
+      save();
+      lastLedVal.clear();
+      syncLedFeedback({ force: true });
+      updateModalStatus();
+      renderAutoPanel();
+      renderModalList();
+      toast?.(`${Object.keys(clean).length} ${t('mapeamento(s) MIDI importado(s).')}`, 'ok');
+      return Object.keys(clean).length;
+    } catch (e) {
+      toast?.(`${t('Erro ao importar MIDI')}: ${e.message || e}`, 'err');
+      return -1;
+    }
+  }
+
   function bindInputs() {
     if (!access) return;
     for (const input of access.inputs.values()) {
       input.onmidimessage = (ev) => onMidiMessage(input, ev);
     }
+    startLedLoop();
+    syncLedFeedback({ force: true });
   }
 
   function pulseLed(isCc) {
@@ -690,6 +822,7 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
       <div class="cd-midi-top">
         <select class="input sm" id="cd-midi-dev" aria-label="${esc(t('Controlador MIDI'))}"><option value="">${esc(t('Todos os controladores'))}</option></select>
         <button type="button" class="btn sm" id="cd-midi-auto">${esc(t('Auto-preencher…'))}</button>
+        <button type="button" class="btn sm ${ledFeedback ? 'on' : ''}" id="cd-midi-led-toggle" aria-pressed="${ledFeedback}" title="${esc(t('Enviar feedback de LED/tally para controladores com saída MIDI'))}">LED</button>
         <button type="button" class="btn sm danger" id="cd-midi-fix-conflicts" hidden></button>
         <button type="button" class="btn sm primary" id="cd-midi-enable">${esc(t('Ativar MIDI'))}</button>
       </div>
@@ -705,6 +838,8 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
       <div id="cd-midi-list" class="cd-midi-list"></div>
       <div class="modal-actions">
         <button type="button" class="btn ghost danger" id="cd-midi-clearall">${esc(t('Limpar todos os MIDI'))}</button>
+        <button type="button" class="btn sm ghost" id="cd-midi-export">${esc(t('Exportar JSON'))}</button>
+        <button type="button" class="btn sm ghost" id="cd-midi-import">${esc(t('Importar JSON'))}</button>
         <span class="grow"></span>
         <button type="button" class="btn" data-close>${esc(t('Fechar'))}</button>
       </div>
@@ -714,6 +849,19 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
         m.parentElement?.classList.add('modal-no-blur');
         m.querySelector('#cd-midi-dev').onchange = (e) => { state.deviceId = e.target.value; save(); };
         m.querySelector('#cd-midi-enable').onclick = () => enable();
+        m.querySelector('#cd-midi-led-toggle').onclick = () => setLedFeedback(!ledFeedback);
+        m.querySelector('#cd-midi-export').onclick = () => exportProfile();
+        m.querySelector('#cd-midi-import').onclick = () => {
+          const inp = document.createElement('input');
+          inp.type = 'file';
+          inp.accept = 'application/json,.json';
+          inp.onchange = async () => {
+            const f = inp.files?.[0];
+            if (!f) return;
+            await importProfile(await f.text());
+          };
+          inp.click();
+        };
         m.querySelector('#cd-midi-auto').onclick = () => {
           if (wiz) { stopWizard({ silent: true }); autoPanelOpen = false; }
           else autoPanelOpen = !autoPanelOpen;
@@ -892,5 +1040,9 @@ export function createMidiController({ getActions, runAction, modal, esc, toast 
       return n;
     },
     setDeviceId,
+    exportProfile,
+    importProfile,
+    setLedFeedback,
+    syncLedFeedback,
   };
 }

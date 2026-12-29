@@ -6,9 +6,10 @@ plugins {
 def webOut = layout.buildDirectory.dir('generated/castdeck-assets')
 tasks.register('copyWebAssets', Sync) {
     from(rootProject.file('../public')) {
-        // Replay & VAR e exclusivo do desktop: a tela do console nao vai para o APK
-        // (js/studio/replay-engine.js fica: o studio.js importa o modulo, mas nao o cria no Android)
-        exclude 'replay.html', 'js/replay.js'
+        // Replay & VAR e Cast AR sao exclusivos do desktop (LocalServer Android nao tem backend de AR/yt-dlp)
+        // downloads/ guarda APKs auxiliares de PC (~67 MB) sem referencia no app Android
+        // ar-studio/ + vendor/longpipe/ (~37 MB) tambem nao sao usados no mobile
+        exclude 'replay.html', 'js/replay.js', 'downloads/**', 'ar-studio/**', 'vendor/longpipe/**'
     }
     into(webOut.map { it.dir('web') })
 }

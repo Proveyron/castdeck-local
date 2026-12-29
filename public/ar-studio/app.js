@@ -321,7 +321,9 @@ function frame(now,fromVideo=false){
   if(attached){drawWarp(lc,matrix);applyGrass(lc)}
   prevPlane=artCache;prevPose=pose
  }
- if(!window.CastArVirtualSet?.isActive?.()&&(changed||bgDirty||mirror)){paint.drawImage(bg,0,0);paint.drawImage(layer,0,0)}
+ const wheelLive=!!window.CastArSponsorWheel?.isLive?.();
+ const tplLive=!!window.CastArTemplates?.isLive?.();
+ if(!window.CastArVirtualSet?.isActive?.()&&(changed||bgDirty||mirror||wheelLive||tplLive)){paint.drawImage(bg,0,0);paint.drawImage(layer,0,0);if(tplLive)window.CastArTemplates.draw(paint,now);if(wheelLive)window.CastArSponsorWheel.draw(paint,now)}
  loop?.tick();dsksend?.tick();
  trace.push(performance.now()-beginDraw);
  if(trace.length>120)trace.shift();

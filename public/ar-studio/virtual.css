@@ -1,0 +1,207 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Cast AR · Design unificado inspirado no Cast Virtual Studio v4 na paleta CastDeck (#7c5cff / #00d1ff) */
+
+:root{
+  --cd-purple:#7c5cff;
+  --cd-purple-2:#6240eb;
+  --cd-cyan:#00d1ff;
+  --cd-bg:#0a0c13;
+  --cd-card:#131622;
+  --cd-line:#282e44;
+  --cd-muted:#98a2bd;
+}
+
+/* Barra superior unificada (abas de modo no estilo v4) */
+.cd-nav-modes{
+  display:flex;align-items:stretch;gap:2px;margin-left:10px;align-self:stretch;flex-shrink:0;
+}
+.cd-nav-modes button{
+  position:relative;border:0!important;border-radius:0!important;background:transparent!important;
+  color:#a8b2cb;height:auto!important;padding:0 13px!important;font-size:.86rem!important;font-weight:600!important;
+  cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;
+}
+.cd-nav-modes button:hover{color:#fff!important;background:rgba(255,255,255,.04)!important}
+.cd-nav-modes button.active{color:#00d1ff!important;font-weight:800!important}
+.cd-nav-modes button.active::after{
+  content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:2px;
+  background:linear-gradient(90deg,#7c5cff,#00d1ff);border-radius:2px;
+}
+.cd-nav-modes button.has-live::before{
+  content:'';width:6px;height:6px;border-radius:50%;background:#00d1ff;box-shadow:0 0 8px #00d1ff;
+}
+@media(max-width:1520px){
+  header .bar{gap:5px!important;padding-inline:8px!important}
+  .cd-nav-modes{margin-left:4px!important}
+  .cd-nav-modes button{padding:0 7px!important;font-size:.8rem!important}
+  .cd-bridge-bar button{padding:0 6px!important;font-size:.72rem!important}
+  .cd-tally{padding:0 7px!important;font-size:.69rem!important}
+  #rtc{padding:0 8px!important;font-size:.74rem!important;white-space:nowrap}
+  #project{padding:0 7px!important}
+  #project .wide{display:none!important}
+  #clean span{display:none!important}
+}
+@media(max-width:1360px){.cd-nav-modes button{padding:0 7px!important;font-size:.78rem!important}}
+body{overflow-x:hidden}
+@media(max-width:960px){.cd-nav-modes{margin-left:4px}.cd-nav-modes button{padding:0 6px!important;font-size:.76rem!important}}
+
+/* Alternância limpa de modos */
+body.cd-virtual-mode .tracking-dock,
+body.cd-virtual-mode .scene-head,
+body.cd-virtual-mode #scenes,
+body.cd-virtual-mode aside.panel > *:not(#cd-vset-panel){display:none!important}
+body.cd-virtual-mode #scope{opacity:0!important;pointer-events:none!important}
+body.cd-virtual-mode #hint{display:none!important}
+body.cd-virtual-mode #replay{display:none!important}
+
+/* Painel lateral Cenário Virtual (4 abas sem aperto: Cenário | Pessoa | Câmera | Playout) */
+#cd-vset-panel{display:flex;flex-direction:column;color:#f5f6fa;font-size:.82rem;min-height:0}
+#cd-vset-panel[hidden]{display:none!important}
+.vs-steps{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:2px;
+  margin:12px 12px 0;padding:3px;border-radius:9px;
+  background:#0b0d14;border:1px solid var(--cd-line);
+}
+.vs-steps button{
+  height:32px;border:0;border-radius:6px;background:transparent;color:#9da6be;
+  font-size:.78rem;font-weight:700;padding:0 4px;cursor:pointer;white-space:nowrap;
+}
+.vs-steps button:hover{color:#fff}
+.vs-steps button.active{
+  background:#24293d;color:#00d1ff;box-shadow:0 2px 5px rgba(0,0,0,.35);
+}
+.vs-pane{display:grid;gap:0}
+.vs-pane[hidden]{display:none!important}
+.vs-sec{padding:14px 15px;border-bottom:1px solid var(--cd-line);display:grid;gap:10px}
+.vs-sec:last-child{border-bottom:0}
+.vs-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vs-sec h4{margin:0;font-size:.78rem;text-transform:uppercase;letter-spacing:.07em;color:#b8c2dc;font-weight:800}
+
+.vs-family{
+  display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;
+  background:#0b0d14;border:1px solid var(--cd-line);border-radius:8px;
+}
+.vs-family button{height:28px;border:0;border-radius:6px;background:transparent;color:#9da6be;font-size:.76rem;font-weight:700;cursor:pointer}
+.vs-family button.active{background:#252b40;color:#fff}
+
+.vs-thumbs{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.vs-thumbs[hidden]{display:none!important}
+.vs-thumb{
+  padding:0!important;height:auto!important;display:block!important;overflow:hidden;
+  border-radius:9px;border:1.5px solid #2e354d;background:#0c0f18;text-align:left;cursor:pointer;
+  transition:border-color .14s,transform .12s;
+}
+.vs-thumb:hover{border-color:#5b6791}
+.vs-thumb img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.vs-thumb span{display:block;padding:6px 8px;font-size:.77rem;font-weight:700;color:#d8dceb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs-thumb.active{border-color:#00d1ff;box-shadow:0 0 0 1px rgba(0,209,255,.35);background:#121b2c}
+.vs-thumb.active span{color:#b8f3ff}
+
+.vs-seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;background:#0b0d14;border:1px solid var(--cd-line);border-radius:8px}
+.vs-seg3 button{height:32px;border:0;border-radius:6px;background:transparent;color:#a8b2cb;font-size:.76rem;font-weight:700;padding:0 5px;cursor:pointer}
+.vs-seg3 button.active{background:linear-gradient(135deg,#7c5cff,#6240eb);color:#fff}
+
+.vs-status{padding:9px 11px;border-radius:8px;font-size:.77rem;line-height:1.4;background:#0c0f18;border:1px solid #2d344c;color:#9da6be}
+.vs-status[data-state="ok"]{border-color:rgba(23,190,128,.5);color:#a7f3d0;background:rgba(23,190,128,.12)}
+.vs-status[data-state="loading"]{border-color:rgba(0,209,255,.45);color:#b8f3ff;background:rgba(0,209,255,.1)}
+.vs-status[data-state="err"]{border-color:rgba(239,57,70,.5);color:#fecaca;background:rgba(239,57,70,.12)}
+.vs-status[data-state="warn"]{border-color:rgba(245,158,11,.5);color:#fde68a;background:rgba(245,158,11,.12)}
+
+.vs-row{display:flex;align-items:center;gap:6px}
+.vs-row select,.vs-row input[type=text]{height:34px;font-size:.8rem;flex:1;min-width:0}
+.vs-row .btn,.vs-row button{height:34px;padding:0 11px;font-size:.78rem;flex:none}
+.vs-sl{display:grid;grid-template-columns:72px 1fr 44px;align-items:center;gap:7px;font-size:.77rem;color:#c7cbd6}
+.vs-sl output{font-family:Consolas,monospace;text-align:right;color:#fff}
+.vs-checks{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;color:#c7cbd6}
+.vs-checks label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.vs-checks input{width:15px;height:15px;accent-color:#7c5cff}
+.vs-hint{margin:0;font-size:.75rem;color:var(--cd-muted);line-height:1.42}
+
+/* Dock inferior: 5 cards 16:9 com MINIATURAS REAIS das câmeras virtuais (estilo v4) */
+#cd-vset-dock{display:none;margin-top:12px;padding:0;border:0;background:transparent}
+body.cd-virtual-mode #cd-vset-dock{display:grid;gap:10px}
+.vs-cam-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap}
+.vs-cam-head h2{margin:0;font-size:.96rem;display:flex;align-items:center;gap:7px;color:#eef2ff;white-space:nowrap;flex:none}
+.vs-cam-head-acts{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;flex:none}
+.vs-cam-head-acts select{width:auto!important;flex:0 0 auto;height:32px;font-size:.78rem;padding:0 26px 0 9px}
+.vs-cam-head-acts button{height:32px;padding:0 11px;font-size:.78rem;font-weight:700;white-space:nowrap;flex:none}
+
+.vs-shot-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media(max-width:960px){.vs-shot-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.vs-shot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.vs-shot-card{
+  position:relative;display:flex;flex-direction:column;padding:0!important;height:auto!important;
+  overflow:hidden;border-radius:10px;border:1.5px solid #2c334a;background:#141825;cursor:pointer;
+  transition:border-color .14s,box-shadow .14s,transform .1s;text-align:left;
+}
+.vs-shot-card:hover{border-color:#586592}
+.vs-shot-card canvas{width:100%;aspect-ratio:16/9;display:block;background:#0b0d14}
+.vs-shot-card .cap{
+  display:flex;align-items:center;gap:6px;padding:7px 8px;font-size:.78rem;font-weight:700;color:#dce3f5;
+}
+.vs-shot-card .cap kbd{
+  padding:1px 5px;border-radius:4px;font:700 10px/1.2 Consolas,monospace;
+  background:#22283d;border:1px solid #353e5c;color:#b8c2dc;
+}
+.vs-shot-card.active{
+  border-color:#00d1ff;box-shadow:0 0 0 1px rgba(0,209,255,.45);background:#121b2c;
+}
+.vs-shot-card.active .cap{color:#b8f3ff}
+.vs-shot-card.active::after{
+  content:'';position:absolute;top:7px;right:7px;width:9px;height:9px;border-radius:50%;
+  background:#00d1ff;box-shadow:0 0 0 3px rgba(8,12,24,.75),0 0 8px #00d1ff;
+}
+.vs-shot-card.vs-cam-vt.active{border-color:#7c5cff;box-shadow:0 0 0 1px rgba(124,92,255,.55)}
+.vs-shot-card.vs-cam-vt.active::after{background:#7c5cff;box-shadow:0 0 0 3px rgba(8,12,24,.75),0 0 8px #7c5cff}
+
+/* Playout dedicado na 4ª aba */
+.vs-pl-prog{padding:10px;border-radius:9px;background:#0b0f1a;border:1px solid #2b3550;display:grid;gap:7px}
+.vs-pl-live-row{display:flex;align-items:center;justify-content:space-between;font:800 10.5px/1 system-ui,sans-serif;letter-spacing:.06em;color:#7de8ff}
+.vs-pl-box{padding:9px;border:1px solid #2b3145;border-radius:9px;background:#0b0d14;display:grid;gap:7px}
+.vs-pl-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:.74rem;color:#c7cbd6}
+.vs-pl-bar button{height:26px;padding:0 8px;font-size:.74rem}
+.vs-pl-bar input[type=number]{width:46px;height:26px;padding:0 4px;font-size:.74rem;text-align:center}
+.vs-pl-list{display:grid;gap:4px;max-height:200px;overflow:auto}
+.vs-pl-empty{font-size:.74rem;color:#7e879d;padding:12px 6px;text-align:center;border:1px dashed #2d344c;border-radius:7px}
+.vs-pl-item{display:flex;align-items:center;gap:5px;padding:5px 7px;border-radius:7px;border:1px solid #23283a;background:#111522;cursor:pointer;font-size:.75rem;color:#d8dceb}
+.vs-pl-item.active{border-color:#00d1ff;background:rgba(0,209,255,.12);color:#fff}
+.vs-pl-ico{flex:none}
+.vs-pl-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs-pl-item button{height:22px;width:22px;padding:0!important;font-size:.7rem;flex:none;line-height:1}
+
+/* Botões rápidos na barra do monitor (Usar câmera / Snapshot) */
+.vs-quick-btn{height:32px;padding:0 10px;font-size:.78rem;font-weight:700;display:inline-flex;align-items:center;gap:5px;border-radius:7px}
+body:not(.cd-virtual-mode) .vs-only{display:none!important}
+
+/* Seções recolhíveis limpas no painel lateral */
+.vs-fold{border:1px solid var(--cd-line);border-radius:9px;background:#0e111b;overflow:hidden}
+.vs-fold summary{
+  list-style:none;cursor:pointer;padding:9px 11px;font-size:.78rem;font-weight:700;color:#dce3f5;
+  display:flex;align-items:center;justify-content:space-between;gap:6px;user-select:none;
+}
+.vs-fold summary::-webkit-details-marker{display:none}
+.vs-fold summary::after{content:'▾';color:#7e879d;font-size:.72rem;transition:transform .16s}
+.vs-fold[open] summary::after{transform:rotate(180deg)}
+.vs-fold[open] summary{border-bottom:1px solid var(--cd-line);background:#121624}
+.vs-fold-body{padding:10px;display:grid;gap:8px}
+
+/* Barra rápida de GC & Roda de Logos direto no Estúdio Virtual (sem abrir modal!) */
+#vs-gc-bar{
+  display:none;margin-top:8px;padding:9px 11px;border-radius:11px;
+  border:1px solid var(--cd-line);background:linear-gradient(180deg,#131726,#0e111c);
+  gap:8px;align-items:center;flex-wrap:wrap;
+}
+body.cd-virtual-mode #vs-gc-bar{display:grid}
+.vs-gc-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.vs-gc-lbl{font:800 10.5px/1 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#9ea9c6;flex:none}
+.vs-gc-quick{display:flex;align-items:center;gap:5px;flex:1 1 260px;min-width:0}
+.vs-gc-quick input{height:30px;font-size:.79rem;flex:1;min-width:120px}
+.vs-gc-quick button,.vs-gc-acts button{height:30px;padding:0 10px;font-size:.75rem;font-weight:700;white-space:nowrap;flex:none}
+.vs-gc-acts{display:flex;align-items:center;gap:5px;flex:none}
+.vs-gc-pills{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.vs-gc-pill{
+  height:27px;padding:0 10px;border-radius:999px;font-size:.74rem;font-weight:700;
+  border:1px solid #313a56;background:#161b2c;color:#cbd5e1;cursor:pointer;white-space:nowrap;
+}
+.vs-gc-pill:hover{border-color:#586592;color:#fff}
+.vs-gc-pill.on{border-color:#00d1ff;background:rgba(0,209,255,.16);color:#bff5ff;box-shadow:0 0 0 1px rgba(0,209,255,.25)}
+.vs-gc-pill.spon.on{border-color:#7c5cff;background:rgba(124,92,255,.2);color:#e4ddff}

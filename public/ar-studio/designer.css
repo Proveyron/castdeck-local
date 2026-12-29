@@ -1,0 +1,135 @@
+/* Isolated full-screen editor. Composition coordinates stay in 1280 x 720. */
+body:has(#flueDesigner[open]){overflow:hidden}
+#flueDesigner{
+ --fd-line:#2b2e34;--fd-panel:#15171b;--fd-fg:#aeb5c2;--fd-lime:#00d1ff;
+ position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;
+ width:100vw;height:100vh;height:100dvh;max-height:none;max-width:none;
+ background:#0c0d10;color:#f2f4f8;isolation:isolate;font:14px Inter,Arial,sans-serif
+}
+#flueDesigner::backdrop{background:#090a0c}
+#flueDesigner :is(button,input,textarea,select){font-family:inherit;font-size:13px;box-sizing:border-box;min-width:0}
+#flueDesigner button{height:32px;padding:0 8px;gap:7px;line-height:1;color:#ccd2dc;background:transparent;border:1px solid transparent;border-radius:7px;flex-shrink:0}
+#flueDesigner button:not(:disabled):hover{background:#2a2d34;color:white}
+#flueDesigner button:disabled{opacity:.36}
+#flueDesigner button[aria-pressed=true]{background:#192a38;color:var(--fd-lime)}
+#flueDesigner button.primary{background:var(--fd-lime);color:#05151e;padding:0 15px;height:36px;gap:5px}
+#flueDesigner button.primary:hover{background:#7de8ff;color:#05151e}
+#flueDesigner button[data-cmd=remove]:hover,#flueDesigner button[data-cmd=discard]{color:#ff9393}
+#flueDesigner :is(input[type=text],input[type=number],input[type=color],select,textarea){
+ display:block;height:34px;width:100%;border:1px solid #333740;
+ padding:0 9px;border-radius:7px;color:#f0f1f5;background-color:#1e2127
+}
+#flueDesigner input[type=color]{padding:4px;cursor:pointer}
+#flueDesigner input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+#flueDesigner input[type=color]::-webkit-color-swatch{border:0;border-radius:4px}
+#flueDesigner select{padding-right:25px;background-position:right 7px center;text-overflow:ellipsis}
+#flueDesigner textarea{height:auto;min-height:64px;resize:vertical;padding:8px;line-height:1.45}
+#flueDesigner :is(input,button,select,textarea,canvas):focus-visible{outline:2px solid var(--fd-lime);outline-offset:1px}
+#flueDesigner .fd-root{display:grid;height:100%;grid-template-rows:62px minmax(0,1fr)}
+#flueDesigner .fd-top,#flueDesigner .fd-title,#flueDesigner .fd-order,#flueDesigner .fd-head,
+#flueDesigner .fd-history,#flueDesigner .fd-tools,#flueDesigner .fd-viewbar,#flueDesigner .fd-time{display:flex;align-items:center}
+#flueDesigner .fd-top{background:#151619;gap:12px;padding:0 20px;border-bottom:1px solid var(--fd-line)}
+#flueDesigner :is(.fd-top,.fd-head,.fd-viewbar)>span{flex:1}
+#flueDesigner .fd-title{gap:9px;letter-spacing:-.35px;font-size:15px;border-right:1px solid #383b43;padding-right:18px;white-space:nowrap}
+#flueDesigner .fd-title svg{width:22px;height:22px;color:var(--fd-lime)}
+#flueDesigner #fdName{width:min(320px,28vw);height:35px;padding-left:11px;font-weight:700;background-color:#101216}
+#flueDesigner .fd-history{gap:2px}
+#flueDesigner .fd-work{display:grid;grid-template-columns:clamp(208px,17.5vw,289px) minmax(0,1fr) clamp(259px,21vw,335px);min-height:0}
+#flueDesigner .fd-panel{background:var(--fd-panel);display:flex;flex-direction:column;min-height:0;min-width:0}
+#flueDesigner .fd-layers{border-right:1px solid var(--fd-line)}
+#flueDesigner .fd-props{border-left:1px solid var(--fd-line)}
+#flueDesigner .fd-head{padding:0 16px;min-height:48px;gap:4px;font-weight:700;letter-spacing:-.2px;font-size:14px}
+#flueDesigner small{font-size:12px;font-weight:400;color:#aab0bc;letter-spacing:0}
+#flueDesigner .fd-base{padding:15px 12px 8px}
+#flueDesigner #fdInspector,#flueDesigner #fdList{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#424751 transparent;flex:1;min-height:0;overscroll-behavior:contain}
+#flueDesigner #fdList{padding:0 9px 10px}
+#flueDesigner .fd-row{display:flex;align-items:center;gap:1px;margin:2px 0;border-radius:8px;border:1px solid transparent}
+#flueDesigner .fd-row:hover{background:#1e2127}
+#flueDesigner .fd-row:has([aria-pressed=true]){border-color:#0284c7;background:#182433}
+#flueDesigner .fd-row button{color:#8e95a1;padding:0;width:25px;border:none}
+#flueDesigner .fd-row button svg{width:15px}
+#flueDesigner .fd-row button:first-child{justify-content:start;padding:0 2px 0 9px;flex:1;background:transparent;color:#e0e3e9;height:37px}
+#flueDesigner .fd-row button:first-child svg{color:#a5abb7;width:16px}
+#flueDesigner .fd-row button:first-child[aria-pressed=true],#flueDesigner .fd-row button[aria-pressed=true] svg,#flueDesigner .fd-row button[data-cmd=locked]{color:var(--fd-lime)}
+#flueDesigner .fd-row button:first-child span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#flueDesigner .fd-row.fd-off button:first-child{opacity:.48}
+#flueDesigner .fd-order{border-top:1px solid var(--fd-line);padding:9px;justify-content:space-evenly}
+#flueDesigner .fd-empty{text-align:center;font-size:13px;line-height:1.65;color:var(--fd-fg);padding:36px 22px}
+#flueDesigner .fd-empty svg{width:22px;height:22px;margin:0 auto 12px}
+#flueDesigner .fd-middle{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;padding:17px clamp(12px,1.6vw,34px);gap:12px;background:radial-gradient(ellipse at top,#14161c 0,#0d0e12 62%)}
+#flueDesigner .fd-tools{justify-self:center;max-width:100%;overflow-x:auto;gap:3px;background:#1a1c21;border:1px solid #30343b;padding:4px;border-radius:11px;box-shadow:0 4px 10px #0003}
+#flueDesigner .fd-tools button{padding:0 12px;font-weight:700;height:35px}
+#flueDesigner .fd-tools button svg{color:var(--fd-lime)}
+#flueDesigner .fd-view{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:39px minmax(0,1fr) 46px;gap:8px;align-self:center;width:100%;max-height:100%;min-height:0}
+#flueDesigner .fd-viewbar{gap:5px}
+#flueDesigner .fd-viewbar b{font-size:11px;font-weight:700;color:var(--fd-lime);letter-spacing:1.5px;margin-right:8px}
+#flueDesigner #fdBg{font-size:12px;height:31px;width:88px;margin-right:5px}
+#flueDesigner .fd-frame{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-width:0;min-height:0;place-items:center}
+#flueDesigner #fdCanvas{width:100%;min-width:0;height:auto;aspect-ratio:16/9;max-height:100%;min-height:0;display:block;touch-action:none;user-select:none;box-shadow:0 0 0 1px #373c45,0 10px 26px #0005;background:repeating-conic-gradient(#282c32 0 25%,#35393e 0 50%) 0 0/32px 32px}
+#flueDesigner #fdCanvas:focus-visible{outline:1px solid #50545c}
+#flueDesigner .fd-time{gap:16px}
+#flueDesigner .fd-time button{padding:0 10px;background:#20232a;border-color:#373b43}
+#flueDesigner .fd-time button svg{color:var(--fd-lime)}
+#flueDesigner #fdSeconds{font:13px Consolas,monospace;min-width:50px;text-align:right;color:#ccd3dc}
+#flueDesigner .fd-help{font-size:12px;line-height:1.5;text-align:center;color:#9299a6}
+#flueDesigner .fd-props>.fd-head{border-bottom:1px solid var(--fd-line);min-height:55px}
+#flueDesigner fieldset{margin:0;border:0;min-width:0;padding:0 0 12px}
+#flueDesigner fieldset:disabled{opacity:.58}
+#flueDesigner .fd-fields{display:grid;padding:16px;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 10px;border-bottom:1px solid var(--fd-line)}
+#flueDesigner .fd-fields:last-child{border:0}
+#flueDesigner .fd-fields .fd-head{padding:0;font-size:13px;min-height:19px}
+#flueDesigner .fd-fields .fd-head button{padding:0;width:27px;height:26px}
+#flueDesigner .fd-span{grid-column:1/-1}
+#flueDesigner .fd-fields label{min-width:0;font-size:12px;color:#b5bbc6;display:flex;flex-direction:column;gap:6px}
+#flueDesigner .fd-fields label.fd-check{flex-direction:row;align-items:center}
+#flueDesigner .fd-check input{margin:0;flex:none;width:15px;height:15px}
+#flueDesigner .fd-fields .fd-bind,#flueDesigner button[data-cmd=replace]{background-color:#212a1a;color:var(--fd-lime);border:1px solid #1b2b3d}
+#flueDesigner .fd-fields .fd-bind{margin-top:-4px}
+#flueDesigner .fd-alert{position:absolute;bottom:38px;left:50%;transform:translateX(-50%);max-width:min(93vw,540px);width:max-content;padding:12px 18px;background:#292e37;border:1px solid #454b55;color:white;box-shadow:0 10px 40px #0009;line-height:1.5;border-radius:10px;pointer-events:none}
+#flueDesigner .fd-confirm{position:absolute;inset:0;display:grid;place-items:center;background:#07080abf}
+#flueDesigner .fd-confirm>div{background:#181b20;padding:22px;width:min(400px,93vw);box-shadow:0 20px 58px #0008;border-radius:13px;border:1px solid #3c4048}
+#flueDesigner .fd-confirm p{margin:12px 0 20px;color:var(--fd-fg);line-height:1.5}
+#flueDesigner .fd-confirm>div>div{display:flex;gap:8px;justify-content:end}
+#flueDesigner .fd-confirm button{background:#282b31;padding:0 11px}
+@media(min-width:901px){
+ #flueDesigner .fd-view{width:min(100%,max(180px,(100dvh - 310px) * 16 / 9));justify-self:center}
+}
+@media(max-width:1130px){
+ #flueDesigner .fd-tools button{font-size:12px;padding:0 7px;gap:5px}
+ #flueDesigner .fd-fields{padding:14px 12px;gap:12px 8px}
+}
+@media(max-width:900px){
+ #flueDesigner .fd-work{grid-template-columns:minmax(195px,39%) minmax(0,1fr);grid-template-rows:minmax(278px,min(53vh,75vw)) minmax(212px,1fr);overflow:auto}
+ #flueDesigner .fd-top{gap:5px;padding:0 10px}
+ #flueDesigner .fd-title{border:0;padding:0}
+ #flueDesigner .fd-title b{display:none}
+ #flueDesigner #fdName{width:min(41vw,310px)}
+ #flueDesigner .fd-root{grid-template-rows:51px minmax(0,1fr)}
+ #flueDesigner .fd-middle{grid-row:1;grid-column:1/-1;gap:0;padding:5px 10px;border-bottom:1px solid var(--fd-line)}
+ #flueDesigner .fd-view{width:min(100%,max(235px,(min(53vh,75vw) - 132px) * 16 / 9));justify-self:center;gap:2px;grid-template-rows:36px minmax(0,1fr) 36px}
+ #flueDesigner .fd-viewbar button{height:26px;padding:0 6px}
+ #flueDesigner .fd-tools{padding:2px}
+ #flueDesigner .fd-tools button{height:30px}
+ #flueDesigner .fd-help,#flueDesigner .fd-viewbar small{display:none}
+ #flueDesigner .fd-base{padding:8px 8px 0}
+ #flueDesigner .fd-props>.fd-head,#flueDesigner .fd-head{min-height:37px;font-size:13px;padding:0 10px}
+ #flueDesigner .fd-time button,#flueDesigner #fdBg{height:27px}
+ #flueDesigner .fd-order{padding:4px}
+}
+@media(max-width:540px){
+ #flueDesigner .fd-work{grid-template-columns:39% 61%;grid-template-rows:calc(56.25vw + 125px) minmax(220px,1fr)}
+ #flueDesigner .fd-view{width:100%}
+ #flueDesigner .fd-top{gap:3px;padding:0 6px}
+ #flueDesigner .fd-title,#flueDesigner button.primary span,#flueDesigner .fd-props>.fd-head small,#flueDesigner .fd-tools button span,#flueDesigner .fd-row button:first-child svg{display:none}
+ #flueDesigner .fd-tools button{width:44px}
+ #flueDesigner .fd-top button,#flueDesigner .fd-order button{padding:0 5px}
+ #flueDesigner .fd-top button.primary{padding:0 8px}
+ #flueDesigner .fd-row button:first-child{padding-left:5px;font-size:12px}
+ #flueDesigner .fd-row button{width:22px}
+ #flueDesigner #fdList{padding:0 4px}
+ #flueDesigner .fd-fields{padding:11px 8px;gap:9px 6px}
+ #flueDesigner .fd-fields :is(select,input[type=number],input[type=text]){font-size:12px;padding-left:5px}
+ #flueDesigner .fd-fields label.fd-check{font-size:11px;gap:3px}
+ #flueDesigner .fd-fields .fd-check input{width:13px;height:13px}
+ #flueDesigner .fd-empty{padding:20px 8px}
+}

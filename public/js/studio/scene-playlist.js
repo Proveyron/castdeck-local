@@ -52,6 +52,7 @@ export function normalizePlaylist(raw = {}) {
         duration: Number(x.duration) || 0,
         inSec,
         outSec,
+        volume: Number.isFinite(Number(x.volume)) ? Math.max(0, Math.min(1.5, Number(x.volume))) : 1,
         ownedUrl: !!x.ownedUrl,
         file: x.file || null,
       };
@@ -152,6 +153,7 @@ export function serializePlaylistItem(item) {
     duration: Number(item?.duration) || 0,
     inSec,
     outSec: rawOut > inSec ? rawOut : 0,
+    volume: Number.isFinite(Number(item?.volume)) ? Math.max(0, Math.min(1.5, Number(item.volume))) : 1,
     blobKey: item?.blobKey ? String(item.blobKey) : '',
     persistUrl: isDurableUrl(item?.persistUrl || item?.url) ? String(item?.persistUrl || item?.url) : '',
   };
@@ -161,6 +163,9 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
   let seq = 1;
   let itemSeq = 1;
   const preloaders = new Map();
+  const thumbCache = new Map(); // url -> dataUrl
+  const thumbPending = new Set();
+  let storageLabel = '';
   let floatEl = null;
   let floatSrcId = null;
   let progressTimer = 0;
@@ -236,6 +241,9 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
       .cd-plf-row.dragging{opacity:.45}
       .cd-plf-row.drop-top{box-shadow:0 -2px 0 #00d1ff}
       .cd-plf-row .grip{opacity:.38;font-size:11px;cursor:grab;user-select:none;flex:none}
+      .cd-plf-row .thumb{width:38px;height:22px;border-radius:4px;object-fit:cover;background:#141a2b;border:1px solid #26304b;flex:none;display:block}
+      .cd-plf-row .thumb-ph{width:38px;height:22px;border-radius:4px;background:linear-gradient(135deg,#182036,#101524);border:1px solid #26304b;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:9px;color:#5e6c8f}
+      .cd-plf-row .vol-tag{font:700 9px Consolas,monospace;padding:1px 4px;border-radius:4px;background:rgba(124,92,255,.18);color:#ddd6fe;border:1px solid rgba(124,92,255,.38);flex:none;white-space:nowrap}
       .cd-plf-row .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
       .cd-plf-row .trim{font:700 9px Consolas,monospace;padding:1px 4px;border-radius:4px;background:rgba(0,209,255,.14);color:#9eeeff;border:1px solid rgba(0,209,255,.3);flex:none;white-space:nowrap}
       .cd-plf-row .dur{font:600 10px Consolas,monospace;color:#8e9ab8;flex:none;white-space:nowrap}
@@ -433,6 +441,80 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
     el.load();
   }
 
+  function ensureThumb(url) {
+    if (!url || thumbCache.has(url) || thumbPending.has(url)) return;
+    if (/^https?:\/\//i.test(url) && !url.startsWith(location.origin)) return;
+    if (thumbPending.size >= 2) return;
+    thumbPending.add(url);
+    const v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'metadata';
+    let done = false;
+    const finish = (dataUrl = '') => {
+      if (done) return;
+      done = true;
+      thumbPending.delete(url);
+      thumbCache.set(url, dataUrl);
+      try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+      if (dataUrl && floatEl && !floatEl.hidden) {
+        const img = floatEl.querySelector(`[data-thumb-url="${CSS.escape(url)}"]`);
+        if (img) {
+          const elImg = document.createElement('img');
+          elImg.className = 'thumb';
+          elImg.src = dataUrl;
+          elImg.alt = '';
+          img.replaceWith(elImg);
+        }
+      }
+    };
+    const timer = setTimeout(() => finish(''), 4500);
+    v.onloadedmetadata = () => {
+      const seekT = Number.isFinite(v.duration) && v.duration > 0 ? Math.min(1.0, Math.max(0.1, v.duration * 0.2)) : 0.1;
+      try { v.currentTime = seekT; } catch { clearTimeout(timer); finish(''); }
+    };
+    v.onseeked = () => {
+      clearTimeout(timer);
+      try {
+        const c = document.createElement('canvas');
+        c.width = 76; c.height = 44;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(v, 0, 0, c.width, c.height);
+        finish(c.toDataURL('image/jpeg', 0.65));
+      } catch { finish(''); }
+    };
+    v.onerror = () => { clearTimeout(timer); finish(''); };
+    v.src = url;
+  }
+
+  async function refreshStorageInfo() {
+    try {
+      let bytes = 0;
+      for (const pl of listPlaylists()) {
+        for (const it of (pl.playlist?.items || [])) {
+          if (it?.file?.size) bytes += Number(it.file.size) || 0;
+        }
+      }
+      if (bytes > 0) {
+        storageLabel = `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      } else if (navigator.storage?.estimate) {
+        const est = await navigator.storage.estimate();
+        storageLabel = est?.usage ? `${(est.usage / (1024 * 1024)).toFixed(1)} MB` : '';
+      }
+      const el = floatEl?.querySelector('#cd-plf-summary');
+      if (el && storageLabel && !el.textContent.includes('MB')) el.textContent += ` · ${storageLabel}`;
+    } catch {}
+  }
+
+  function applyItemVolume(srcId, item) {
+    const v = Number.isFinite(Number(item?.volume)) ? Math.max(0, Math.min(1.5, Number(item.volume))) : 1;
+    if (mixer?.sources?.has?.(srcId)) mixer.setVolume?.(srcId, v, { save: false });
+    else {
+      const s = S?.sources?.get?.(srcId);
+      if (s?.el) s.el.volume = Math.min(1, v);
+    }
+  }
+
   function playIndex(srcId, idx, { autoplay = true } = {}) {
     const s = S?.sources?.get?.(srcId);
     if (!s) return false;
@@ -465,6 +547,7 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
         el.play?.().catch?.(() => {});
       }
     }
+    applyItemVolume(srcId, item);
     syncSourceMeta(s);
     preloadNext(s);
     saveStudio?.();
@@ -532,6 +615,7 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
         duration: Number(f.duration) || 0,
         inSec,
         outSec: rawOut > inSec ? rawOut : 0,
+        volume: Number.isFinite(Number(f.volume)) ? Math.max(0, Math.min(1.5, Number(f.volume))) : 1,
         ownedUrl: !isObj,
         file: fileObj,
       });
@@ -764,6 +848,10 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
       setDlStatus(t('Aguarde o download atual terminar.'), 'busy');
       return false;
     }
+    if (S?.system?.platform === 'android') {
+      setDlStatus(t('Download por link está disponível apenas no PC.'), 'err');
+      return false;
+    }
     if (!api) {
       setDlStatus(t('API de download indisponível.'), 'err');
       return false;
@@ -907,6 +995,7 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
           duration: Number(it.duration) || 0,
           inSec: Math.max(0, Number(it.inSec) || 0),
           outSec: Number(it.outSec) > Math.max(0, Number(it.inSec) || 0) ? Number(it.outSec) : 0,
+          volume: Number.isFinite(Number(it.volume)) ? Math.max(0, Math.min(1.5, Number(it.volume))) : 1,
           ownedUrl,
           file,
         });
@@ -1178,7 +1267,7 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
         </div>
         <div class="cd-plf-foot">
           <button type="button" class="btn primary sm" id="cd-plf-add">${esc(t('+ Vídeos'))}</button>
-          <button type="button" class="btn sm ghost" id="cd-plf-url-tog" aria-expanded="false" title="${esc(t('Baixar vídeo por link (YouTube, etc.)'))}">⬇ ${esc(t('Link'))}</button>
+          ${S?.system?.platform === 'android' ? '' : `<button type="button" class="btn sm ghost" id="cd-plf-url-tog" aria-expanded="false" title="${esc(t('Baixar vídeo por link (YouTube, etc.)'))}">⬇ ${esc(t('Link'))}</button>`}
           <button type="button" class="btn sm ghost" id="cd-plf-rules-tog" aria-expanded="false" style="margin-left:auto" title="${esc(t('Configurar regras de loop e cenas'))}">⚙ ${esc(t('Regras'))}</button>
         </div>
         <div class="cd-plf-rules" id="cd-plf-rules-wrap" hidden>
@@ -1330,6 +1419,8 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
       const s = S?.sources?.get?.(floatSrcId);
       if (!s) return;
       const v = Math.max(0, Math.min(1.5, Number(e.target.value) / 100));
+      const curIt = s.playlist?.items?.[s.playlist?.activeIdx];
+      if (curIt) { curIt.volume = v; saveStudio?.(); }
       if (mixer?.sources?.has?.(s.id)) mixer.setVolume?.(s.id, v);
       else if (s.el) s.el.volume = Math.min(1, v);
       const pctEl = floatEl.querySelector('#cd-plf-vol-pct');
@@ -1500,11 +1591,19 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
       rowsEl.innerHTML = pl.items.map((it, i) => {
         const eff = effectiveDuration(it);
         const trimmed = (Number(it.inSec) || 0) > 0 || (Number(it.outSec) || 0) > (Number(it.inSec) || 0);
+        const iv = Number.isFinite(Number(it.volume)) ? Math.round(Number(it.volume) * 100) : 100;
+        const th = it.url ? thumbCache.get(it.url) : '';
+        if (it.url && !thumbCache.has(it.url)) ensureThumb(it.url);
+        const thumbHtml = th
+          ? `<img class="thumb" src="${esc(th)}" alt="">`
+          : `<span class="thumb-ph" data-thumb-url="${esc(it.url || '')}">▶</span>`;
         return `
         <div class="cd-plf-row${i === pl.activeIdx ? ' active' : ''}" data-pl-idx="${i}" draggable="true">
           <span class="grip" title="${esc(t('Arraste para reordenar'))}">⠿</span>
-          <span style="font:700 10.5px Consolas,monospace;opacity:.7;min-width:16px">${i === pl.activeIdx && !paused ? '▶' : i + 1}</span>
+          <span style="font:700 10.5px Consolas,monospace;opacity:.7;min-width:14px">${i === pl.activeIdx && !paused ? '▶' : i + 1}</span>
+          ${thumbHtml}
           <span class="nm" title="${esc(it.name)}">${it.missing ? '⚠ ' : ''}${esc(it.name)}</span>
+          ${iv !== 100 ? `<span class="vol-tag" title="${esc(t('Volume deste vídeo'))}">${iv}%</span>` : ''}
           ${it.missing ? `<span class="trim" style="border-color:rgba(245,158,11,.5);color:#fde68a;background:rgba(245,158,11,.16)" title="${esc(t('Arquivo local não encontrado — adicione novamente'))}">${esc(t('Faltando'))}</span>` : ''}
           ${trimmed ? `<span class="trim" title="${esc(t('Corte IN/OUT ativo'))}">✂ ${formatTime(it.inSec)}–${it.outSec > it.inSec ? formatTime(it.outSec) : 'FIM'}</span>` : ''}
           <span class="dur">${eff > 0 ? formatTime(eff) : '--:--'}</span>
@@ -1513,6 +1612,7 @@ export function createScenePlaylists({ S, comp, mixer, esc, toast, api, saveStud
           <button type="button" class="btn sm ghost" data-pl-rm="${i}" title="${esc(t('Remover'))}">✕</button>
         </div>`;
       }).join('');
+      refreshStorageInfo();
       rowsEl.querySelectorAll('[data-pl-idx]').forEach((row) => {
         const idx = Number(row.dataset.plIdx);
         row.onclick = (e) => { if (e.target.closest('button')) return; playIndex(s.id, idx, { autoplay: true }); };

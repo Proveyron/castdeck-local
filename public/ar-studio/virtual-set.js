@@ -17,14 +17,19 @@
   let panelEl = null;
   let activeStep = 1;
 
-  // Mídia local do usuário (playlist do telão, janela atrás do cenário PNG, fundo completo, logo na bancada, webcam)
+  // Mídia local do usuário (playlist do telão, playlist da janela atrás do cenário PNG / screenQuad, fundo completo, logo na bancada, webcam)
   let screenMedia = null;
   let screenPlaylist = []; // [{ id, name, el, url, isVid }]
   let playlistSeq = 1;
   let playlistIdx = -1;
   let playlistTimer = 0;
   let windowBgMedia = null, windowBgUrl = '';
+  let windowPlaylist = []; // [{ id, name, el, url, isVid }]
+  let winPlaylistSeq = 1;
+  let winPlaylistIdx = -1;
+  let winPlaylistTimer = 0;
   let customBgMedia = null, customBgUrl = '';
+  let customSpec = null; // coordenadas importadas via Guia JSON (screenQuad, windowQuad, deskCurveY, deskLogo, hostCenterX)
   let brandImg = null, brandUrl = '';
   let webcamStream = null, webcamVideo = null;
 
@@ -39,6 +44,7 @@
     driftOn: true,
     orbit: 0,
     zoomPct: 100,
+    transDur: 900,
     brand: 'CAST',
     line: '',
     title: '',
@@ -58,19 +64,30 @@
     deskOn: true,
     drawArOnTop: false,
     screenFullscreen: false, // Corta o vídeo/imagem do telão direto para tela cheia 1280×720
+    screenFit: 'cover', // cover | contain | stretch
     screenMuted: true,
     screenVol: 80,
     screenLoop: true,
     playlistAuto: true,
     playlistLoop: true,
     playlistImgSec: 8,
+    winQuadMode: 'window', // window (janela vazada do cenário) | full | screenQuad | windowQuad
+    winFit: 'cover', // cover | contain | stretch
+    winMuted: true,
+    winVol: 80,
+    winLoop: true,
+    winAuto: true,
+    winPlLoop: true,
+    winImgSec: 8,
   };
 
   let hostCv = null, hostCtx = null;
   let slateCv = null, slateCtx = null, slateKey = '';
   let screenCv = null, screenCtx = null;
+  let winCv = null, winCtx = null;
   let vsCanvas = null, vsCtx = null; // Canvas dedicado 1280×720 opaco da fonte "ar:virtual" (zero tracking!)
   let rafId = 0;
+  let lastTimeUiAt = 0;
 
   async function ensureLoaded() {
     if (setsMod && hostImg?.naturalWidth) return;
@@ -85,6 +102,7 @@
       arenaImg.src = '/ar-studio/arena.png';
       await arenaImg.decode().catch(() => {});
       state.curCam = setsMod.shot(state.theme, state.camIdx);
+      state.curCamNorm = setsMod.shotNorm ? setsMod.shotNorm(state.theme, state.camIdx) : { zoom: 1.098, cx: 0.529, cy: 0.457, theme: state.theme };
     })();
     return loadingPromise;
   }
@@ -253,13 +271,22 @@
   }
 
   // Recorte rápido para chroma verde (também usado para remover o fundo #00ff00 limpo do Longpipe!)
+  // Cache inteligente: só reprocessa pixels quando o quadro de vídeo muda (ou a cada ~33ms),
+  // mantendo o movimento de câmera virtual em 60 fps suaves sem travamentos!
+  let lastKeyAt = 0, lastKeyTime = -1, lastKeySrc = null, lastKeyW = 0, lastKeyTol = -1;
   function keyGreenToAlpha(srcEl, w, h, tol, tight = false) {
     if (!hostCv) { hostCv = document.createElement('canvas'); hostCtx = hostCv.getContext('2d', { willReadFrequently: true }); }
-    if (hostCv.width !== w || hostCv.height !== h) { hostCv.width = w; hostCv.height = h; }
-    hostCtx.clearRect(0, 0, w, h);
     const sw = srcEl.videoWidth || srcEl.naturalWidth || srcEl.width || 0;
     const sh = srcEl.videoHeight || srcEl.naturalHeight || srcEl.height || 0;
     if (!sw || !sh) return null;
+    const now = performance.now();
+    const vt = srcEl instanceof HTMLVideoElement ? srcEl.currentTime : -1;
+    const sameVid = srcEl === lastKeySrc && vt >= 0 && Math.abs(vt - lastKeyTime) < 0.004 && lastKeyW === w && lastKeyTol === tol;
+    const tooSoon = srcEl === lastKeySrc && vt < 0 && now - lastKeyAt < 32 && lastKeyW === w && lastKeyTol === tol;
+    if ((sameVid || tooSoon) && hostCv.width === w && hostCv.height === h) return hostCv;
+    lastKeyAt = now; lastKeyTime = vt; lastKeySrc = srcEl; lastKeyW = w; lastKeyTol = tol;
+    if (hostCv.width !== w || hostCv.height !== h) { hostCv.width = w; hostCv.height = h; }
+    hostCtx.clearRect(0, 0, w, h);
     hostCtx.drawImage(srcEl, 0, 0, w, h);
     const fr = hostCtx.getImageData(0, 0, w, h);
     const d = fr.data;
@@ -282,17 +309,249 @@
     return hostCv;
   }
 
-  function drawFitCover(ctx, src, w, h, cover = true, fillBg = true) {
+  function drawFitCover(ctx, src, w, h, fit = 'cover', fillBg = true) {
     const sw = src.videoWidth || src.naturalWidth || src.width || 0;
     const sh = src.videoHeight || src.naturalHeight || src.height || 0;
     if (!sw || !sh) return false;
+    const mode = fit === true ? 'cover' : fit === false ? 'contain' : (fit === 'stretch' || fit === 'contain' ? fit : 'cover');
     if (fillBg) {
       ctx.fillStyle = '#070b14';
       ctx.fillRect(0, 0, w, h);
     }
-    const f = cover ? Math.max(w / sw, h / sh) : Math.min(w / sw, h / sh);
+    if (mode === 'stretch') {
+      ctx.drawImage(src, 0, 0, w, h);
+      return true;
+    }
+    const f = mode === 'cover' ? Math.max(w / sw, h / sh) : Math.min(w / sw, h / sh);
     ctx.drawImage(src, (w - sw * f) / 2, (h - sh * f) / 2, sw * f, sh * f);
     return true;
+  }
+
+  function fmtMmSs(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '00:00';
+    const s = Math.floor(sec);
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function syncMediaTimeUi(now) {
+    if (now - lastTimeUiAt < 250) return;
+    lastTimeUiAt = now;
+    const stEl = panelEl?.querySelector('#vs-vid-time');
+    if (stEl) {
+      stEl.textContent = (screenMedia instanceof HTMLVideoElement)
+        ? `${fmtMmSs(screenMedia.currentTime)} / ${fmtMmSs(screenMedia.duration)}`
+        : '--:--';
+    }
+    const spBtn = panelEl?.querySelector('#vs-vid-play');
+    if (spBtn && screenMedia instanceof HTMLVideoElement) {
+      const lbl = screenMedia.paused ? '▶ Reproduzir' : '⏸ Pausar';
+      if (spBtn.textContent !== lbl) spBtn.textContent = lbl;
+    }
+    const wtEl = panelEl?.querySelector('#vs-win-time');
+    if (wtEl) {
+      wtEl.textContent = (windowBgMedia instanceof HTMLVideoElement)
+        ? `${fmtMmSs(windowBgMedia.currentTime)} / ${fmtMmSs(windowBgMedia.duration)}`
+        : '--:--';
+    }
+    const wpBtn = panelEl?.querySelector('#vs-win-play');
+    if (wpBtn && windowBgMedia instanceof HTMLVideoElement) {
+      const lbl = windowBgMedia.paused ? '▶ Reproduzir' : '⏸ Pausar';
+      if (wpBtn.textContent !== lbl) wpBtn.textContent = lbl;
+    }
+  }
+
+  // ---------- Playlist da janela transparente / screenQuad (independente do telão) ----------
+  function clearWinPlaylistTimer() {
+    if (winPlaylistTimer) { clearTimeout(winPlaylistTimer); winPlaylistTimer = 0; }
+  }
+
+  function scheduleWinPlaylistImage() {
+    clearWinPlaylistTimer();
+    const cur = windowPlaylist[winPlaylistIdx];
+    if (!cur || cur.isVid || !state.winAuto || windowPlaylist.length <= 1) return;
+    winPlaylistTimer = setTimeout(() => advanceWinPlaylist(1), Math.max(2, state.winImgSec) * 1000);
+  }
+
+  function syncWinVideoLoop() {
+    const cur = windowPlaylist[winPlaylistIdx];
+    if (!cur || !cur.isVid) return;
+    cur.el.loop = state.winLoop && (!state.winAuto || windowPlaylist.length <= 1);
+  }
+
+  function renderWinPlaylist() {
+    const box = panelEl?.querySelector('#vs-win-pl-list');
+    const clearBtn = panelEl?.querySelector('#vs-win-clear');
+    const countEl = panelEl?.querySelector('#vs-win-pl-count');
+    if (clearBtn) clearBtn.hidden = windowPlaylist.length === 0;
+    if (countEl) countEl.textContent = windowPlaylist.length ? `${winPlaylistIdx + 1}/${windowPlaylist.length}` : '0/0';
+    if (!box) return;
+    if (!windowPlaylist.length) {
+      box.innerHTML = '<div class="vs-pl-empty">Nenhum arquivo na janela.</div>';
+      return;
+    }
+    box.innerHTML = windowPlaylist.map((it, i) => `
+      <div class="vs-pl-item${i === winPlaylistIdx ? ' active' : ''}" data-wpl-play="${i}">
+        <span class="vs-pl-ico">${it.isVid ? '🎬' : '🖼️'}</span>
+        <span class="vs-pl-name" title="${String(it.name).replace(/"/g, '&quot;')}">${String(it.name).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</span>
+        <button type="button" data-wpl-up="${i}" title="Subir"${i === 0 ? ' disabled' : ''}>↑</button>
+        <button type="button" data-wpl-dn="${i}" title="Descer"${i === windowPlaylist.length - 1 ? ' disabled' : ''}>↓</button>
+        <button type="button" data-wpl-rm="${i}" title="Remover">✕</button>
+      </div>
+    `).join('');
+    box.querySelectorAll('[data-wpl-play]').forEach((row) => {
+      row.onclick = (e) => { if (e.target.closest('button')) return; playWinPlaylistIndex(Number(row.dataset.wplPlay)); };
+    });
+    box.querySelectorAll('[data-wpl-up]').forEach((btn) => { btn.onclick = () => moveWinPlaylistItem(Number(btn.dataset.wplUp), -1); });
+    box.querySelectorAll('[data-wpl-dn]').forEach((btn) => { btn.onclick = () => moveWinPlaylistItem(Number(btn.dataset.wplDn), 1); });
+    box.querySelectorAll('[data-wpl-rm]').forEach((btn) => { btn.onclick = () => removeWinPlaylistItem(Number(btn.dataset.wplRm)); });
+  }
+
+  function playWinPlaylistIndex(idx) {
+    clearWinPlaylistTimer();
+    if (!windowPlaylist.length) {
+      windowBgMedia = null; windowBgUrl = ''; winPlaylistIdx = -1;
+      renderWinPlaylist();
+      return;
+    }
+    const target = ((idx % windowPlaylist.length) + windowPlaylist.length) % windowPlaylist.length;
+    const prev = windowPlaylist[winPlaylistIdx];
+    if (prev && prev.isVid && prev !== windowPlaylist[target]) { try { prev.el.pause(); } catch {} }
+    winPlaylistIdx = target;
+    const item = windowPlaylist[winPlaylistIdx];
+    windowBgMedia = item.el;
+    windowBgUrl = '';
+    if (item.isVid) {
+      item.el.muted = !!state.winMuted;
+      item.el.volume = Math.max(0, Math.min(1, state.winVol / 100));
+      syncWinVideoLoop();
+      item.el.onended = () => { if (state.winAuto && windowPlaylist.length > 1) advanceWinPlaylist(1); };
+      try { item.el.currentTime = 0; } catch {}
+      item.el.play().catch(() => {});
+    } else {
+      scheduleWinPlaylistImage();
+    }
+    renderWinPlaylist();
+  }
+
+  function advanceWinPlaylist(step = 1) {
+    if (!windowPlaylist.length) return;
+    let next = winPlaylistIdx + step;
+    if (next >= windowPlaylist.length) { if (!state.winPlLoop) return; next = 0; }
+    else if (next < 0) next = state.winPlLoop ? windowPlaylist.length - 1 : 0;
+    playWinPlaylistIndex(next);
+  }
+
+  function moveWinPlaylistItem(idx, dir) {
+    const to = idx + dir;
+    if (to < 0 || to >= windowPlaylist.length) return;
+    const [item] = windowPlaylist.splice(idx, 1);
+    windowPlaylist.splice(to, 0, item);
+    if (winPlaylistIdx === idx) winPlaylistIdx = to;
+    else if (winPlaylistIdx === to) winPlaylistIdx = idx;
+    renderWinPlaylist();
+  }
+
+  function removeWinPlaylistItem(idx) {
+    const [item] = windowPlaylist.splice(idx, 1);
+    if (item) {
+      if (item.el === windowBgMedia) windowBgMedia = null;
+      if (!item.shared) releaseMedia(item.el, item.url);
+    }
+    if (!windowPlaylist.length) { clearWinPlaylistTimer(); winPlaylistIdx = -1; windowBgMedia = null; renderWinPlaylist(); return; }
+    if (idx === winPlaylistIdx) playWinPlaylistIndex(Math.min(idx, windowPlaylist.length - 1));
+    else { if (idx < winPlaylistIdx) winPlaylistIdx -= 1; syncWinVideoLoop(); renderWinPlaylist(); }
+  }
+
+  function clearWinPlaylist() {
+    clearWinPlaylistTimer();
+    windowPlaylist.forEach((it) => { if (!it.shared) releaseMedia(it.el, it.url); });
+    windowPlaylist = [];
+    windowBgMedia = null; windowBgUrl = ''; winPlaylistIdx = -1;
+    renderWinPlaylist();
+  }
+
+  async function addWindowPlaylistFiles(fileList) {
+    const files = Array.from(fileList || []).filter((f) => /^(image|video)\//i.test(f.type));
+    if (!files.length) return 0;
+    let added = 0;
+    const wasEmpty = windowPlaylist.length === 0;
+    for (const f of files) {
+      try {
+        const res = await loadLocalMedia(f);
+        if (res.isVid) {
+          res.el.pause();
+          res.el.muted = !!state.winMuted;
+          res.el.volume = Math.max(0, Math.min(1, state.winVol / 100));
+        }
+        windowPlaylist.push({ id: winPlaylistSeq++, name: f.name || (res.isVid ? 'Vídeo' : 'Imagem'), el: res.el, url: res.url, isVid: res.isVid, shared: false });
+        added++;
+      } catch {}
+    }
+    if (added > 0) {
+      if (wasEmpty) playWinPlaylistIndex(0);
+      else {
+        syncWinVideoLoop();
+        if (!windowPlaylist[winPlaylistIdx]?.isVid) scheduleWinPlaylistImage();
+        renderWinPlaylist();
+      }
+      window.toast?.(added === 1 ? 'Arquivo adicionado à janela!' : `${added} arquivos adicionados à janela!`);
+      setTimeout(renderShotThumbs, 80);
+    }
+    return added;
+  }
+
+  function copyScreenPlaylistToWindow() {
+    if (!screenPlaylist.length) { window.toast?.('Adicione arquivos na playlist do Telão (aba Playout) primeiro.'); return 0; }
+    clearWinPlaylist();
+    for (const it of screenPlaylist) {
+      windowPlaylist.push({ id: winPlaylistSeq++, name: it.name, el: it.el, url: it.url, isVid: it.isVid, shared: true });
+    }
+    playWinPlaylistIndex(Math.max(0, playlistIdx));
+    window.toast?.('Lista do telão vinculada à janela!');
+    return windowPlaylist.length;
+  }
+
+  function validQuad(q) {
+    return Array.isArray(q) && q.length === 4 && q.every((pt) => Array.isArray(pt) && pt.length === 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1])));
+  }
+
+  function applyCustomSpec(raw) {
+    if (!raw || typeof raw !== 'object') return false;
+    const spec = {};
+    if (validQuad(raw.screenQuad)) spec.screenQuad = raw.screenQuad.map(([x, y]) => [Number(x), Number(y)]);
+    if (validQuad(raw.windowQuad)) spec.windowQuad = raw.windowQuad.map(([x, y]) => [Number(x), Number(y)]);
+    if (Array.isArray(raw.deskCurveY) && raw.deskCurveY.length === 4) spec.deskCurveY = raw.deskCurveY.map(Number);
+    if (Array.isArray(raw.deskLogo) && raw.deskLogo.length === 3) spec.deskLogo = raw.deskLogo.map(Number);
+    if (Number.isFinite(Number(raw.hostCenterX))) spec.hostCenterX = Number(raw.hostCenterX);
+    if (raw.brand) { state.brand = String(raw.brand).slice(0, 16); const b = panelEl?.querySelector('#vs-brand'); if (b) b.value = state.brand; }
+    if (raw.title) { state.title = String(raw.title).slice(0, 22); const t = panelEl?.querySelector('#vs-title'); if (t) t.value = state.title; }
+    if (raw.subtitle) { state.subtitle = String(raw.subtitle).slice(0, 22); const st = panelEl?.querySelector('#vs-sub'); if (st) st.value = state.subtitle; }
+    if (typeof raw.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(raw.color)) state.color = raw.color;
+    customSpec = Object.keys(spec).length ? spec : null;
+    if (customSpec?.windowQuad) state.winQuadMode = 'windowQuad';
+    else if (customSpec?.screenQuad && state.winQuadMode === 'full') state.winQuadMode = 'screenQuad';
+    const wm = panelEl?.querySelector('#vs-win-quad-mode');
+    if (wm) wm.value = state.winQuadMode;
+    setTimeout(renderShotThumbs, 60);
+    return !!customSpec;
+  }
+
+  function effectiveSet(baseSet) {
+    if (!customSpec) return baseSet;
+    return {
+      ...baseSet,
+      quad: customSpec.screenQuad || baseSet.quad,
+      windowQuad: customSpec.windowQuad || baseSet.windowQuad || null,
+      desk: customSpec.deskCurveY || baseSet.desk,
+      logo: customSpec.deskLogo || baseSet.logo,
+      host: customSpec.hostCenterX ?? baseSet.host,
+    };
+  }
+
+  function activeWindowQuad(s) {
+    if (state.winQuadMode === 'windowQuad') return s.windowQuad || s.quad;
+    if (state.winQuadMode === 'screenQuad') return s.quad;
+    return null;
   }
 
   // ---------- Playlist do telão (vídeos e imagens com avanço automático) ----------
@@ -405,6 +664,12 @@
     const [item] = screenPlaylist.splice(idx, 1);
     if (item) {
       if (item.el === screenMedia) screenMedia = null;
+      const usedInWin = windowPlaylist.some((w) => w.el === item.el);
+      if (usedInWin) {
+        windowPlaylist = windowPlaylist.filter((w) => w.el !== item.el);
+        if (windowBgMedia === item.el) { windowBgMedia = null; winPlaylistIdx = Math.min(winPlaylistIdx, windowPlaylist.length - 1); }
+        renderWinPlaylist();
+      }
       releaseMedia(item.el, item.url);
     }
     if (!screenPlaylist.length) {
@@ -424,6 +689,12 @@
 
   function clearPlaylist() {
     clearPlaylistTimer();
+    const sharedEls = new Set(windowPlaylist.filter((w) => w.shared).map((w) => w.el));
+    if (sharedEls.size) {
+      windowPlaylist = windowPlaylist.filter((w) => !w.shared);
+      if (sharedEls.has(windowBgMedia)) { windowBgMedia = null; winPlaylistIdx = windowPlaylist.length ? 0 : -1; }
+      renderWinPlaylist();
+    }
     screenPlaylist.forEach((it) => releaseMedia(it.el, it.url));
     screenPlaylist = [];
     screenMedia = null;
@@ -548,10 +819,11 @@
       title: state.title || s?.name || 'MEU PROGRAMA',
       subtitle: state.subtitle || s?.suffix || 'AO VIVO',
       color: state.color,
-      screenQuad: s?.quad || [[934, 241], [1582, 232], [1581, 561], [934, 556]],
-      deskCurveY: s?.desk || [586, 553, 552, 582],
-      deskLogo: s?.logo || [438, 737, -0.02],
-      hostCenterX: s?.host || 439,
+      screenQuad: customSpec?.screenQuad || s?.quad || [[934, 241], [1582, 232], [1581, 561], [934, 556]],
+      windowQuad: customSpec?.windowQuad || s?.windowQuad || null,
+      deskCurveY: customSpec?.deskCurveY || s?.desk || [586, 553, 552, 582],
+      deskLogo: customSpec?.deskLogo || s?.logo || [438, 737, -0.02],
+      hostCenterX: customSpec?.hostCenterX ?? s?.host ?? 439,
     };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(spec, null, 2)], { type: 'application/json' }));
@@ -560,22 +832,47 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
-  // ---------- Renderização ao vivo ----------
-  function computeTargetCam() {
-    const q = setsMod.shot(state.theme, state.camIdx);
-    q[0] = 0; // sem órbita artificial
-    q[6] /= Math.max(1, state.zoomPct / 100);
-    return q;
+  // ---------- Motor de câmera suave (interpolação perceptual log-zoom + quintic smootherstep + drift real) ----------
+  const smootherstep = (u) => u * u * u * (u * (u * 6 - 15) + 10);
+  const clampNormCam = (n) => {
+    const z = Math.max(1, Math.min(3.8, n.zoom || 1));
+    const b = 0.5 / z;
+    return { zoom: z, cx: Math.max(b, Math.min(1 - b, n.cx)), cy: Math.max(b, Math.min(1 - b, n.cy)), theme: n.theme };
+  };
+
+  function computeTargetCamNorm(now = 0) {
+    const base = setsMod.shotNorm
+      ? setsMod.shotNorm(state.theme, state.camIdx)
+      : { zoom: 1, cx: 0.5, cy: 0.5, theme: state.theme };
+    let zoom = base.zoom * Math.max(0.8, state.zoomPct / 100);
+    let cx = base.cx;
+    let cy = base.cy;
+    // Movimento sutil contínuo de estúdio (Ken Burns bem suave; atenua durante corte/transição)
+    if (state.driftOn && !state.anim && now > 0) {
+      const t = now * 0.00022;
+      const amt = Math.min(1, (zoom - 1) * 2 + 0.15);
+      zoom *= 1 + Math.sin(t * 0.73) * 0.012 * amt;
+      cx += Math.sin(t * 1.07) * 0.007 * amt;
+      cy += Math.cos(t * 0.89) * 0.004 * amt;
+    }
+    return clampNormCam({ zoom, cx, cy, theme: state.theme });
   }
 
   function startCamAnim(nextTheme, nextCam) {
-    const from = state.curCam ? [...state.curCam] : setsMod.shot(state.theme, state.camIdx);
+    const from = (state.curCamNorm && state.curCamNorm.theme === nextTheme)
+      ? { ...state.curCamNorm }
+      : computeTargetCamNorm(0);
     const changedSet = nextTheme !== state.theme;
     state.theme = nextTheme;
     state.camIdx = nextCam;
-    const to = computeTargetCam(performance.now());
-    if (changedSet) { state.curCam = [...to]; state.anim = null; }
-    else state.anim = { from, to, start: performance.now(), dur: 1100 };
+    const to = computeTargetCamNorm(0);
+    if (changedSet || state.transDur <= 0) {
+      state.curCamNorm = { ...to };
+      state.anim = null;
+    } else {
+      state.anim = { from, to, start: performance.now(), dur: state.transDur };
+    }
+    if (changedSet) setTimeout(renderShotThumbs, 60);
   }
 
   function putTalent(c, P, img) {
@@ -601,20 +898,31 @@
     const st = window.__castArStudio;
     if (!setsMod || !st?.out) return;
 
-    const target = computeTargetCam(now);
+    const target = computeTargetCamNorm(now);
     if (state.anim) {
-      const u = Math.max(0, Math.min(1, (now - state.anim.start) / state.anim.dur));
-      const ease = u * u * (3 - 2 * u);
-      state.curCam = target.map((tv, i) => (i === 7 ? state.theme : state.anim.from[i] + (tv - state.anim.from[i]) * ease));
+      const u = Math.max(0, Math.min(1, (now - state.anim.start) / Math.max(1, state.anim.dur)));
+      const e = smootherstep(u);
+      const { from, to } = state.anim;
+      const logZ = Math.log(Math.max(1, from.zoom)) + (Math.log(Math.max(1, to.zoom)) - Math.log(Math.max(1, from.zoom))) * e;
+      state.curCamNorm = clampNormCam({
+        zoom: Math.exp(logZ),
+        cx: from.cx + (to.cx - from.cx) * e,
+        cy: from.cy + (to.cy - from.cy) * e,
+        theme: state.theme,
+      });
       if (u >= 1) state.anim = null;
-    } else state.curCam = target;
+    } else {
+      state.curCamNorm = target;
+    }
 
     if (!vsCanvas) { vsCanvas = document.createElement('canvas'); vsCanvas.width = 1280; vsCanvas.height = 720; vsCtx = vsCanvas.getContext('2d', { alpha: false }); }
     const c = vsCtx;
     if (!c) return;
-    const P = setsMod.lensPlate(state.curCam);
+    const rawP = setsMod.lensPlateSmooth ? setsMod.lensPlateSmooth(state.curCamNorm) : setsMod.lensPlate(state.curCam);
+    const P = customSpec ? Object.assign(rawP, { set: effectiveSet(rawP.set) }) : rawP;
+    syncMediaTimeUi(now);
 
-    // Modo Telão em tela cheia: exibe o vídeo/imagem/sinal do telão ocupando 1280×720 limpo!
+    // Modo Telão em tela cheia: usa o MESMO elemento <video> (zero corte/restart de áudio/vídeo!)
     if (state.screenFullscreen) {
       let fullScr = null;
       if (state.screenSource === 'upload' && screenMedia && (!(screenMedia instanceof HTMLVideoElement) || screenMedia.readyState >= 2)) {
@@ -623,47 +931,60 @@
         fullScr = getCastDeckDrawable(state.screenId);
       }
       c.clearRect(0, 0, 1280, 720);
-      if (fullScr) drawFitCover(c, fullScr, 1280, 720, true);
+      if (fullScr) drawFitCover(c, fullScr, 1280, 720, state.screenFit, true);
       else c.drawImage(getSlateCanvas(P.set), 0, 0, 1280, 720);
       if (state.drawArOnTop && st.layer) c.drawImage(st.layer, 0, 0, 1280, 720);
+      window.CastArTemplates?.draw?.(c, now);
+      window.CastArSponsorWheel?.draw?.(c, now);
       const outCtx = st.out.getContext('2d');
       if (outCtx) outCtx.drawImage(vsCanvas, 0, 0, 1280, 720);
       return;
     }
 
-    // 1. Cenário / fundo (+ camada opcional da janela atrás de cenários PNG transparentes)
+    // 1. Cenário / fundo (+ janela vazada dentro dos vidros reais com montantes na frente, ou screenQuad/windowQuad/fundo inteiro)
     c.clearRect(0, 0, 1280, 720);
     const hasWinBg = windowBgMedia && (!(windowBgMedia instanceof HTMLVideoElement) || windowBgMedia.readyState >= 2);
-    if (hasWinBg) {
-      drawFitCover(c, windowBgMedia, 1280, 720, true, true);
+    const isBuiltInWindow = hasWinBg && state.winQuadMode === 'window' && !!P.set.windowPanes?.length && !customBgMedia;
+    const winQuad = (hasWinBg && !isBuiltInWindow && state.winQuadMode !== 'window') ? activeWindowQuad(P.set) : null;
+    if (hasWinBg && !isBuiltInWindow && !winQuad) {
+      drawFitCover(c, windowBgMedia, 1280, 720, state.winFit, true);
     }
     if (customBgMedia && (!(customBgMedia instanceof HTMLVideoElement) || customBgMedia.readyState >= 2)) {
-      drawFitCover(c, customBgMedia, 1280, 720, true, !hasWinBg);
+      drawFitCover(c, customBgMedia, 1280, 720, 'cover', !(hasWinBg && !winQuad));
     } else {
       setsMod.coverPlate(c, P, false);
     }
+    if (isBuiltInWindow && setsMod.windowPlate) {
+      setsMod.windowPlate(c, P, windowBgMedia, state.winFit);
+    } else if (hasWinBg && winQuad) {
+      if (!winCv) { winCv = document.createElement('canvas'); winCv.width = 1080; winCv.height = 620; winCtx = winCv.getContext('2d'); }
+      if (drawFitCover(winCtx, windowBgMedia, 1080, 620, state.winFit, true)) {
+        setsMod.quadPlate(c, P, winQuad, winCv, false, false);
+      }
+    }
 
-    // 2. Telão em perspectiva
+    // 2. Telão em perspectiva (preserva proporção via screenFit: cover | contain | stretch)
     let scr = null;
     if (state.screenSource === 'upload' && screenMedia && (!(screenMedia instanceof HTMLVideoElement) || screenMedia.readyState >= 2)) {
       if (!screenCv) { screenCv = document.createElement('canvas'); screenCv.width = 1080; screenCv.height = 620; screenCtx = screenCv.getContext('2d'); }
-      if (drawFitCover(screenCtx, screenMedia, 1080, 620, true)) scr = screenCv;
+      if (drawFitCover(screenCtx, screenMedia, 1080, 620, state.screenFit, true)) scr = screenCv;
     } else if (state.screenSource === 'castdeck' && state.screenId) {
       const ext = getCastDeckDrawable(state.screenId);
       if (ext) {
         if (!screenCv) { screenCv = document.createElement('canvas'); screenCv.width = 1080; screenCv.height = 620; screenCtx = screenCv.getContext('2d'); }
-        if (drawFitCover(screenCtx, ext, 1080, 620, true)) scr = screenCv;
+        if (drawFitCover(screenCtx, ext, 1080, 620, state.screenFit, true)) scr = screenCv;
       }
     }
     if (!scr) scr = getSlateCanvas(P.set);
-    if (!customBgMedia) setsMod.screenPlate(c, P, scr, false);
+    // Quando o usuário enviou cenário próprio com Guia JSON (screenQuad), projeta o telão nele também!
+    if (!customBgMedia || customSpec?.screenQuad) setsMod.screenPlate(c, P, scr, false);
 
     // 3. Apresentador (Longpipe IA HD com verde digital puro #00ff00 → chroma fino sem HTTP 404)
     let presenter = null;
     if (state.hostSource === 'webcam' && webcamVideo?.readyState >= 2) {
       if (state.cutout === 'longpipe') {
         ensureLongpipe('webcam', webcamVideo);
-        if (lpCanvas) presenter = keyGreenToAlpha(lpCanvas, 1280, 720, 48, true);
+        if (lpCanvas) presenter = keyGreenToAlpha(lpCanvas, 960, 540, 48, true);
       } else if (state.cutout === 'chroma') {
         presenter = keyGreenToAlpha(webcamVideo, 960, 540, state.chromaTol, false);
       } else {
@@ -673,7 +994,7 @@
       const rawHost = getCastDeckDrawable(state.hostId);
       if (state.cutout === 'longpipe') {
         ensureLongpipe('castdeck:' + state.hostId, rawHost);
-        if (lpCanvas) presenter = keyGreenToAlpha(lpCanvas, 1280, 720, 48, true);
+        if (lpCanvas) presenter = keyGreenToAlpha(lpCanvas, 960, 540, 48, true);
       } else if (rawHost && state.cutout === 'chroma') {
         presenter = keyGreenToAlpha(rawHost, 960, 540, state.chromaTol, false);
       } else {
@@ -688,6 +1009,8 @@
       setsMod.decorate(c, P, { userBrand: !!brandImg, logo: brandImg }, { brand: state.brand || 'CAST', color: state.color });
     }
     if (state.drawArOnTop && st.layer) c.drawImage(st.layer, 0, 0, 1280, 720);
+    window.CastArTemplates?.draw?.(c, now);
+    window.CastArSponsorWheel?.draw?.(c, now);
     // Espelha o quadro limpo da fonte "ar:virtual" para a prévia no monitor da janela.
     const outCtx = st.out.getContext('2d');
     if (outCtx) outCtx.drawImage(vsCanvas, 0, 0, 1280, 720);
@@ -699,68 +1022,59 @@
     renderOnce(now);
   }
 
-  // ---------- Estilos limpos (wizard 3 passos + miniaturas) ----------
+  // ---------- Estilos em virtual.css + miniaturas reais das 5 câmeras ----------
   function injectStyles() {
-    if (document.getElementById('cd-vset-css')) return;
-    const s = document.createElement('style');
-    s.id = 'cd-vset-css';
-    s.textContent = `
-      body.cd-virtual-mode .tracking-dock,
-      body.cd-virtual-mode .scene-head,
-      body.cd-virtual-mode #scenes,
-      body.cd-virtual-mode aside.panel > *:not(#cd-vset-panel){display:none!important}
-      body.cd-virtual-mode #scope{opacity:0!important;pointer-events:none!important}
-      body.cd-virtual-mode #hint{display:none!important}
-      #cd-vset-panel{display:grid;gap:12px;padding:13px 14px;color:#f5f6fa;font-size:.82rem}
-      #cd-vset-panel[hidden]{display:none!important}
-      .vs-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-      .vs-head h3{margin:0;font-size:.98rem}
-      .vs-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#0b0d14;border:1px solid #2b3145;border-radius:10px;padding:3px}
-      .vs-steps button{height:34px;border:0;background:transparent;color:#9da6be;font-size:.77rem;font-weight:700;border-radius:7px;padding:0 4px}
-      .vs-steps button.active{background:linear-gradient(135deg,#7c5cff,#6840ef);color:#fff}
-      .vs-pane{display:grid;gap:10px}
-      .vs-pane[hidden]{display:none!important}
-      .vs-thumbs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-      .vs-thumb{padding:0!important;height:auto!important;display:block!important;overflow:hidden;border-radius:9px;border:2px solid #2b3145;background:#0b0d14;text-align:left}
-      .vs-thumb img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
-      .vs-thumb span{display:block;padding:6px 8px;font-size:.77rem;font-weight:700;color:#d8dceb}
-      .vs-thumb.active{border-color:#00d1ff;box-shadow:0 0 0 1px rgba(0,209,255,.35)}
-      .vs-seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
-      .vs-seg3 button{height:36px;font-size:.78rem;font-weight:700;padding:0 6px}
-      .vs-seg3 button.active{background:rgba(124,92,255,.28);border-color:#7c5cff;color:#fff}
-      .vs-status{padding:7px 10px;border-radius:8px;font-size:.76rem;background:#0e1320;border:1px solid #2f354a;color:#959cae}
-      .vs-status[data-state="ok"]{border-color:rgba(23,190,128,.5);color:#a7f3d0;background:rgba(23,190,128,.12)}
-      .vs-status[data-state="loading"]{border-color:rgba(0,209,255,.45);color:#b8f3ff;background:rgba(0,209,255,.1)}
-      .vs-status[data-state="err"]{border-color:rgba(239,57,70,.5);color:#fecaca;background:rgba(239,57,70,.12)}
-      .vs-row{display:flex;align-items:center;gap:6px}
-      .vs-row select,.vs-row input[type=text]{height:34px;font-size:.8rem;flex:1;min-width:0}
-      .vs-row .btn,.vs-row button{height:34px;padding:0 11px;font-size:.78rem;flex:none}
-      .vs-sl{display:grid;grid-template-columns:72px 1fr 44px;align-items:center;gap:7px;font-size:.77rem;color:#c7cbd6}
-      .vs-sl output{font-family:Consolas,monospace;text-align:right;color:#fff}
-      .vs-checks{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;color:#c7cbd6}
-      .vs-checks label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
-      .vs-checks input{width:15px;height:15px;accent-color:#7c5cff}
-      .vs-hint{margin:0;font-size:.75rem;color:#8e96aa;line-height:1.4}
-      #cd-vset-dock{display:none;margin-top:10px;padding:10px 14px;border:1px solid #2f354a;border-radius:12px;background:#141722}
-      body.cd-virtual-mode #cd-vset-dock{display:grid;gap:8px}
-      .cd-vset-camstrip{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
-      @media(max-width:760px){.cd-vset-camstrip{grid-template-columns:repeat(3,1fr)}}
-      .cd-vset-camstrip button{height:38px;font-size:.82rem;font-weight:700;padding:0 6px;white-space:nowrap}
-      .cd-vset-camstrip button.active{background:linear-gradient(135deg,#7c5cff,#6840ef);border-color:rgba(184,163,255,.55);color:#fff}
-      .cd-vset-camstrip button.vs-cam-vt.active{background:linear-gradient(135deg,#00a6d6,#0284c7);border-color:#7de8ff;color:#fff}
-      .vs-pl-box{padding:8px;border:1px solid #2b3145;border-radius:9px;background:#0b0d14;display:grid;gap:7px}
-      .vs-pl-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:.74rem;color:#c7cbd6}
-      .vs-pl-bar button{height:26px;padding:0 8px;font-size:.74rem}
-      .vs-pl-bar input[type=number]{width:46px;height:26px;padding:0 4px;font-size:.74rem;text-align:center}
-      .vs-pl-list{display:grid;gap:4px;max-height:142px;overflow:auto}
-      .vs-pl-empty{font-size:.74rem;color:#7e879d;padding:6px 4px;text-align:center}
-      .vs-pl-item{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:7px;border:1px solid #23283a;background:#111522;cursor:pointer;font-size:.74rem;color:#d8dceb}
-      .vs-pl-item.active{border-color:#00d1ff;background:rgba(0,209,255,.12);color:#fff}
-      .vs-pl-ico{flex:none}
-      .vs-pl-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .vs-pl-item button{height:22px;width:22px;padding:0!important;font-size:.7rem;flex:none;line-height:1}
-    `;
-    document.head.appendChild(s);
+    // Os estilos vivem em /ar-studio/virtual.css (separado e na paleta CastDeck).
+  }
+
+  function renderShotThumbs() {
+    const dock = document.getElementById('cd-vset-dock');
+    if (!dock || !setsMod) return;
+    const cvs = dock.querySelectorAll('.vs-shot-card canvas');
+    if (!cvs.length) return;
+    const tmp = document.createElement('canvas');
+    tmp.width = 1280; tmp.height = 720;
+    const tc = tmp.getContext('2d');
+    const pImg = hostImg?.naturalWidth ? hostImg : null;
+    for (let i = 0; i < 5; i++) {
+      const cv = cvs[i];
+      if (!cv) continue;
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const cam = setsMod.shot(state.theme, Math.min(3, i));
+      const rawP = setsMod.lensPlate(cam);
+      const P = customSpec ? Object.assign(rawP, { set: effectiveSet(rawP.set) }) : rawP;
+      const scr = (state.screenSource === 'upload' && screenMedia && (!(screenMedia instanceof HTMLVideoElement) || screenMedia.readyState >= 2))
+        ? screenMedia
+        : getSlateCanvas(P.set);
+      if (i === 4) {
+        if (scr) drawFitCover(ctx, scr, cv.width, cv.height, state.screenFit, true);
+        else { ctx.fillStyle = '#0e1320'; ctx.fillRect(0, 0, cv.width, cv.height); }
+        continue;
+      }
+      tc.clearRect(0, 0, 1280, 720);
+      const hasWinBg = windowBgMedia && (!(windowBgMedia instanceof HTMLVideoElement) || windowBgMedia.readyState >= 2);
+      const isBuiltInWindow = hasWinBg && state.winQuadMode === 'window' && !!P.set.windowPanes?.length && !customBgMedia;
+      const winQuad = (hasWinBg && !isBuiltInWindow && state.winQuadMode !== 'window') ? activeWindowQuad(P.set) : null;
+      if (hasWinBg && !isBuiltInWindow && !winQuad) drawFitCover(tc, windowBgMedia, 1280, 720, state.winFit, true);
+      if (customBgMedia && (!(customBgMedia instanceof HTMLVideoElement) || customBgMedia.readyState >= 2)) {
+        drawFitCover(tc, customBgMedia, 1280, 720, 'cover', !(hasWinBg && !winQuad));
+      } else {
+        setsMod.coverPlate(tc, P, false);
+      }
+      if (isBuiltInWindow && setsMod.windowPlate) {
+        setsMod.windowPlate(tc, P, windowBgMedia, state.winFit);
+      } else if (hasWinBg && winQuad) {
+        if (!winCv) { winCv = document.createElement('canvas'); winCv.width = 1080; winCv.height = 620; winCtx = winCv.getContext('2d'); }
+        if (drawFitCover(winCtx, windowBgMedia, 1080, 620, state.winFit, true)) setsMod.quadPlate(tc, P, winQuad, winCv, true, false);
+      }
+      if (!customBgMedia || customSpec?.screenQuad) setsMod.screenPlate(tc, P, scr, true);
+      if (pImg) putTalent(tc, P, pImg);
+      if (state.deskOn && !P.set.noDesk) {
+        setsMod.decorate(tc, P, { userBrand: !!brandImg, logo: brandImg }, { brand: state.brand || 'CAST', color: state.color });
+      }
+      ctx.drawImage(tmp, 0, 0, cv.width, cv.height);
+    }
   }
 
   function showStep(n) {
@@ -780,22 +1094,28 @@
       const dock = document.createElement('section');
       dock.id = 'cd-vset-dock';
       dock.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-          <strong style="font-size:.86rem">Câmeras Virtuais · Fonte em tela cheia (sem tracking)</strong>
-          <div style="display:flex;align-items:center;gap:6px">
-            <button type="button" id="vs-scr-full-dock" style="height:28px;padding:0 10px;font-size:.75rem;border-color:#00d1ff;color:#b8f3ff">Telão cheia</button>
-            <button type="button" id="vs-pvw" style="height:28px;padding:0 9px;font-size:.75rem;border-color:#00d1ff;color:#b8f3ff">Prévia</button>
-            <button type="button" id="vs-pgm" style="height:28px;padding:0 10px;font-size:.75rem;background:#ef3946;border-color:#ff6b76;color:#fff;font-weight:700">PGM (Tela cheia)</button>
+        <div class="vs-cam-head">
+          <h2><i data-i="video"></i>Câmeras virtuais</h2>
+          <div class="vs-cam-head-acts">
+            <select id="vs-trans" aria-label="Transição de câmera">
+              <option value="0">Corte direto</option>
+              <option value="450">Rápido (0,45s)</option>
+              <option value="900" selected>Suave (0,9s)</option>
+              <option value="1600">Cinema (1,6s)</option>
+              <option value="2500">Lento (2,5s)</option>
+            </select>
+            <button type="button" id="vs-scr-full-dock" title="Cortar para o vídeo do telão em tela cheia">Telão cheia</button>
+            <button type="button" id="vs-pvw" style="border-color:#00d1ff;color:#b8f3ff">Prévia</button>
+            <button type="button" id="vs-pgm" style="background:#ef3946;border-color:#ff6b76;color:#fff">PGM</button>
           </div>
         </div>
-        <div class="cd-vset-camstrip">
-          <button data-cam="0" class="active">1 · Geral</button>
-          <button data-cam="1">2 · Aberta</button>
-          <button data-cam="2">3 · Apresentador</button>
-          <button data-cam="3">4 · Telão</button>
-          <button type="button" id="vs-cam-full" class="vs-cam-vt" title="Corta direto para o vídeo/imagem do telão em tela cheia (padrão jornalismo)">5 · Tela cheia</button>
+        <div class="vs-shot-grid" id="vs-shot-grid">
+          <button type="button" class="vs-shot-card active" data-cam="0"><canvas width="256" height="144"></canvas><span class="cap"><kbd>1</kbd>Geral</span></button>
+          <button type="button" class="vs-shot-card" data-cam="1"><canvas width="256" height="144"></canvas><span class="cap"><kbd>2</kbd>Aberta</span></button>
+          <button type="button" class="vs-shot-card" data-cam="2"><canvas width="256" height="144"></canvas><span class="cap"><kbd>3</kbd>Apresentador</span></button>
+          <button type="button" class="vs-shot-card" data-cam="3"><canvas width="256" height="144"></canvas><span class="cap"><kbd>4</kbd>Telão</span></button>
+          <button type="button" class="vs-shot-card vs-cam-vt" id="vs-cam-full" title="Corta direto para o vídeo/imagem do telão em tela cheia (padrão jornalismo)"><canvas width="256" height="144"></canvas><span class="cap"><kbd>5</kbd>Telão cheia</span></button>
         </div>
-        <label class="vs-sl" style="max-width:340px"><span>Zoom</span><input type="range" id="vs-zoom" min="100" max="180" value="100"><output id="vs-zoom-o">100%</output></label>
       `;
       left.appendChild(dock);
       const syncScrFullUi = () => {
@@ -820,15 +1140,87 @@
           syncScrFullUi();
         };
       });
-      dock.querySelector('#vs-cam-full').onclick = () => {
-        state.screenFullscreen = true;
-        syncScrFullUi();
-      };
+      dock.querySelector('#vs-cam-full').onclick = () => { state.screenFullscreen = true; syncScrFullUi(); };
       dock.querySelector('#vs-scr-full-dock').onclick = () => { state.screenFullscreen = !state.screenFullscreen; syncScrFullUi(); };
+      dock.querySelector('#vs-trans').onchange = (e) => { state.transDur = Number(e.target.value) || 0; };
       window.__cdSyncScrFullUi = syncScrFullUi;
       dock.querySelector('#vs-pvw').onclick = () => getHostWin()?.__castdeck?.castAr?.previewVirtual?.();
       dock.querySelector('#vs-pgm').onclick = () => getHostWin()?.__castdeck?.castAr?.cutToVirtual?.({ auto: false });
-      dock.querySelector('#vs-zoom').oninput = (e) => { state.zoomPct = Number(e.target.value); dock.querySelector('#vs-zoom-o').textContent = e.target.value + '%'; };
+      setTimeout(renderShotThumbs, 80);
+
+      // Barra rápida de GC & Roda de Logos direto no Estúdio Virtual (sem sair da visão das câmeras!)
+      if (!document.getElementById('vs-gc-bar')) {
+        const gcBar = document.createElement('section');
+        gcBar.id = 'vs-gc-bar';
+        gcBar.innerHTML = `
+          <div class="vs-gc-top">
+            <span class="vs-gc-lbl">GC & Overlays</span>
+            <div class="vs-gc-quick">
+              <input type="text" id="vs-qgc-input" placeholder="Nome | Cargo (Enter sobe no ar)" maxlength="110">
+              <button type="button" class="btn primary" id="vs-qgc-go">▶ Subir GC</button>
+            </div>
+            <div class="vs-gc-acts">
+              <button type="button" class="vs-gc-pill spon" id="vs-gc-roda" title="Ligar/desligar Roda de Logos">Roda</button>
+              <button type="button" id="vs-gc-new" title="Criar novo template visual">+ Novo GC</button>
+              <button type="button" id="vs-gc-clear" title="Tirar GC e Roda do ar">■ Limpar</button>
+            </div>
+          </div>
+          <div class="vs-gc-pills" id="vs-gc-pills"></div>
+        `;
+        left.appendChild(gcBar);
+        const renderGcBar = () => {
+          const tpls = window.CastArTemplates;
+          const sw = window.CastArSponsorWheel;
+          const q = tpls?.getQuickGc?.() || { show: false };
+          const qBtn = document.getElementById('vs-qgc-go');
+          if (qBtn) qBtn.textContent = q.show ? '■ Tirar GC' : '▶ Subir GC';
+          const rodaBtn = document.getElementById('vs-gc-roda');
+          if (rodaBtn) rodaBtn.classList.toggle('on', !!sw?.isRunning?.());
+          const pillsEl = document.getElementById('vs-gc-pills');
+          if (!pillsEl || !tpls) return;
+          const activeId = tpls.activeId?.();
+          const saved = tpls.list?.() || [];
+          const base = (tpls.allPresets?.() || []).slice(0, 4);
+          const all = [...saved, ...base];
+          pillsEl.innerHTML = '';
+          for (const t of all) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'vs-gc-pill' + (activeId === t.id ? ' on' : '');
+            b.textContent = t.name || 'GC';
+            b.onclick = () => tpls.air?.(t);
+            pillsEl.appendChild(b);
+          }
+        };
+        const fireQuickGc = (toggleOff = false) => {
+          const tpls = window.CastArTemplates;
+          if (!tpls?.setQuickGc) return;
+          const cur = tpls.getQuickGc?.() || {};
+          if (toggleOff && cur.show) { tpls.setQuickGc({ show: false }); return; }
+          const raw = (document.getElementById('vs-qgc-input')?.value || '').trim();
+          if (!raw) return window.toast?.('Digite "Nome | Cargo" para subir o GC.');
+          const parts = raw.split('|');
+          tpls.setQuickGc({ title: parts[0]?.trim() || '', subtitle: parts.slice(1).join(' | ').trim(), show: true });
+        };
+        document.getElementById('vs-qgc-go').onclick = () => fireQuickGc(true);
+        document.getElementById('vs-qgc-input').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); fireQuickGc(false); }
+        });
+        document.getElementById('vs-gc-roda').onclick = () => {
+          const sw = window.CastArSponsorWheel;
+          if (!sw) return;
+          if (sw.isRunning?.()) sw.stop?.();
+          else if (!sw.start?.()) sw.open?.();
+        };
+        document.getElementById('vs-gc-new').onclick = () => window.CastArTemplates?.openManager?.();
+        document.getElementById('vs-gc-clear').onclick = () => {
+          window.CastArTemplates?.clear?.();
+          window.CastArSponsorWheel?.stop?.();
+        };
+        window.addEventListener('cd-ar-overlay-change', renderGcBar);
+        renderGcBar();
+        window.__cdRenderVsGcBar = renderGcBar;
+      }
     }
 
     const inputs = getCastDeckInputs();
@@ -838,85 +1230,185 @@
     div.id = 'cd-vset-panel';
     div.hidden = true;
     div.innerHTML = `
-      <div class="vs-head">
-        <h3>Cenário Virtual 3D</h3>
-        <button type="button" id="vs-exit" style="height:30px;padding:0 10px;font-size:.76rem">← AR Esportes</button>
-      </div>
       <div class="vs-steps">
-        <button data-step="1" class="active">1 · Cenário</button>
-        <button data-step="2">2 · Câmera</button>
-        <button data-step="3">3 · Telão</button>
+        <button data-step="1" class="active">Cenário</button>
+        <button data-step="2">Pessoa</button>
+        <button data-step="3">Câmera</button>
+        <button data-step="4">Playout</button>
       </div>
 
-      <!-- PASSO 1: ESCOLHER OU CRIAR CENÁRIO -->
+      <!-- ABA 1: CENÁRIO E IDENTIDADE -->
       <div class="vs-pane" data-pane="1">
-        <p class="vs-hint" style="margin-bottom:-4px">Com bancada:</p>
-        <div class="vs-thumbs">
-          <button type="button" class="vs-thumb active" data-theme="4"><img src="/ar-studio/virtual/sport-set.png" alt="Arena VIP"><span>Arena VIP</span></button>
-          <button type="button" class="vs-thumb" data-theme="5"><img src="/ar-studio/virtual/central-set.png" alt="São Paulo"><span>São Paulo</span></button>
-          <button type="button" class="vs-thumb" data-theme="6"><img src="/ar-studio/virtual/rio-set.png" alt="Rio de Janeiro"><span>Rio de Janeiro</span></button>
-          <button type="button" class="vs-thumb" data-theme="7"><img src="/ar-studio/virtual/loft-set.png" alt="Loft"><span>Loft</span></button>
+        <div class="vs-sec">
+          <div class="vs-sec-head"><h4>Estúdios</h4></div>
+          <div class="vs-family" id="vs-fam">
+            <button type="button" data-fam="desk" class="active">Com bancada</button>
+            <button type="button" data-fam="open">Sem bancada</button>
+          </div>
+          <div class="vs-thumbs" id="vs-thumbs-desk">
+            <button type="button" class="vs-thumb active" data-theme="4"><img src="/ar-studio/virtual/sport-set.png" alt="Arena VIP"><span>Arena VIP</span></button>
+            <button type="button" class="vs-thumb" data-theme="5"><img src="/ar-studio/virtual/central-set.png" alt="São Paulo"><span>São Paulo</span></button>
+            <button type="button" class="vs-thumb" data-theme="6"><img src="/ar-studio/virtual/rio-set.png" alt="Rio de Janeiro"><span>Rio de Janeiro</span></button>
+            <button type="button" class="vs-thumb" data-theme="7"><img src="/ar-studio/virtual/loft-set.png" alt="Loft"><span>Loft</span></button>
+          </div>
+          <div class="vs-thumbs" id="vs-thumbs-open" hidden>
+            <button type="button" class="vs-thumb" data-theme="8"><img src="/ar-studio/virtual/podcast-set.jpg" alt="Podcast"><span>Podcast</span></button>
+            <button type="button" class="vs-thumb" data-theme="9"><img src="/ar-studio/virtual/sofa-set.jpg" alt="Talk Show"><span>Talk Show</span></button>
+            <button type="button" class="vs-thumb" data-theme="10"><img src="/ar-studio/virtual/minimal-set.jpg" alt="Clean"><span>Estúdio Clean</span></button>
+            <button type="button" class="vs-thumb" data-theme="11"><img src="/ar-studio/virtual/lounge-set.jpg" alt="Lounge"><span>Lounge Esportes</span></button>
+          </div>
+          <div class="vs-row">
+            <label class="btn primary" style="flex:1">Meu cenário (img/vídeo)<input type="file" id="vs-bg-file" accept="image/*,video/*" hidden></label>
+            <button type="button" id="vs-bg-clear" hidden>Padrão</button>
+          </div>
+          <details class="vs-fold" id="vs-win-fold">
+            <summary>Janela transparente / screenQuad</summary>
+            <div class="vs-fold-body">
+              <div class="vs-row">
+                <label class="btn" style="flex:1;border-color:#00d1ff;color:#b8f3ff">+ Janela<input type="file" id="vs-win-file" accept="image/*,video/*" multiple hidden></label>
+                <button type="button" id="vs-win-sync" title="Usar a mesma lista de mídias do telão">Copiar telão</button>
+                <button type="button" id="vs-win-clear" hidden>Limpar</button>
+              </div>
+              <div class="vs-row">
+                <select id="vs-win-quad-mode" title="Onde projetar a mídia da janela" style="flex:1;min-width:0">
+                  <option value="window" selected>Janela vazada</option>
+                  <option value="full">Fundo inteiro</option>
+                  <option value="screenQuad">No screenQuad</option>
+                  <option value="windowQuad">No windowQuad</option>
+                </select>
+                <select id="vs-win-fit" title="Proporção da janela" style="width:108px">
+                  <option value="cover" selected>Preencher</option>
+                  <option value="contain">Enquadrar</option>
+                  <option value="stretch">Esticar</option>
+                </select>
+              </div>
+              <div class="vs-pl-box" id="vs-win-pl-box">
+                <div class="vs-pl-bar">
+                  <button type="button" id="vs-win-prev" title="Anterior">⏮</button>
+                  <button type="button" id="vs-win-next" title="Próximo">⏭</button>
+                  <span id="vs-win-pl-count" style="font-family:Consolas,monospace;color:#fff">0/0</span>
+                  <label style="display:inline-flex;align-items:center;gap:3px;margin-left:auto" title="Segundos por imagem">Img(s)<input type="number" id="vs-win-sec" min="2" max="120" value="8"></label>
+                  <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer"><input type="checkbox" id="vs-win-auto" checked>Auto</label>
+                  <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer"><input type="checkbox" id="vs-win-pl-loop" checked>Loop</label>
+                </div>
+                <div class="vs-pl-list" id="vs-win-pl-list">
+                  <div class="vs-pl-empty">Nenhum arquivo na janela.</div>
+                </div>
+              </div>
+              <div id="vs-win-audio-box">
+                <div class="vs-row">
+                  <button type="button" id="vs-win-play">⏸ Pausar</button>
+                  <button type="button" id="vs-win-mute">🔇 Mutado</button>
+                  <label style="display:inline-flex;align-items:center;gap:3px;font-size:.74rem;color:#c7cbd6;cursor:pointer"><input type="checkbox" id="vs-win-loop" checked>Loop</label>
+                  <span id="vs-win-time" style="font-family:Consolas,monospace;font-size:.72rem;color:#94a3b8;margin-left:auto">--:--</span>
+                </div>
+                <div class="vs-row" style="align-items:center;margin-top:4px">
+                  <input type="range" id="vs-win-vol" min="0" max="100" value="80" style="flex:1;accent-color:#00d1ff">
+                  <span id="vs-win-vol-o" style="font-family:Consolas,monospace;font-size:.74rem;width:36px;text-align:right">80%</span>
+                </div>
+              </div>
+            </div>
+          </details>
+          <details class="vs-fold">
+            <summary>Modelo PNG & Guia JSON</summary>
+            <div class="vs-fold-body">
+              <div class="vs-row">
+                <button type="button" id="vs-dl-tpl" style="flex:1">Modelo PNG</button>
+                <button type="button" id="vs-dl-json">Guia JSON</button>
+                <label class="btn" title="Importar coordenadas screenQuad/windowQuad via Guia JSON">Importar<input type="file" id="vs-json-file" accept=".json,application/json" hidden></label>
+              </div>
+              <p class="vs-hint">Baixe o modelo 1672×941, crie seu cenário e importe o JSON para ajustar telão e janela automaticamente.</p>
+            </div>
+          </details>
         </div>
-        <p class="vs-hint" style="margin-top:2px;margin-bottom:-4px">Sem bancada / sem sofá (fundo aberto):</p>
-        <div class="vs-thumbs">
-          <button type="button" class="vs-thumb" data-theme="8"><img src="/ar-studio/virtual/podcast-set.jpg" alt="Podcast"><span>Podcast</span></button>
-          <button type="button" class="vs-thumb" data-theme="9"><img src="/ar-studio/virtual/sofa-set.jpg" alt="Talk Show"><span>Talk Show</span></button>
-          <button type="button" class="vs-thumb" data-theme="10"><img src="/ar-studio/virtual/minimal-set.jpg" alt="Clean"><span>Estúdio Clean</span></button>
-          <button type="button" class="vs-thumb" data-theme="11"><img src="/ar-studio/virtual/lounge-set.jpg" alt="Lounge"><span>Lounge Esportes</span></button>
+        <div class="vs-sec">
+          <h4>Identidade & Bancada</h4>
+          <div class="vs-row">
+            <input type="text" id="vs-brand" value="CAST" maxlength="16" placeholder="Nome na bancada">
+            <label class="btn">Logo<input type="file" id="vs-brand-file" accept="image/png,image/webp,image/jpeg" hidden></label>
+            <button type="button" id="vs-brand-clear" hidden>✕</button>
+          </div>
+          <div class="vs-checks">
+            <label><input type="checkbox" id="vs-desk" checked>Bancada na frente</label>
+            <label><input type="checkbox" id="vs-ar-top">Grafismos AR por cima</label>
+          </div>
         </div>
-        <div class="vs-row">
-          <label class="btn primary" style="flex:1">Enviar meu cenário (img/vídeo)<input type="file" id="vs-bg-file" accept="image/*,video/*" hidden></label>
-          <button type="button" id="vs-bg-clear" hidden>Padrão</button>
-        </div>
-        <div class="vs-row">
-          <label class="btn" style="flex:1;border-color:#00d1ff;color:#b8f3ff">Imagem/vídeo da janela<input type="file" id="vs-win-file" accept="image/*,video/*" hidden></label>
-          <button type="button" id="vs-win-clear" hidden>Limpar</button>
-        </div>
-        <div class="vs-row">
-          <button type="button" id="vs-dl-tpl" style="flex:1">Baixar modelo PNG</button>
-          <button type="button" id="vs-dl-json">Guia JSON</button>
-        </div>
-        <p class="vs-hint">Em cenários PNG com janela transparente, a imagem/vídeo da janela aparece ao fundo. Use o modelo PNG (1672×941) para criar o seu.</p>
       </div>
 
-      <!-- PASSO 2: APRESENTADOR + RECORTE IA LONGPIPE -->
+      <!-- ABA 2: PESSOA + RECORTE IA LONGPIPE -->
       <div class="vs-pane" data-pane="2" hidden>
-        <p class="vs-hint" style="margin-bottom:-2px">De onde vem o apresentador:</p>
-        <div class="vs-seg3" id="vs-hsrc">
-          <button data-hsrc="sample" class="active">Exemplo</button>
-          <button data-hsrc="webcam">Webcam</button>
-          <button data-hsrc="castdeck">CastDeck</button>
+        <div class="vs-sec">
+          <h4>Apresentador</h4>
+          <div class="vs-seg3" id="vs-hsrc">
+            <button data-hsrc="sample" class="active">Exemplo</button>
+            <button data-hsrc="webcam">Webcam</button>
+            <button data-hsrc="castdeck">CastDeck</button>
+          </div>
+          <div class="vs-row" id="vs-host-id-row" hidden><select id="vs-host-id">${optsHtml}</select></div>
+          <div class="vs-seg3" id="vs-cutout">
+            <button data-cut="longpipe" class="active">IA Longpipe</button>
+            <button data-cut="chroma">Chroma Verde</button>
+            <button data-cut="none">Original</button>
+          </div>
+          <div class="vs-status" id="vs-cut-status" data-state="idle">Escolha Webcam ou CastDeck para ativar a remoção de fundo IA.</div>
+          <label class="vs-sl" id="vs-tol-row" hidden><span>Corte verde</span><input type="range" id="vs-tol" min="15" max="110" value="52"><output id="vs-tol-o">52</output></label>
         </div>
-        <div class="vs-row" id="vs-host-id-row" hidden><select id="vs-host-id">${optsHtml}</select></div>
-
-        <p class="vs-hint" style="margin-bottom:-2px">Remoção de fundo:</p>
-        <div class="vs-seg3" id="vs-cutout">
-          <button data-cut="longpipe" class="active">IA Longpipe</button>
-          <button data-cut="chroma">Chroma Verde</button>
-          <button data-cut="none">Sem recorte</button>
+        <div class="vs-sec">
+          <div class="vs-sec-head">
+            <h4>Posição</h4>
+            <button type="button" id="vs-center" class="quiet" style="height:26px;font-size:.75rem">Centralizar</button>
+          </div>
+          <div class="vs-checks">
+            <label><input type="checkbox" id="vs-show-host" checked>Mostrar pessoa</label>
+            <label><input type="checkbox" id="vs-mirror">Espelhar</label>
+          </div>
+          <label class="vs-sl"><span>Tamanho</span><input type="range" id="vs-hs" min="60" max="140" value="100"><output id="vs-hs-o">100%</output></label>
+          <label class="vs-sl"><span>Pos. X</span><input type="range" id="vs-hx" min="-80" max="80" value="0"><output id="vs-hx-o">0</output></label>
+          <label class="vs-sl"><span>Pos. Y</span><input type="range" id="vs-hy" min="-60" max="60" value="0"><output id="vs-hy-o">0</output></label>
         </div>
-        <div class="vs-status" id="vs-cut-status" data-state="idle">Escolha Webcam ou CastDeck para ativar a remoção de fundo IA.</div>
-        <label class="vs-sl" id="vs-tol-row" hidden><span>Corte verde</span><input type="range" id="vs-tol" min="15" max="110" value="52"><output id="vs-tol-o">52</output></label>
-
-        <div class="vs-checks">
-          <label><input type="checkbox" id="vs-show-host" checked>Mostrar</label>
-          <label><input type="checkbox" id="vs-mirror">Espelhar</label>
-          <button type="button" id="vs-center" class="quiet" style="height:26px;font-size:.75rem;margin-left:auto">Centralizar</button>
-        </div>
-        <label class="vs-sl"><span>Tamanho</span><input type="range" id="vs-hs" min="60" max="140" value="100"><output id="vs-hs-o">100%</output></label>
-        <label class="vs-sl"><span>Pos. X</span><input type="range" id="vs-hx" min="-80" max="80" value="0"><output id="vs-hx-o">0</output></label>
-        <label class="vs-sl"><span>Pos. Y</span><input type="range" id="vs-hy" min="-60" max="60" value="0"><output id="vs-hy-o">0</output></label>
       </div>
 
-      <!-- PASSO 3: TELÃO E MARCA NA BANCADA -->
+      <!-- ABA 3: CÂMERA VIRTUAL -->
       <div class="vs-pane" data-pane="3" hidden>
-        <p class="vs-hint" style="margin-bottom:-2px">Conteúdo do telão:</p>
-        <div class="vs-seg3" id="vs-ssrc">
-          <button data-ssrc="slate" class="active">Arte</button>
-          <button data-ssrc="upload">Img/Vídeo</button>
-          <button data-ssrc="castdeck">CastDeck</button>
+        <div class="vs-sec">
+          <h4>Enquadramento</h4>
+          <label class="vs-sl"><span>Zoom</span><input type="range" id="vs-zoom" min="80" max="160" value="100"><output id="vs-zoom-o">100%</output></label>
+          <div class="vs-checks">
+            <label><input type="checkbox" id="vs-drift" checked>Movimento sutil contínuo</label>
+          </div>
+          <p class="vs-hint">Use as teclas <b>1 a 4</b> para alternar os enquadramentos virtuais e <b>5</b> para cortar o telão em tela cheia.</p>
         </div>
-        <div id="vs-scr-up-row" hidden style="display:grid;gap:7px">
+        <div class="vs-sec">
+          <h4>Arte do Telão (quando parado)</h4>
+          <div class="vs-row"><input type="text" id="vs-line" maxlength="24" placeholder="Linha de cima (ex: ESPORTES)"></div>
+          <div class="vs-row"><input type="text" id="vs-title" maxlength="22" placeholder="Título do telão"></div>
+          <div class="vs-row"><input type="text" id="vs-sub" maxlength="22" placeholder="Subtítulo"></div>
+        </div>
+      </div>
+
+      <!-- ABA 4: PLAYOUT DO TELÃO -->
+      <div class="vs-pane" data-pane="4" hidden>
+        <div class="vs-sec">
+          <div class="vs-sec-head">
+            <h4>Sinal do Telão</h4>
+            <button type="button" id="vs-scr-full" style="height:28px;padding:0 10px;border-color:#00d1ff;color:#b8f3ff;font-weight:700;font-size:.75rem">Telão em tela cheia</button>
+          </div>
+          <div class="vs-seg3" id="vs-ssrc">
+            <button data-ssrc="slate" class="active">Arte</button>
+            <button data-ssrc="upload">Playlist</button>
+            <button data-ssrc="castdeck">CastDeck</button>
+          </div>
+          <div class="vs-row" style="align-items:center">
+            <span style="font-size:.76rem;color:#c7cbd6">Enquadramento</span>
+            <select id="vs-scr-fit" style="margin-left:auto;min-width:130px">
+              <option value="cover" selected>Preencher (cover)</option>
+              <option value="contain">Enquadrar inteiro (contain)</option>
+              <option value="stretch">Esticar (stretch)</option>
+            </select>
+          </div>
+          <div class="vs-row" id="vs-scr-id-row" hidden><select id="vs-scr-id">${optsHtml}</select></div>
+        </div>
+        <div class="vs-sec" id="vs-scr-up-row" hidden>
           <div class="vs-row">
             <label class="btn primary" style="flex:1">+ Adicionar imgs/vídeos<input type="file" id="vs-scr-file" accept="image/*,video/*" multiple hidden></label>
             <button type="button" id="vs-scr-clear" hidden>Limpar</button>
@@ -935,18 +1427,11 @@
             </div>
           </div>
         </div>
-        <div class="vs-row" id="vs-scr-id-row" hidden><select id="vs-scr-id">${optsHtml}</select></div>
-        <div class="vs-row"><input type="text" id="vs-line" maxlength="24" placeholder="Texto de cima (ex: ESPORTES)"></div>
-        <div class="vs-row"><input type="text" id="vs-title" maxlength="22" placeholder="Título do telão"><input type="text" id="vs-sub" maxlength="22" placeholder="Subtítulo"></div>
-
-        <div class="vs-row">
-          <button type="button" id="vs-scr-full" style="flex:1;border-color:#00d1ff;color:#b8f3ff;font-weight:700">Telão em tela cheia</button>
-        </div>
-
-        <div id="vs-audio-box" style="padding:9px 10px;border:1px solid #2b3145;border-radius:9px;background:#0b0d14;display:grid;gap:7px">
-          <div style="display:flex;align-items:center;justify-content:space-between;font-size:.76rem;color:#c7cbd6">
-            <b>Áudio do vídeo do telão</b>
-            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="vs-vid-loop" checked>Loop</label>
+        <div class="vs-sec" id="vs-audio-box">
+          <div class="vs-sec-head">
+            <h4>Áudio do Telão</h4>
+            <span id="vs-vid-time" style="font-family:Consolas,monospace;font-size:.72rem;color:#94a3b8">--:--</span>
+            <label style="display:inline-flex;align-items:center;gap:4px;font-size:.76rem;color:#c7cbd6;cursor:pointer"><input type="checkbox" id="vs-vid-loop" checked>Loop</label>
           </div>
           <div class="vs-row">
             <button type="button" id="vs-vid-play">⏸ Pausar</button>
@@ -955,25 +1440,43 @@
           </div>
           <input type="range" id="vs-vid-vol" min="0" max="100" value="80" style="width:100%;accent-color:#7c5cff">
         </div>
-
-        <p class="vs-hint" style="margin-top:4px;margin-bottom:-2px">Bancada:</p>
-        <div class="vs-row">
-          <input type="text" id="vs-brand" value="CAST" maxlength="16" placeholder="Nome na bancada">
-          <label class="btn">Logo<input type="file" id="vs-brand-file" accept="image/png,image/webp,image/jpeg" hidden></label>
-          <button type="button" id="vs-brand-clear" hidden>✕</button>
-        </div>
-        <div class="vs-checks">
-          <label><input type="checkbox" id="vs-desk" checked>Bancada na frente</label>
-          <label><input type="checkbox" id="vs-ar-top">Grafismos AR por cima</label>
-        </div>
       </div>
     `;
     aside.appendChild(div);
     panelEl = div;
 
-    // Navegação dos 3 passos
+    // Abas laterais
     div.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => showStep(Number(b.dataset.step)); });
-    div.querySelector('#vs-exit').onclick = () => toggle(false);
+    // Alternador Com bancada / Sem bancada
+    div.querySelectorAll('#vs-fam button').forEach((b) => {
+      b.onclick = () => {
+        const fam = b.dataset.fam;
+        div.querySelectorAll('#vs-fam button').forEach((x) => x.classList.toggle('active', x === b));
+        div.querySelector('#vs-thumbs-desk').hidden = fam !== 'desk';
+        div.querySelector('#vs-thumbs-open').hidden = fam !== 'open';
+      };
+    });
+    // Botões rápidos na barra do monitor
+    const snapBtn = document.getElementById('vs-snap');
+    if (snapBtn) snapBtn.onclick = () => {
+      const cv = vsCanvas || document.getElementById('out');
+      if (!cv) return;
+      const a = document.createElement('a');
+      a.download = `cast-ar-${new Date().toISOString().slice(11, 19).replace(/:/g, '-')}.png`;
+      a.href = cv.toDataURL('image/png');
+      a.click();
+      window.toast?.('Snapshot PNG salvo!');
+    };
+    const qCamBtn = document.getElementById('vs-quick-cam');
+    if (qCamBtn) qCamBtn.onclick = () => {
+      showStep(2);
+      div.querySelector('[data-hsrc="webcam"]')?.click();
+    };
+    // Zoom / drift na aba Câmera
+    const zInp = div.querySelector('#vs-zoom');
+    if (zInp) zInp.oninput = (e) => { state.zoomPct = Number(e.target.value); div.querySelector('#vs-zoom-o').textContent = e.target.value + '%'; };
+    const drInp = div.querySelector('#vs-drift');
+    if (drInp) drInp.onchange = (e) => { state.driftOn = e.target.checked; };
 
     // Passo 1
     div.querySelectorAll('[data-theme]').forEach((b) => {
@@ -983,6 +1486,25 @@
         div.querySelectorAll('[data-theme]').forEach((x) => x.classList.toggle('active', x === b));
       };
     });
+    // Atalhos 1–5 para câmeras virtuais (fora de inputs)
+    if (!window._cdVsKeysBound) {
+      window._cdVsKeysBound = true;
+      window.addEventListener('keydown', (e) => {
+        if (!active || e.ctrlKey || e.metaKey || e.altKey) return;
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (/^[1-4]$/.test(e.key)) {
+          e.preventDefault();
+          state.screenFullscreen = false;
+          startCamAnim(state.theme, Number(e.key) - 1);
+          window.__cdSyncScrFullUi?.();
+        } else if (e.key === '5') {
+          e.preventDefault();
+          state.screenFullscreen = true;
+          window.__cdSyncScrFullUi?.();
+        }
+      });
+    }
     div.querySelector('#vs-bg-file').onchange = async (e) => {
       const f = e.target.files?.[0]; if (!f) return; e.target.value = '';
       try {
@@ -995,16 +1517,54 @@
     };
     div.querySelector('#vs-bg-clear').onclick = () => { releaseMedia(customBgMedia, customBgUrl); customBgMedia = null; customBgUrl = ''; div.querySelector('#vs-bg-clear').hidden = true; };
     div.querySelector('#vs-win-file').onchange = async (e) => {
+      const files = e.target.files;
+      if (!files?.length) return;
+      await addWindowPlaylistFiles(files);
+      e.target.value = '';
+    };
+    div.querySelector('#vs-win-sync').onclick = copyScreenPlaylistToWindow;
+    div.querySelector('#vs-win-clear').onclick = clearWinPlaylist;
+    div.querySelector('#vs-win-prev').onclick = () => advanceWinPlaylist(-1);
+    div.querySelector('#vs-win-next').onclick = () => advanceWinPlaylist(1);
+    div.querySelector('#vs-win-sec').onchange = (e) => {
+      state.winImgSec = Math.max(2, Math.min(120, Number(e.target.value) || 8));
+      e.target.value = String(state.winImgSec);
+      scheduleWinPlaylistImage();
+    };
+    div.querySelector('#vs-win-auto').onchange = (e) => {
+      state.winAuto = e.target.checked;
+      syncWinVideoLoop();
+      if (state.winAuto) scheduleWinPlaylistImage();
+      else clearWinPlaylistTimer();
+    };
+    div.querySelector('#vs-win-pl-loop').onchange = (e) => { state.winPlLoop = e.target.checked; };
+    div.querySelector('#vs-win-quad-mode').onchange = (e) => { state.winQuadMode = e.target.value; setTimeout(renderShotThumbs, 60); };
+    div.querySelector('#vs-win-fit').onchange = (e) => { state.winFit = e.target.value; setTimeout(renderShotThumbs, 60); };
+    div.querySelector('#vs-win-loop').onchange = (e) => { state.winLoop = e.target.checked; syncWinVideoLoop(); };
+    div.querySelector('#vs-win-play').onclick = (e) => {
+      if (!(windowBgMedia instanceof HTMLVideoElement)) return;
+      if (windowBgMedia.paused) { windowBgMedia.play().catch(() => {}); e.target.textContent = '⏸ Pausar'; }
+      else { windowBgMedia.pause(); e.target.textContent = '▶ Reproduzir'; }
+    };
+    div.querySelector('#vs-win-mute').onclick = (e) => {
+      state.winMuted = !state.winMuted;
+      if (windowBgMedia instanceof HTMLVideoElement) windowBgMedia.muted = state.winMuted;
+      e.target.textContent = state.winMuted ? '🔇 Mutado' : '🔊 Áudio ON';
+      e.target.style.borderColor = state.winMuted ? '' : '#17be80';
+    };
+    div.querySelector('#vs-win-vol').oninput = (e) => {
+      state.winVol = Number(e.target.value);
+      div.querySelector('#vs-win-vol-o').textContent = state.winVol + '%';
+      if (windowBgMedia instanceof HTMLVideoElement) windowBgMedia.volume = Math.max(0, Math.min(1, state.winVol / 100));
+    };
+    div.querySelector('#vs-json-file').onchange = async (e) => {
       const f = e.target.files?.[0]; if (!f) return; e.target.value = '';
       try {
-        const res = await loadLocalMedia(f);
-        releaseMedia(windowBgMedia, windowBgUrl);
-        windowBgMedia = res.el; windowBgUrl = res.url;
-        div.querySelector('#vs-win-clear').hidden = false;
-        window.toast?.('Imagem/vídeo da janela carregado!');
-      } catch { window.toast?.('Formato inválido.'); }
+        const parsed = JSON.parse(await f.text());
+        if (applyCustomSpec(parsed)) window.toast?.('Coordenadas do Guia JSON aplicadas!');
+        else window.toast?.('JSON sem coordenadas screenQuad/windowQuad válidas.');
+      } catch { window.toast?.('Arquivo JSON inválido.'); }
     };
-    div.querySelector('#vs-win-clear').onclick = () => { releaseMedia(windowBgMedia, windowBgUrl); windowBgMedia = null; windowBgUrl = ''; div.querySelector('#vs-win-clear').hidden = true; };
     div.querySelector('#vs-dl-tpl').onclick = downloadStudioTemplate;
     div.querySelector('#vs-dl-json').onclick = downloadStudioJson;
 
@@ -1093,6 +1653,7 @@
       else clearPlaylistTimer();
     };
     div.querySelector('#vs-pl-loop').onchange = (e) => { state.playlistLoop = e.target.checked; };
+    div.querySelector('#vs-scr-fit').onchange = (e) => { state.screenFit = e.target.value; };
     div.querySelector('#vs-scr-id').onchange = (e) => { state.screenId = e.target.value; };
     div.querySelector('#vs-scr-full').onclick = () => {
       state.screenFullscreen = !state.screenFullscreen;
@@ -1142,6 +1703,8 @@
       if (p) p.hidden = false;
       const btn = document.getElementById('cd-btn-vset');
       if (btn) { btn.classList.add('on'); btn.textContent = 'AR Esportes'; }
+      document.getElementById('cd-nav-sports')?.classList.remove('active');
+      document.getElementById('cd-nav-virtual')?.classList.add('active');
       const sc = document.getElementById('scope');
       if (sc) sc.style.opacity = '0';
       const hnt = document.getElementById('hint');
@@ -1150,6 +1713,7 @@
       if (lbl) lbl.textContent = 'Cenário Virtual 3D';
       if (!vsCanvas) { vsCanvas = document.createElement('canvas'); vsCanvas.width = 1280; vsCanvas.height = 720; vsCtx = vsCanvas.getContext('2d', { alpha: false }); }
       getHostWin()?.__castdeck?.castAr?.setVirtualSource?.(true, vsCanvas);
+      setTimeout(renderShotThumbs, 80);
       if (!rafId) rafId = requestAnimationFrame(renderFrame);
     } else {
       active = false;
@@ -1160,6 +1724,8 @@
       stopWebcam();
       const btn = document.getElementById('cd-btn-vset');
       if (btn) { btn.classList.remove('on'); btn.textContent = 'Cenário'; }
+      document.getElementById('cd-nav-virtual')?.classList.remove('active');
+      document.getElementById('cd-nav-sports')?.classList.add('active');
       const sc = document.getElementById('scope');
       if (sc) sc.style.opacity = '';
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
@@ -1178,9 +1744,38 @@
     setCam: (i) => startCamAnim(state.theme, Math.max(0, Math.min(3, Number(i) || 0))),
     toggleScreenFullscreen: (on) => { state.screenFullscreen = on === undefined ? !state.screenFullscreen : !!on; return state.screenFullscreen; },
     addPlaylistFiles,
+    addWindowPlaylistFiles,
+    copyScreenPlaylistToWindow,
+    applyCustomSpec,
     nextScreen: () => advancePlaylist(1),
     prevScreen: () => advancePlaylist(-1),
+    nextWindow: () => advanceWinPlaylist(1),
+    prevWindow: () => advanceWinPlaylist(-1),
     renderBackgroundTick: (now) => { if (active) renderOnce(now || performance.now()); },
-    getState: () => ({ active, step: activeStep, theme: state.theme, camIdx: state.camIdx, hostSource: state.hostSource, cutout: state.cutout, screenFullscreen: state.screenFullscreen, screenMuted: state.screenMuted, screenVol: state.screenVol, playlistCount: screenPlaylist.length, playlistIdx, hasWindowBg: !!windowBgMedia, lpStatus, lpBackend }),
+    getState: () => ({
+      active,
+      step: activeStep,
+      theme: state.theme,
+      camIdx: state.camIdx,
+      hostSource: state.hostSource,
+      cutout: state.cutout,
+      screenFullscreen: state.screenFullscreen,
+      screenFit: state.screenFit,
+      screenMuted: state.screenMuted,
+      screenVol: state.screenVol,
+      screenTime: screenMedia instanceof HTMLVideoElement ? screenMedia.currentTime : 0,
+      playlistCount: screenPlaylist.length,
+      playlistIdx,
+      winQuadMode: state.winQuadMode,
+      winFit: state.winFit,
+      winMuted: state.winMuted,
+      winVol: state.winVol,
+      winPlaylistCount: windowPlaylist.length,
+      winPlaylistIdx,
+      hasCustomSpec: !!customSpec,
+      hasWindowBg: !!windowBgMedia,
+      lpStatus,
+      lpBackend,
+    }),
   };
 })();

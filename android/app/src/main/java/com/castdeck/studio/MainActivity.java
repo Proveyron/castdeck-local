@@ -69,8 +69,16 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0B0D17"));
         web = new StudioWebView(this);
-        // limpa cache de disco do WebView para não servir CSS/JS antigos após atualização do APK
-        web.clearCache(true);
+        // limpa cache de disco do WebView apenas quando o APK muda de versão (cold boot muito mais rápido)
+        try {
+            android.content.SharedPreferences prefs = getSharedPreferences("castdeck_prefs", MODE_PRIVATE);
+            int curVer = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            if (prefs.getInt("last_web_ver", -1) != curVer) {
+                web.clearCache(true);
+                prefs.edit().putInt("last_web_ver", curVer).apply();
+            }
+        } catch (Exception ignored) {
+        }
         web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         // o renderer do WebView é outro processo: sem isso o Android o rebaixa/congela quando o app sai da tela
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
@@ -326,8 +334,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // 1º fecha a gaveta do painel (celular); depois volta a página; por fim só minimiza
-        web.evaluateJavascript("(function(){var s=document.querySelector('.studio.panel-open');if(s){s.classList.remove('panel-open');return 1}return 0})()", r -> {
+        // 1º fecha modal aberto, painel flutuante da Playlist ou gaveta do painel (celular); depois volta; por fim só minimiza
+        web.evaluateJavascript("(function(){var m=document.querySelector('.modal-backdrop');if(m){var c=m.querySelector('[data-close],.modal-close');if(c){c.click();return 1}}var pl=document.getElementById('cd-pl-float');if(pl&&!pl.hidden){pl.hidden=true;return 1}var s=document.querySelector('.studio.panel-open');if(s){s.classList.remove('panel-open');return 1}return 0})()", r -> {
             if ("1".equals(r)) return;
             if (web.canGoBack()) web.goBack();
             else moveTaskToBack(true); // mantém o estúdio e as transmissões rodando

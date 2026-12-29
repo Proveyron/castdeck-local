@@ -5086,8 +5086,71 @@ body.is-mobile #deck-dsk,
 body.platform-android #deck-dsk,
 .studio.is-mobile #btn-replay,
 body.is-mobile #btn-replay,
-body.platform-android #btn-replay {
+body.platform-android #btn-replay,
+.studio.is-mobile #add-ar-tile,
+body.is-mobile #add-ar-tile,
+body.platform-android #add-ar-tile,
+.studio.is-mobile #tools-ar,
+body.is-mobile #tools-ar,
+body.platform-android #tools-ar,
+.studio.is-mobile #qscenes,
+body.is-mobile #qscenes,
+body.platform-android #qscenes {
   display: none !important;
+}
+
+/* Ajustes finos de usabilidade no celular/Android (retrato e paisagem) */
+body:has(.studio.is-mobile) #toasts,
+body.platform-android #toasts {
+  top: auto !important;
+  bottom: 68px !important;
+  left: 10px !important;
+  right: 10px !important;
+  width: auto !important;
+  max-width: calc(100vw - 20px) !important;
+  align-items: center !important;
+  pointer-events: none;
+}
+body:has(.studio.is-mobile) #toasts .toast,
+body.platform-android #toasts .toast {
+  padding: 7px 12px !important;
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  max-width: 100% !important;
+  pointer-events: auto;
+}
+@media (max-width: 480px) {
+  .studio.is-mobile .tile .stage-btn button,
+  body.platform-android .tile .stage-btn button {
+    padding-inline: 5px !important;
+    font-size: 10px !important;
+    white-space: nowrap !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .studio.is-mobile .tile .tile-actions,
+  body.platform-android .tile .tile-actions {
+    gap: 2px !important;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .studio.is-mobile .bottombar .ctrl-group,
+  body.platform-android .bottombar .ctrl-group {
+    display: none !important;
+  }
+  .studio.is-mobile .bottombar .ctrl#c-cam-recover,
+  body.platform-android .bottombar .ctrl#c-cam-recover {
+    flex: 0 0 auto !important;
+    min-width: 58px !important;
+    padding: 0 8px !important;
+    gap: 4px !important;
+  }
+  .studio.is-mobile .bottombar .ctrl#c-cam-recover span:not(.ctrl-ico),
+  body.platform-android .bottombar .ctrl#c-cam-recover span:not(.ctrl-ico) {
+    display: inline !important;
+    font-size: 10px !important;
+    white-space: nowrap !important;
+  }
 }
 
 /* seção compacta: não pode crescer, senão empurra a barra para outra linha e volta o scroll vertical */

@@ -13,7 +13,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { videoEncoderArgs, scaleFilterFor } from './ffmpeg.js';
+import { videoEncoderArgs, scaleFilterFor, normalizeRateControl } from './ffmpeg.js';
+export { normalizeRateControl };
 import { finalizeRecording } from './recordings.js';
 import { trackChild } from './child-procs.js';
 
@@ -78,9 +79,9 @@ function timestamp() {
 }
 
 class Output extends EventEmitter {
-  constructor({ id, name, kind, url, file, ffmpegPath }) {
+  constructor({ id, name, kind, url, file, ffmpegPath, encoding = null, transcode = false }) {
     super();
-    Object.assign(this, { id, name, kind, url, file, ffmpegPath });
+    Object.assign(this, { id, name, kind, url, file, ffmpegPath, encoding, transcode: !!transcode });
     this.state = 'idle';
     this.error = null;
     this.restarts = 0;
@@ -113,6 +114,30 @@ class Output extends EventEmitter {
         '-movflags', '+frag_keyframe+empty_moov+default_base_moof',
         '-f', 'mp4', '-y', this.file,
       ];
+    }
+    // Quando o destino tem parâmetros individuais diferentes do encoder principal
+    // (ex.: servidor próprio em 1500 kbps CBR e YouTube em 6000 kbps), este processo
+    // recodifica só este destino via libx264 sem afetar nem derrubar os demais.
+    if (this.transcode && this.encoding) {
+      const e = this.encoding;
+      const vf = [
+        `scale=${e.width}:${e.height}:force_original_aspect_ratio=decrease`,
+        `pad=${e.width}:${e.height}:(ow-iw)/2:(oh-ih)/2`,
+        `fps=${e.fps}`,
+        'format=yuv420p',
+      ].join(',');
+      const encArgs = [
+        '-map', '0:v:0', '-map', '0:a:0?',
+        '-vf', vf,
+        ...videoEncoderArgs(e.encoder || 'libx264', e.videoKbps, e.fps, e.keyframeSec || 2, { strictGop: true, rateControl: e.rateControl || 'cbr' }),
+        '-c:a', 'aac', '-b:a', `${e.audioKbps}k`, '-ar', '48000', '-ac', '2',
+        '-max_muxing_queue_size', '8192',
+        '-muxdelay', '0',
+      ];
+      if (/^srt:\/\//i.test(this.url || '')) {
+        return [...base, ...encArgs, '-f', 'mpegts', this.url];
+      }
+      return [...base, ...encArgs, '-flvflags', 'no_duration_filesize', '-f', 'flv', this.url];
     }
     if (/^srt:\/\//i.test(this.url || '')) {
       return [...base, '-map', '0', '-c', 'copy', '-f', 'mpegts', this.url];
@@ -254,6 +279,19 @@ class Output extends EventEmitter {
       drops: this.drops || 0,
       uptime: this.state === 'live' ? Math.max(0, Math.round((Date.now() - (this.liveSince || Date.now())) / 1000)) : 0,
       target: this.url ? redact(this.url) : undefined,
+      encoding: this.encoding
+        ? {
+          width: this.encoding.width,
+          height: this.encoding.height,
+          fps: this.encoding.fps,
+          videoKbps: this.encoding.videoKbps,
+          audioKbps: this.encoding.audioKbps,
+          rateControl: this.encoding.rateControl,
+          keyframeSec: this.encoding.keyframeSec,
+          encoder: this.encoding.encoder || undefined,
+          transcoded: !!this.transcode,
+        }
+        : undefined,
     };
   }
 }
@@ -263,8 +301,50 @@ export function normalizeKeyframeSec(value) {
   return [1, 2, 3, 4].includes(n) ? n : 2;
 }
 
+export function normalizeVideoKbps(value, fallback = 4500) {
+  const n = typeof value === 'number' ? Math.round(value) : parseInt(value, 10);
+  return Number.isFinite(n) && n >= 300 && n <= 60000 ? n : fallback;
+}
+
+export function normalizeAudioKbps(value, fallback = 128, { allowLow = false } = {}) {
+  const min = allowLow ? 32 : 128;
+  const n = typeof value === 'number' ? Math.round(value) : parseInt(value, 10);
+  if (Number.isFinite(n) && n >= min && n <= 320) return n;
+  return Math.max(min, Number(fallback) || 128);
+}
+
+// Resolve o perfil efetivo de codificação de um destino sobre o perfil base do estúdio.
+export function resolveDestEncoding(dest, basePreset, baseRateControl = 'cbr', baseKeyframeSec = 2, vertical = false, baseEncoder = 'libx264') {
+  const enc = dest?.encoding;
+  if (!enc || !enc.custom) {
+    return {
+      width: basePreset.width,
+      height: basePreset.height,
+      fps: basePreset.fps,
+      videoKbps: basePreset.videoKbps,
+      audioKbps: basePreset.audioKbps,
+      rateControl: normalizeRateControl(baseRateControl),
+      keyframeSec: normalizeKeyframeSec(baseKeyframeSec),
+      encoder: baseEncoder || 'libx264',
+    };
+  }
+  const customPreset = enc.preset && PRESETS[enc.preset] && !!PRESETS[enc.preset].vertical === !!vertical ? PRESETS[enc.preset] : null;
+  const p = customPreset || basePreset;
+  const vk = enc.videoKbps >= 300 && enc.videoKbps <= 60000 ? Math.round(enc.videoKbps) : basePreset.videoKbps;
+  const ak = enc.audioKbps >= 32 && enc.audioKbps <= 320 ? Math.round(enc.audioKbps) : basePreset.audioKbps;
+  const rc = enc.rateControl === 'cbr' || enc.rateControl === 'vbr' ? enc.rateControl : normalizeRateControl(baseRateControl);
+  const kf = [1, 2, 3, 4].includes(Number(enc.keyframeSec)) ? Number(enc.keyframeSec) : normalizeKeyframeSec(baseKeyframeSec);
+  const outEnc = enc.encoder ? String(enc.encoder) : (baseEncoder || 'libx264');
+  return { width: p.width, height: p.height, fps: p.fps, videoKbps: vk, audioKbps: ak, rateControl: rc, keyframeSec: kf, encoder: outEnc };
+}
+
+function encodingSig(e) {
+  if (!e) return '';
+  return `${e.width}x${e.height}@${e.fps}|v${e.videoKbps}|a${e.audioKbps}|${e.rateControl}|g${e.keyframeSec}|e${e.encoder || 'libx264'}`;
+}
+
 export class Broadcast extends EventEmitter {
-  constructor({ ffmpegPath, recordingsDir, studio, destinations, record, localUrl = null, presetId, encoder, inputMime, vertical, vi, soc = null, videoKbps, audioKbps, audioBus = 'program', keyframeSec = 2 }) {
+  constructor({ ffmpegPath, recordingsDir, studio, destinations, record, localUrl = null, presetId, encoder, inputMime, vertical, vi, soc = null, videoKbps, audioKbps, allowLowAudio = false, rateControl = 'cbr', audioBus = 'program', keyframeSec = 2 }) {
     super();
     this.ffmpegPath = ffmpegPath;
     this.audioBus = normalizeAudioBus(audioBus);
@@ -275,17 +355,14 @@ export class Broadcast extends EventEmitter {
     const okPreset = PRESETS[presetId] && !!PRESETS[presetId].vertical === this.vertical;
     this.presetId = okPreset ? presetId : this.vertical ? 'v720p30' : '720p30';
     const basePreset = PRESETS[this.presetId];
-    let customKbps = typeof videoKbps === 'number' ? Math.round(videoKbps) : parseInt(videoKbps, 10);
-    if (!Number.isFinite(customKbps) || customKbps < 500 || customKbps > 50000) {
-      customKbps = basePreset.videoKbps;
-    }
-    let customAudioKbps = typeof audioKbps === 'number' ? Math.round(audioKbps) : parseInt(audioKbps, 10);
-    if (!Number.isFinite(customAudioKbps) || customAudioKbps < 128) {
-      customAudioKbps = Math.max(128, basePreset.audioKbps || 128);
-    }
-    this.preset = { ...basePreset, videoKbps: customKbps, audioKbps: customAudioKbps };
-    this.encoder = encoder || 'libx264';
+    const customKbps = normalizeVideoKbps(videoKbps, basePreset.videoKbps);
+    const customAudioKbps = normalizeAudioKbps(audioKbps, basePreset.audioKbps || 128, { allowLow: allowLowAudio });
+    this.rateControl = normalizeRateControl(rateControl);
     this.keyframeSec = normalizeKeyframeSec(keyframeSec);
+    // Perfil escolhido pelo estúdio (base para destinos sem ajuste individual)
+    this.userPreset = { ...basePreset, videoKbps: customKbps, audioKbps: customAudioKbps };
+    this.preset = { ...this.userPreset };
+    this.encoder = encoder || 'libx264';
     this.soc = soc;
     this.inputMime = inputMime || 'video/webm';
     this.outputs = [];
@@ -294,10 +371,59 @@ export class Broadcast extends EventEmitter {
     this.inBytes = 0;
     this.ended = false;
 
-    for (const d of destinations) {
+    const validDests = (destinations || []).filter((d) => {
       const url = buildRtmpUrl(d);
-      if (!/^rtmps?:\/\//i.test(url) && !/^srt:\/\//i.test(url)) continue;
-      this.outputs.push(new Output({ id: d.id, name: d.name, kind: 'rtmp', url, ffmpegPath }));
+      return /^rtmps?:\/\//i.test(url) || /^srt:\/\//i.test(url);
+    });
+    // Se algum destino tem codificação individual mais alta que o perfil global
+    // (ex.: global 1500 kbps e YouTube 6000 kbps), o encoder principal sobe para o
+    // maior valor: assim o YouTube sai em -c copy nativo (sem upscaling/reencode)
+    // e o servidor mais leve recebe transcode dedicado para baixo.
+    const resolvedDests = validDests.map((d) => ({
+      dest: d,
+      url: buildRtmpUrl(d),
+      enc: resolveDestEncoding(d, this.userPreset, this.rateControl, this.keyframeSec, this.vertical, this.encoder),
+    }));
+    if (resolvedDests.length) {
+      let masterW = this.preset.width;
+      let masterH = this.preset.height;
+      let masterFps = this.preset.fps;
+      let masterV = this.preset.videoKbps;
+      let masterA = this.preset.audioKbps;
+      for (const item of resolvedDests) {
+        if (item.enc.width * item.enc.height > masterW * masterH) {
+          masterW = item.enc.width;
+          masterH = item.enc.height;
+        }
+        if (item.enc.fps > masterFps) masterFps = item.enc.fps;
+        if (item.enc.videoKbps > masterV) masterV = item.enc.videoKbps;
+        if (item.enc.audioKbps > masterA) masterA = item.enc.audioKbps;
+      }
+      this.preset = { ...this.preset, width: masterW, height: masterH, fps: masterFps, videoKbps: masterV, audioKbps: masterA };
+      // Se só há destinos customizados com o mesmo rateControl/keyframe, usa no mestre para evitar transcode extra
+      const customOnly = resolvedDests.every((item) => item.dest?.encoding?.custom);
+      if (customOnly && !record && !localUrl) {
+        const rcs = new Set(resolvedDests.map((item) => item.enc.rateControl));
+        if (rcs.size === 1) this.rateControl = resolvedDests[0].enc.rateControl;
+        const kfs = new Set(resolvedDests.map((item) => item.enc.keyframeSec));
+        if (kfs.size === 1) this.keyframeSec = resolvedDests[0].enc.keyframeSec;
+      }
+    }
+    const masterEnc = {
+      width: this.preset.width,
+      height: this.preset.height,
+      fps: this.preset.fps,
+      videoKbps: this.preset.videoKbps,
+      audioKbps: this.preset.audioKbps,
+      rateControl: this.rateControl,
+      keyframeSec: this.keyframeSec,
+      encoder: this.encoder,
+    };
+    this.masterSig = encodingSig(masterEnc);
+
+    for (const item of resolvedDests) {
+      const needsTranscode = encodingSig(item.enc) !== this.masterSig;
+      this.outputs.push(new Output({ id: item.dest.id, name: item.dest.name, kind: 'rtmp', url: item.url, ffmpegPath, encoding: item.enc, transcode: needsTranscode }));
     }
     if (localUrl) {
       this.outputs.push(new Output({ id: 'local-pgm', name: 'Saída local (RTMP/SRT/WebRTC)', kind: 'local', url: localUrl, ffmpegPath }));
@@ -385,7 +511,9 @@ export class Broadcast extends EventEmitter {
       const url = buildRtmpUrl(d);
       if (!/^rtmps?:\/\//i.test(url) && !/^srt:\/\//i.test(url)) continue;
       if (this.outputs.some((o) => o.id === d.id && !o.stopped)) continue;
-      const out = new Output({ id: d.id, name: d.name, kind: 'rtmp', url, ffmpegPath: this.ffmpegPath });
+      const enc = resolveDestEncoding(d, this.userPreset || this.preset, this.rateControl, this.keyframeSec, this.vertical, this.encoder);
+      const needsTranscode = encodingSig(enc) !== this.masterSig;
+      const out = new Output({ id: d.id, name: d.name, kind: 'rtmp', url, ffmpegPath: this.ffmpegPath, encoding: enc, transcode: needsTranscode });
       out.on('change', () => this.emit('status'));
       out.start();
       this.outputs.push(out);
@@ -438,7 +566,7 @@ export class Broadcast extends EventEmitter {
 
   start() {
     const { width, height, fps, videoKbps, audioKbps } = this.preset;
-    const finalAudioKbps = Math.max(128, Number(audioKbps) || 128);
+    const finalAudioKbps = Math.max(32, Math.min(320, Number(audioKbps) || 128));
     const vaapi = this.encoder === 'h264_vaapi';
     // rkmpp precisa de nv12 (e usa RGA quando a placa tem /dev/rga); vaapi sobe para a GPU
     const rkmpp = /_rkmpp$/.test(this.encoder);
@@ -457,7 +585,7 @@ export class Broadcast extends EventEmitter {
       '-i', 'pipe:0',
       '-map', '0:v:0', '-map', '0:a:0?',
       '-vf', vf,
-      ...videoEncoderArgs(this.encoder, videoKbps, fps, this.keyframeSec, { strictGop: true }),
+      ...videoEncoderArgs(this.encoder, videoKbps, fps, this.keyframeSec, { strictGop: true, rateControl: this.rateControl }),
       '-c:a', 'aac', '-b:a', `${finalAudioKbps}k`, '-ar', '48000', '-ac', '2',
       // O WebM do MediaRecorder chega com timestamps de blocos e pode ter pequenas
       // descontinuidades (backpressure/rede). Sem async o resampler concatena os
@@ -566,6 +694,9 @@ export class Broadcast extends EventEmitter {
       preset: this.presetId,
       encoder: this.encoder,
       keyframeSec: this.keyframeSec,
+      rateControl: this.rateControl,
+      videoKbps: this.preset.videoKbps,
+      audioKbps: this.preset.audioKbps,
       fps: Number(s.fps) || 0,
       bitrate: s.bitrate && s.bitrate !== 'N/A' ? s.bitrate : null,
       speed: s.speed && s.speed !== 'N/A' ? s.speed : null,
@@ -689,6 +820,9 @@ export class BroadcastManager extends EventEmitter {
               vertical,
               audioBus,
               videoKbps: msg.videoKbps,
+              audioKbps: msg.audioKbps,
+              allowLowAudio: !!msg.allowLowAudio,
+              rateControl: msg.rateControl,
               keyframeSec: msg.keyframeSec,
               soc: this.ffmpegInfo.soc || null,
             });

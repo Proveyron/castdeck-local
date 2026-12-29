@@ -2181,6 +2181,29 @@ body:has(.studio) #toasts { bottom: 112px; }
 .d-manual { margin: 6px 0; border-top: 1px dashed var(--line); padding-top: 6px; }
 .d-manual summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text-2); padding: 4px 0; }
 .d-manual[open] summary { color: var(--text-0); }
+.d-enc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 10px; }
+.d-enc-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: hsl(258 95% 84%);
+  border: 1px solid hsl(258 80% 62% / .45);
+  background: hsl(258 80% 62% / .14);
+  white-space: nowrap;
+}
+.bitrate-combo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.bitrate-combo select { flex: 1 1 170px; min-width: 0; }
+.bitrate-num-wrap { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.bitrate-num-wrap input.input { width: 92px; text-align: right; font-variant-numeric: tabular-nums; padding-right: 6px; }
+.bitrate-unit { font-size: 11px; font-weight: 600; color: var(--text-2); }
+.enc-total-hint { margin: 6px 0 0; font-size: 11px; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.enc-row-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px 10px; margin-top: 8px; }
+.enc-row-grid .field { min-width: 0; margin: 0; }
+.enc-row-grid.enc-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.d-enc-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 /* Cenários do "Transmitir" */
 .gl-scen { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }

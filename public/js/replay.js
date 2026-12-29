@@ -1,5 +1,49 @@
 
-const __cdAlert = (msg) => (window.__castdeckDialog?.alert ? window.__castdeckDialog.alert(msg) : __cdAlert(msg));
+function __cdLocalDialog({ kind = 'alert', msg = '', def = '', ok = 'OK', cancel = 'Cancelar', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.style.cssText = 'max-width:440px;width:min(92vw,440px);padding:18px;border:1px solid #3c4868;border-radius:12px;background:#111625;color:#eef2ff;box-shadow:0 24px 64px rgba(0,0,0,.7);font:500 13.5px/1.45 system-ui,sans-serif';
+    const p = document.createElement('p');
+    p.style.cssText = 'margin:0 0 14px;white-space:pre-line';
+    p.textContent = String(msg || '');
+    d.appendChild(p);
+    let inp = null;
+    if (kind === 'prompt') {
+      inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = String(def ?? '');
+      inp.style.cssText = 'width:100%;box-sizing:border-box;height:36px;margin:0 0 14px;padding:0 10px;border-radius:8px;border:1px solid #3c4868;background:#0b0f1a;color:#eef2ff;font:500 13px system-ui,sans-serif';
+      d.appendChild(inp);
+    }
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;justify-content:flex-end;gap:8px';
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; try { d.close(); } catch {} d.remove(); resolve(v); };
+    if (kind !== 'alert') {
+      const bc = document.createElement('button');
+      bc.type = 'button';
+      bc.textContent = cancel;
+      bc.style.cssText = 'height:34px;padding:0 14px;border-radius:8px;border:1px solid #36415c;background:#1a2135;color:#dce3f5;cursor:pointer';
+      bc.onclick = () => finish(kind === 'prompt' ? null : false);
+      bar.appendChild(bc);
+    }
+    const bo = document.createElement('button');
+    bo.type = 'button';
+    bo.textContent = ok;
+    bo.style.cssText = `height:34px;padding:0 14px;border-radius:8px;border:0;background:${danger ? '#dc2626' : '#7c5cff'};color:#fff;font-weight:700;cursor:pointer`;
+    bo.onclick = () => finish(kind === 'prompt' ? inp.value : true);
+    if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(inp.value); } });
+    d.oncancel = (e) => { e.preventDefault(); finish(kind === 'prompt' ? null : kind === 'alert' ? undefined : false); };
+    d.onclick = (e) => { if (e.target === d) finish(kind === 'prompt' ? null : kind === 'alert' ? undefined : false); };
+    bar.appendChild(bo);
+    d.appendChild(bar);
+    document.body.appendChild(d);
+    try { d.showModal(); (inp || bo).focus(); inp?.select?.(); } catch { finish(kind === 'prompt' ? null : kind === 'alert' ? undefined : false); }
+  });
+}
+const __cdAlert = (msg) => (window.__castdeckDialog?.alert ? window.__castdeckDialog.alert(msg) : __cdLocalDialog({ kind: 'alert', msg }));
+const __cdConfirm = (msg, opts = {}) => (window.__castdeckDialog?.confirm ? window.__castdeckDialog.confirm(msg, opts) : __cdLocalDialog({ kind: 'confirm', msg, ...opts }));
+const __cdPrompt = (msg, def = '', opts = {}) => (window.__castdeckDialog?.prompt ? window.__castdeckDialog.prompt(msg, def, opts) : __cdLocalDialog({ kind: 'prompt', msg, def, ...opts }));
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Miguel Kallemback / flue.live — CastDeck
 // Controlador Broadcast do Console Dedicado de Replay & VAR (estilo EVS LSM-VIA + vMix Replay).
@@ -2533,7 +2577,7 @@ async function saveSettingsModal() {
 }
 
 async function clearDiskStorage() {
-  if (!confirm('ATENÇÃO: os clipes salvos serão excluídos permanentemente do disco. A partida que estiver gravando agora é preservada. Deseja continuar?')) {
+  if (!(await __cdConfirm('ATENÇÃO: os clipes salvos serão excluídos permanentemente do disco. A partida que estiver gravando agora é preservada. Deseja continuar?', { ok: 'Excluir', danger: true }))) {
     return;
   }
   releasePreviewHandlesForDelete(highlights);
@@ -2571,7 +2615,7 @@ async function toggleMatchRecording() {
   if (!engine) return;
 
   if (!isContinuousMatchActive) {
-    const title = prompt('Título da Partida / Jogo:', `Partida de Futebol - ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`);
+    const title = await __cdPrompt('Título da Partida / Jogo:', `Partida de Futebol - ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`);
     if (title === null) return; // cancelou
 
     const res = await engine.startMatchRecording(title || 'Partida de Futebol');
@@ -2580,7 +2624,7 @@ async function toggleMatchRecording() {
       updateMatchRecUI(true, 0);
     }
   } else {
-    if (!confirm('Deseja encerrar a gravação contínua desta partida e salvar o arquivo completo no disco?')) {
+    if (!(await __cdConfirm('Deseja encerrar a gravação contínua desta partida e salvar o arquivo completo no disco?', { ok: 'Encerrar e salvar' }))) {
       return;
     }
     const res = await engine.stopMatchRecording();
@@ -2746,7 +2790,7 @@ function bindEvents() {
       __cdAlert('Não é possível excluir uma partida que está sendo gravada agora.');
       return;
     }
-    if (!confirm(`ATENÇÃO: excluir permanentemente do disco os ${deletable.length} lance(s) visível(is)?${skippedActive ? ` (${skippedActive} em gravação serão preservados.)` : ''}`)) {
+    if (!(await __cdConfirm(`ATENÇÃO: excluir permanentemente do disco os ${deletable.length} lance(s) visível(is)?${skippedActive ? ` (${skippedActive} em gravação serão preservados.)` : ''}`, { ok: 'Excluir', danger: true }))) {
       return;
     }
     releasePreviewHandlesForDelete(deletable);
@@ -3324,7 +3368,7 @@ function renderBanks() {
     });
     btn.addEventListener('dblclick', async () => {
       const cur = eventLists.find((x) => x.id === id);
-      const name = prompt('Renomear lista de eventos:', cur?.name || '');
+      const name = await __cdPrompt('Renomear lista de eventos:', cur?.name || '');
       if (!name || !name.trim()) return;
       try {
         const r = await fetch(`/api/replay/lists/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) });
@@ -3335,7 +3379,7 @@ function renderBanks() {
     btn.addEventListener('contextmenu', async (e) => {
       if (id === 'main') return;
       e.preventDefault();
-      if (!confirm('Remover esta lista? Os eventos serão movidos para a Lista Principal.')) return;
+      if (!(await __cdConfirm('Remover esta lista? Os eventos serão movidos para a Lista Principal.', { ok: 'Remover', danger: true }))) return;
       try {
         const r = await fetch(`/api/replay/lists/${encodeURIComponent(id)}`, { method: 'DELETE' });
         const d = await r.json();
@@ -3353,7 +3397,7 @@ function renderBanks() {
 
 async function createEventBank() {
   const suggested = `Lista ${eventLists.length + 1}`;
-  const name = prompt('Nome da nova lista/banco de eventos:', suggested);
+  const name = await __cdPrompt('Nome da nova lista/banco de eventos:', suggested);
   if (!name || !name.trim()) return;
   try {
     const r = await fetch('/api/replay/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) });
@@ -3405,7 +3449,7 @@ window.toggleStarHighlight = async (idx) => {
 window.editNoteHighlight = async (idx) => {
   const c = highlights[idx];
   if (!c) return;
-  const note = prompt('Nota/observação do lance:', c.notes || '');
+  const note = await __cdPrompt('Nota/observação do lance:', c.notes || '');
   if (note === null) return;
   c.notes = note.trim().slice(0, 300);
   renderPlaylist();
@@ -3602,7 +3646,7 @@ window.playHighlight = async (idx) => {
 window.renameHighlight = async (idx) => {
   const c = highlights[idx];
   if (!c) return;
-  const title = prompt('Título do lance:', c.title || 'Lance');
+  const title = await __cdPrompt('Título do lance:', c.title || 'Lance');
   if (title === null) return;
   const clean = title.trim().slice(0, 120);
   if (!clean) return;
@@ -4374,7 +4418,7 @@ window.deleteHighlight = async (idx) => {
   if (c.eventGroupId) {
     const grp = highlights.filter((x) => x.eventGroupId === c.eventGroupId);
     if (grp.length > 1) {
-      const delAll = confirm(`Este lance tem ${grp.length} ângulos. OK = excluir TODOS os ângulos do disco; Cancelar = excluir só ${c.camLabel || 'este ângulo'}.`);
+      const delAll = await __cdConfirm(`Este lance tem ${grp.length} ângulos. Deseja excluir TODOS os ângulos do disco?`, { ok: 'Todos os ângulos', cancel: `Só ${c.camLabel || 'este ângulo'}`, danger: true });
       if (delAll) targets = grp;
     }
   }
@@ -5854,7 +5898,7 @@ function renderProfilesModalList() {
         }
       } else if (act === 'rename') {
         const cur = profilesList.find((x) => x.id === id);
-        const next = prompt('Nome do perfil de jogo:', cur?.name || '');
+        const next = await __cdPrompt('Nome do perfil de jogo:', cur?.name || '');
         if (!next || !next.trim()) return;
         const r = await fetch(`/api/replay/profiles/${encodeURIComponent(id)}`, {
           method: 'PUT',
@@ -5866,7 +5910,7 @@ function renderProfilesModalList() {
           renderProfilesModalList();
         }
       } else if (act === 'delete') {
-        if (!confirm('Remover este perfil da lista? (Os arquivos já gravados na pasta permanecem no disco.)')) return;
+        if (!(await __cdConfirm('Remover este perfil da lista? (Os arquivos já gravados na pasta permanecem no disco.)', { ok: 'Remover', danger: true }))) return;
         const r = await fetch(`/api/replay/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((x) => x.json()).catch(() => null);
         if (!r?.ok) return __cdAlert(r?.error || 'Não foi possível excluir.');
         await loadProfilesAndCategories();

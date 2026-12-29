@@ -6879,6 +6879,28 @@ body:has(.studio.sw-on) #toasts .toast:not(.undo){pointer-events:none}
   border-color: rgba(124, 92, 255, 0.65);
   background: rgba(124, 92, 255, 0.12);
 }
+.sw-qgc-chip-wrap.is-pinned {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(250, 204, 21, 0.1);
+}
+.sw-qgc-chip-pin {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.32);
+  font: 700 10px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.sw-qgc-chip-pin:hover { color: #fde047; }
+.sw-qgc-chip-pin.on { color: #facc15; }
 .sw-qgc-chip {
   flex: 1 1 auto;
   min-width: 0;
@@ -6886,7 +6908,7 @@ body:has(.studio.sw-on) #toasts .toast:not(.undo){pointer-events:none}
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 3px 4px 3px 8px;
+  padding: 3px 4px 3px 3px;
   border: 0;
   background: transparent;
   color: var(--text-2);
